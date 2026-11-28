@@ -8,7 +8,7 @@
 // where the game's own zoom narrows and widens the field of view. [camera] fov sets the field of view.
 // [camera] offset.x, offset.y move the camera aside, your character that far from the screen's middle; [camera] lock takes
 // the camera along with your character at once. [camera] view.reset: the controller's Change View button turns the camera
-// round behind your character instead of switching to first person. [camera] zoom.speed, distance.remember, mouse.edgeturn (the
+// round behind your character instead of switching to first person. [camera] zoom.speed, mouse.edgeturn (the
 // cursor at the window's edge turning the camera), mouse.noleftdrag (a left-button drag not moving the camera), behind (the camera swinging round behind your character as it moves) and
 // freelook (the camera turning without turning your character as it walks). /freecam detaches the camera from your character
 // altogether: it flies where you send it while your character stands still.
@@ -16,7 +16,7 @@
 namespace vanacore::camera {
 
 // `ini` (vanacore.ini): [camera] is read from it, and again whenever it changes. Every game's zoom starts
-// at [camera] distance (6); the zoom itself isn't saved.
+// half way to [camera] distance.max (at least 5); the zoom itself isn't saved.
 void install(const wchar_t* ini);
 
 // Once a frame on the game's thread: finds the game's camera the first time zoom=distance wants it (once
@@ -25,7 +25,7 @@ void install(const wchar_t* ini);
 // and a zone's loading have the game's own camera.
 void on_frame();
 
-// A [camera] setting (fov, turn, turn.vertical, battle.distance, battle.range, distance, distance.max, zoom.speed, behind.speed,
+// A [camera] setting (fov, turn, turn.vertical, battle.distance, battle.range, distance.max, zoom.speed, behind.speed,
 // behind.delay, offset.x, offset.y) as the /vana
 // window's slider is dragged:
 // applied at once, without vanacore.ini, which the window writes when the slider is let go. Game thread.

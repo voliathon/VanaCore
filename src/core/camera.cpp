@@ -245,6 +245,7 @@ constexpr std::ptrdiff_t kFreeX = 0x24, kFreeZ = 0x2C; // the camera's view: _31
 constexpr std::uint8_t kCameraGetter[] = {0xA1, 0, 0, 0, 0, 0x8B, 0x40, 0x50, 0xC3}; // mov eax,[scene]; mov eax,[eax+50h]; ret
 
 constexpr float kGameDistance = 6.0f;
+constexpr float kStartMin = 5.0f; // the zoom's start (half of distance.max) is never nearer than this
 constexpr float kGameFov = 57.5f; // degrees, up and down: the game's default focal length, 350
 // How far the settings go (the /vana window's sliders stop short; a value typed in goes on to these): fov in degrees (170 is
 // a focal length of 17, the game's zoom 242 to 900), distance.max in units, turn and turn.vertical, battle.distance (times)
@@ -258,7 +259,6 @@ constexpr float kKeyRate = 0.9f;  // the zoom keys held: e^0.9, 2.5 times nearer
 constexpr float kEase = 14.0f;    // the camera follows the zoom: 1 - e^-14 of the way a second
 constexpr float kZoomSpeed[2] = {0.1f, 10.0f};
 constexpr ULONGLONG kPause = 2000;  // ms without the camera (a zone, a cutscene, first person): put at the distance
-constexpr ULONGLONG kRemember = 2000; // distance.remember: the zoom kept this long is written to the settings file
 
 using FloatFn = float(__cdecl*)();
 using KeyFn = bool(__cdecl*)(int group, int key, int how, int player);
@@ -284,7 +284,7 @@ struct Game {
 
 struct Settings {
     bool distance = false;  // zoom=distance
-    float start = kGameDistance; // distance: the zoom's distance
+    float start = 15.0f;    // where the zoom starts: half of distance.max, at least kStartMin
     float nearest = 1.5f;   // distance.min
     float farthest = 30.0f; // distance.max
     float fov = kGameFov;   // fov: degrees, up and down, with zoom=distance; 0 where the game's zoom put it
@@ -298,7 +298,6 @@ struct Settings {
     bool lock = false;          // lock: the camera goes with the character at once
     bool view_reset = false;    // view.reset: the controller's Change View button turns the camera behind the character
     float zoom_speed = 1.0f;    // zoom.speed: the zoom's speed, either zoom, times the game's
-    bool remember = false;      // distance.remember: the zoom's distance written back to distance as it changes
     bool edge_turn = true;      // mouse.edgeturn: the cursor at the window's edge turns the camera, as the game has it
     bool no_left_drag = true;   // mouse.noleftdrag: a left-button drag doesn't turn the camera
     bool behind = false;        // behind: the camera swings round behind the character as it moves
@@ -402,8 +401,6 @@ std::atomic<ULONGLONG> g_view_read[kViewSources]{}; // when each source last sai
 std::uint32_t g_rate_code = 0;         // the game's operand at kRateSites (its 6.0); 0: not found, zoom.speed only with zoom=distance
 float g_rate = kGameRate;              // read by the game's zoom in place of its 6.0
 bool g_rate_patched = false;
-ULONGLONG g_remember_at = 0;           // distance.remember: when to write the zoom's distance (0: nothing to write)
-float g_remember_last = 0.0f;          // the zoom's distance as last seen
 bool g_edge_searched = false;
 std::uint8_t* g_edge = nullptr;        // the mouse frame's jump past the edges; nullptr: not found, mouse.edgeturn does nothing
 bool g_left_drag_searched = false;
@@ -493,10 +490,6 @@ void read_zoom(float ticks)
         g_target = g_settings.nearest;
     if (g_target > g_settings.farthest)
         g_target = g_settings.farthest;
-    if (g_target != g_remember_last) {
-        g_remember_last = g_target;
-        g_remember_at = GetTickCount64() + kRemember;
-    }
 }
 
 // The camera's distance toward the zoom's, evenly in its ratio; true if it moved
@@ -779,21 +772,6 @@ void apply_rate()
     log::write(want ? L"Camera: the zoom is %g times the game's speed ([camera] zoom.speed)"
                     : L"Camera: the zoom is the game's speed ([camera] zoom.speed=1)",
                g_settings.zoom_speed);
-}
-
-// distance.remember: the zoom's distance, once it has stayed put for kRemember, written to [camera] distance, where the next
-// game's zoom starts
-void remember_zoom(ULONGLONG now)
-{
-    if (g_remember_at == 0 || now < g_remember_at)
-        return;
-    g_remember_at = 0;
-    if (!g_settings.remember || !g_settings.distance || std::fabs(g_target - g_settings.start) < 0.005f)
-        return;
-    wchar_t text[32];
-    std::swprintf(text, 32, L"%.2f", g_target);
-    if (ini::set(g_ini, L"camera", L"distance", text))
-        g_settings.start = std::wcstof(text, nullptr); // read back as this: not a change of the setting's (read_settings)
 }
 
 // The mouse frame's jump past the window's edges
@@ -1878,7 +1856,8 @@ void read_settings(bool first)
     next.farthest = number(L"distance.max", 30.0f, 0.5f, kFarthest);
     if (next.farthest < next.nearest)
         next.farthest = next.nearest;
-    next.start = number(L"distance", kGameDistance, 0.5f, kFarthest);
+    // the zoom starts half way out, never nearer than kStartMin (nor past the ends)
+    next.start = std::min(next.farthest, std::max({next.nearest, kStartMin, next.farthest * 0.5f}));
     next.turn = number(L"turn", 1.0f, kTurn[0], kTurn[1]);
     next.turn_vertical = number(L"turn.vertical", 1.0f, kTurn[0], kTurn[1]);
     next.battle_distance = number(L"battle.distance", 1.0f, kBattleDistance[0], kBattleDistance[1]);
@@ -1898,8 +1877,6 @@ void read_settings(bool first)
                                    : L"Camera: the controller's Change View button switches to first person, as the game has it "
                                      L"([camera] view.reset=0)");
     next.zoom_speed = number(L"zoom.speed", 1.0f, kZoomSpeed[0], kZoomSpeed[1]);
-    const std::wstring remember = read(L"distance.remember", L"0");
-    next.remember = _wcsicmp(remember.c_str(), L"1") == 0 || _wcsicmp(remember.c_str(), L"on") == 0;
     const std::wstring edge = read(L"mouse.edgeturn", L"1");
     next.edge_turn = !(_wcsicmp(edge.c_str(), L"0") == 0 || _wcsicmp(edge.c_str(), L"off") == 0);
     const std::wstring no_left_drag = read(L"mouse.noleftdrag", L"1");
@@ -1938,14 +1915,10 @@ void read_settings(bool first)
     // fov: the game's default (57.5) unless set; game leaves it where the game's zoom put it
     const std::wstring fov = read(L"fov", L"");
     next.fov = _wcsicmp(fov.c_str(), L"game") == 0 ? 0.0f : number(L"fov", kGameFov, kFov[0], kFov[1]);
-    // the distance in the file: where every game's zoom starts (with distance.remember, where the last left it); changed while
-    // the game runs (the /vana window's slider, an edit), the zoom goes there too. remember_zoom()'s own write isn't a change
-    if (first || next.start != g_settings.start) {
-        g_target = next.start < next.nearest ? next.nearest : next.start > next.farthest ? next.farthest : next.start;
-        g_remember_last = g_target;
-        if (first)
-            g_now = g_target;
-    }
+    // every game's zoom starts at half of distance.max (the zoom isn't saved); a change while the game runs leaves the zoom
+    // where it is, only pulled in if it's past the new farthest
+    if (first)
+        g_target = g_now = next.start;
     // xicamera sets the same things (and the walking animations' constant with them): held off while the zoom is ours,
     // before the camera's code is ours (unloaded, it puts back the code it changed)
     if (first || next.distance != g_settings.distance) {
@@ -2015,9 +1988,6 @@ void preview(const std::string& key, float value)
         g_settings.battle_range = within(0.0f, 100.0f);
     } else if (key == "distance.max") {
         g_settings.farthest = within(g_settings.nearest, kFarthest); // the zoom's distance follows it in, if it's farther
-    } else if (key == "distance") {
-        g_target = within(g_settings.nearest, g_settings.farthest);
-        g_remember_last = g_target;
     } else if (key == "zoom.speed") {
         g_settings.zoom_speed = within(kZoomSpeed[0], kZoomSpeed[1]);
     } else if (key == "freecam.lag") {
@@ -2253,7 +2223,6 @@ void on_frame()
         if (g_patched)
             keep_shared();
         settle_fov();
-        remember_zoom(now);
     }
     if (g_patched)
         keep_fov_first_person(now);

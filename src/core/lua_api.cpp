@@ -3840,6 +3840,10 @@ void open(lua_State* L, Context& context)
     set_string(L, "game", game_folder.empty() ? std::string() : narrow(game_folder.substr(0, game_folder.size() - 1)));
     lua_setfield(L, -2, "paths");
 
+    // true for an addon boot.txt loaded after the login it waited for ([addons] delay.login): on Ashita or Windower it
+    // would have loaded at the title screen and seen that login (the Windower compat raises its login event for it)
+    set_bool(L, "loaded_after_login", context.after_login);
+
     lua_setglobal(L, "vana");
 }
 

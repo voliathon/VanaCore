@@ -805,6 +805,7 @@ bool load(const std::string& name, const Source* only = nullptr)
     auto created = std::make_unique<Addon>();
     // The kind its code shows, or its folder's when the code doesn't say.
     created->context = {detect(source_text, source->kind), name, source->word, folder, g_install, g_settings_ini};
+    created->context.after_login = g_login_line; // a Windower addon gets the login it missed (windower.lua's poll)
     created->display = display;
     created->source = source->kind;
     created->L = luaL_newstate();
@@ -1110,6 +1111,10 @@ void persist_boot(const std::string& name, bool on, bool plugin = false)
     if (plugin && on)
         return;
     if (is_required(name, plugin))
+        return;
+    // [addons] boot.follow=0 (/vana > Client > Boot.txt): boot.txt is the player's alone, loads and unloads leave it as it
+    // is (a player whose alts load different addons by logincmd). Read at each write, so it changes while the game runs
+    if (!g_settings_ini.empty() && GetPrivateProfileIntW(L"addons", L"boot.follow", 1, g_settings_ini.c_str()) == 0)
         return;
     const std::string word = plugin ? "plugin" : "addon";
     const std::string path = g_install + "scripts\\boot.txt";

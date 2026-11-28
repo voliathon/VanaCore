@@ -142,6 +142,14 @@ end
 
 local last_jobs = nil -- the jobs last read, for the moments the game reads none (zoning)
 
+-- Loaded by boot.txt after the login it waited for ([addons] delay.login): on Windower it would have loaded at the title
+-- screen and seen that login, so poll's first look at the player raises it, once (the init addon runs a character's
+-- script from it; Ashita addons get the login's zone-in packet instead: addons.cpp's replay_zone_in). Till its load
+-- event is over, get_info().logged_in says false, as at the title screen: an addon that sets itself up at load when
+-- logged in and at login (register_event('load', 'login', ...)) does it once, at the login
+local login_missed = vana.loaded_after_login == true
+local login_hidden = login_missed
+
 -- Logged in: the player is there and has a job (the game reads job 0 for a moment at login and while zoning: a job last
 -- read stands for it, and without one the player isn't there yet, as Windower has it)
 local function logged_in()
@@ -522,7 +530,7 @@ function windower.ffxi.get_info()
     local language = vana.config.get('language', 'playonline') == '1' and 'Japanese' or 'English'
     local time, day, moon, moon_phase, weather, chat_open = world()
     return {
-        logged_in = logged_in(),
+        logged_in = not login_hidden and logged_in(),
         zone = party and party.members[1].zone or 0,
         language = language,
         server = 12, -- the server's id isn't known to VanaCore: one that the resources name
@@ -1162,6 +1170,10 @@ local function poll()
     if not was.known then
         was.known, was.logged_in, was.id = true, logged_in, id
         was.name = logged_in and my_name() or nil
+        if login_missed and logged_in then
+            raise('login', was.name)
+        end
+        login_missed = false -- not in yet (zoning): the login comes as any does
     elseif logged_in ~= was.logged_in or (logged_in and id ~= was.id) then
         local before = was.name
         was.logged_in, was.id = logged_in, id
@@ -1200,6 +1212,7 @@ end
 
 vana.events.on('load', function ()
     raise('load')
+    login_hidden = false -- (login_missed above)
 end)
 
 vana.events.on('unload', function ()

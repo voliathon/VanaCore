@@ -52,6 +52,7 @@
 #include "gfx_hlsl.h"
 #include "gfx_shared.h"
 #include "gfx_d3d12_rt_hlsl.h" /* the ray-traced reflections' HLSL (FX_HLSL: RT_TRACE_HLSL, RT_SSR_HLSL, RT_BLUR_HLSL) */
+#include "gfx_d3d12_wet_hlsl.h" /* the rain's wet gloss (FX_HLSL: WET_FACTORS_HLSL, WET_LAYER_HLSL, WET_GLOSS_HLSL) */
 #ifdef VANACORE
 #include "../dlss/dlss_ipc.h"
 #endif
@@ -6730,10 +6731,11 @@ static const char FX_HLSL_2[] =
     "  float flat_ = smoothstep(0.6, 0.85, dot(N, u.up.xyz));\n"
     "  float4 c = texel(1, int2(px));\n"
     /* the rain's wet look on the characters (u.rays.w: the wetness times rain.sheen, d3d8_rain.h; input 10 the characters' mask,
-     * u.aoc.w): this same reflection on them, whichever way they face, the floor's tests left out, and the occlusion its mask:
-     * what's open wet, a crease or an arm's inside dry */
+     * u.aoc.w) and on the zone's walls (wz): no reflection, a gloss laid by fx_refl; here only its factors
+     * (gfx_d3d12_wet_hlsl.h), the occlusion their mask: what's open wet, a crease or an arm's inside dry */
     "  bool chr = u.rays.w > 0.0 && u.aoc.w > 0.0 && texel(10, int2(px)).r > 0.5;\n"
     "  if (chr) flat_ = u.ao.y > 0.0 ? smoothstep(0.3, 0.9, ao_at(2, i.uv, dist).x) : 1.0;\n"
+    WET_FACTORS_HLSL
     /* the zone's floors' layer (floors.c, input 7). Its red (u.refl3.w bits 2 on: the ground's kind, the floors' depth input 8):
      * where a floor lies at the pixel's depth, its kind, a bit each over bit 1 (1 object, 2 path,
      * 4 grass, 8 sand, 16 snow, 32 stone, 64 metal, 128 wood, 256 shallow water, 512 deep), says whether there's a reflection; a kind
@@ -6802,8 +6804,7 @@ static const char FX_HLSL_2[] =
      * which rain.puddles cuts at a level, more of the ground wet the higher it is - and none between them. rain.reflect how
      * strong. The floor's own gloss and bump: a wet patch is the floor's reflection, no sharper */
     "  float rwet = 0.0, rough_ = u.refl.z * (u.refl.y < 0.5 ? lerp(1.8, 1.0, 2.0 * u.refl.y) : lerp(1.0, 0.5, 2.0 * u.refl.y - 1.0));\n"
-    "  if (chr) amt = saturate(u.refl.x * flat_ * saturate(0.3 + 1.5 * F) * saturate(1.4 - luma) * u.rays.w), wet = 1.0;\n"
-    "  else if (u.rain.w > 0.0) {\n"
+    "  if (u.rain.w > 0.0) {\n"
     "    float4 rnm = RAIN_AT(px);\n"
     "    float cut = 0.78 - 0.24 * u.rain.z;\n"
     "    rwet = smoothstep(cut - 0.08, cut + 0.08, rnm.g) * saturate(rnm.r * 1.5) * saturate(u.rain.x * 1.15);\n"
@@ -7068,7 +7069,7 @@ static const char FX_HLSL_2[] =
      * quarter) */
     /* (the layer's nine texels read first: where all are empty, most of the picture - walls, the sky, ground that doesn't
      * reflect - the answer is nothing and the depth isn't read) */
-    "float4 lay_at(uint k, uint kd, float2 uv, float dist) {\n"
+    "float4 lay_at(uint k, uint kd, float2 uv, float dist, bool sharp) {\n"
     "  float2 lsz = size_of(k), dsz = size_of(kd), dmap = dsz / lsz;\n"
     "  float2 g = uv * lsz - 0.5;\n"
     "  int2 n0 = int2(floor(g + 0.5)), hi = int2(lsz) - 1;\n"
@@ -7153,7 +7154,7 @@ static const char FX_HLSL_2[] =
     "  float dist = z * u.hand.x;\n"
     "  float3 o = c.rgb;\n"
     "  if (u.refl.x > 0.0) {\n"
-    "    float4 L = lay_at(2, 4, i.uv, dist);\n"
+    WET_LAYER_HLSL /* (gfx_d3d12_wet_hlsl.h: L, the layer here; wchr, wzr: a character's or wall's wet gloss; Pz, nz) */
     /* Render visual 12: the reflections' layer as laid over (its colour, twice), 13 its weight, 14 the layer's texel as fx_ssr
      * left it (the floor test's parts) */
     "    int dv = int(u.grade.w);\n"
@@ -7164,16 +7165,13 @@ static const char FX_HLSL_2[] =
     "    if (dv == 30) return float4(lerp(dot(c.rgb, LUMA).xxx, float3(1.0, 0.0, 0.0), saturate(texel(2, int2(i.uv * size_of(2))).r)), c.a);\n"
     /* only on ground that faces up, as fx_ssr's: the layer's texels are at the occlusion's size, and a character's outline
      * just in front of the floor is near enough in depth to take the floor's texels round it, a pale haze over them */
-    /* (... not on a character while the rain's reflection is on them: fx_ssr's chr, the stencil's mask as input 7) */
-    "    if ((L.a > 0.0 || any(L.rgb > 0.0)) && !(u.rays.w > 0.0 && u.aoc.w > 0.0 && texel(7, px).r > 0.5)) {\n"
-    "      float3 P = view_pos(i.pos.xy, z);\n"
-    "      float4 nn = normal_at_r(0, i.pos.xy, P);\n"
-    "      L *= nn.w > 0.0 ? smoothstep(0.6, 0.85, dot(nn.xyz, u.up.xyz)) : 0.0;\n"
-    "    }\n"
+    /* (... not on the rain's wet gloss: wchr, wzr) */
+    "    if ((L.a > 0.0 || any(L.rgb > 0.0)) && !wchr && !wzr) L *= nz.w > 0.0 ? smoothstep(0.6, 0.85, dot(nz.xyz, u.up.xyz)) : 0.0;\n"
     /* Render visual 17: the reflections as laid over, at twice their weight, in their own colour over the grey: where they land
      * and what they show */
     "    if (dv == 17 || dv == 33) return float4(grey * (1.0 - saturate(2.0 * L.a)) + saturate(2.0 * L.rgb), c.a);\n"
-    "    L *= refl_relief(px, c.rgb, dist);\n"
+    "    if (!wchr && !wzr) L *= refl_relief(px, c.rgb, dist);\n"
+    WET_GLOSS_HLSL /* (gfx_d3d12_wet_hlsl.h: the gloss on characters, walls and wet floor, at the scene's size) */
     "    o = wet_floor(o, L.a) * (1.0 - saturate(L.a)) + L.rgb;\n"
     "  }\n"
     "  if (dview == 17 || dview == 33) return float4(grey.xxx, c.a);\n"

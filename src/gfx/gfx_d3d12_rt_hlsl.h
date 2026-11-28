@@ -436,8 +436,8 @@
 #define RT_BLUR_HLSL \
     /* the ray-traced reflections' blur (refl_rt_blur, u.rtx.x texels): a Gaussian (sigma half the radius) over the layer's texels, \
      * each still weighted by how near its distance is to the pixel's, so it doesn't run across an edge; where the 3x3 above has \
-     * nothing it ends, so the blur doesn't spread past where the reflection does */ \
-    "  if (u.rtx.x > 0.5) {\n" \
+     * nothing it ends, so the blur doesn't spread past where the reflection does; none on a character's wet gloss (sharp) */ \
+    "  if (u.rtx.x > 0.5 && !sharp) {\n" \
     "    float rr_ = u.rtx.x;\n" \
     "    float stp = max(1.0, rr_ * 0.25);\n" \
     "    int nr = rr_ < 4.0 ? int(ceil(rr_)) : 4;\n" \

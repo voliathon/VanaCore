@@ -2337,8 +2337,8 @@ TIPS.rows = {
     ['graphics.rain.lens'] = 'Droplets on the lens while the rain reaches the camera: each lands as a hit and sits as a bead showing the scene upside down in it; the big ones slide off down a rivulet, the small ones dry. How many there are: 0 is none, 1 a wet windscreen.',
     ['graphics.rain.game'] = "Keep the game's own faint rain drawn under VanaCore's. Off, VanaCore's rain is the only rain.",
     ['graphics.rain.thunder'] = 'Rain during thunder weather too, in zones that have rain, as a look: the weather itself stays thunder.',
-    ['graphics.rain.wet'] = 'Players, NPCs and monsters reflect like the wet ground while it rains, less in their creases. Needs Reflections on.',
-    ['graphics.rain.sheen'] = 'How strong the reflection on them is. 0 is none.',
+    ['graphics.rain.wet'] = 'Players, NPCs and monsters go glossy while it rains, the sky and the sun catching on them, less in their creases. Needs Reflections on.',
+    ['graphics.rain.sheen'] = 'How glossy they get. 0 is none.',
     ['graphics.rain.dry'] = 'How many seconds they take to dry once the rain stops.',
     ['graphics.rain.force'] = 'Shows the rain and the wet look whatever the weather.',
     ['graphics.weather'] = "VanaCore's own particles in the weathers other than rain, where the zone has that weather. None under roofs.",
@@ -2457,9 +2457,7 @@ TIPS.rows = {
     -- Options: Camera
     ['camera.zoom'] = 'Zoom moves the camera in and out, instead of narrowing the view.',
     ['camera.fov'] = 'How wide the view is. Higher shows more.',
-    ['camera.distance.max'] = 'The farthest the camera can pull back.',
-    ['camera.distance'] = 'How far back the camera starts each game.',
-    ['camera.distance.remember'] = 'Each game starts at the zoom the last one ended on.',
+    ['camera.distance.max'] = 'The farthest the camera can pull back. Each game starts half way out (at least 5).',
     ['camera.zoom.speed'] = 'How fast the mouse wheel and zoom keys zoom.',
     ['camera.mouse.edgeturn'] = 'The mouse at the edge of the window turns the camera, as in the game.',
     ['camera.behind'] = 'The camera swings round behind your character as you move.',
@@ -3083,7 +3081,8 @@ TIPS.rows = {
     ['graphics.damage.label'] = 'Writes the name of the weapon skill, spell or ability above the number it did.',
     ['graphics.damage.label.size'] = 'How big the skill name is next to the number.',
     -- Other
-    ['addons.delay.login'] = 'Waits until a character is in the world before loading addons. Plugins always load at start.',
+    ['addons.boot.follow'] = 'Adds or removes the line in scripts\\boot.txt when you /addon load, /addon unload or /plugin unload, or flip a switch on the Addons page. Off: boot.txt only changes when you edit it.',
+    ['addons.delay.login'] ='Waits until a character is in the world before loading addons. Plugins always load at start.',
     ['client.autologin'] = 'Accepts the terms, picks Select Character, then the character below and Yes. Once per game start. Hold Shift at the title screen to stop it.',
     ['client.autologin.character'] = 'Which character in the list Auto Login plays: 1 is the first.',
     ['vana.scale'] = 'How big this window is. /vana scale 2 in the chat does it too.',
@@ -4083,6 +4082,8 @@ local TABS = {
             -- Boot.txt, after Commands (/vana boot): scripts\boot.txt, what VanaCore runs at each start, in a box to edit and
             -- save (vana.lua's draw_textfile)
             rows[#rows + 1] = header('Boot.txt')
+            -- [addons] boot.follow: off, /addon load and unload (and the Addons page's switches) leave boot.txt as it is
+            rows[#rows + 1] = toggle('Update boot.txt on addon load/unload', 'addons', 'boot.follow', true)
             rows[#rows + 1] = { kind = 'textfile', label = 'boot.txt', path = vana.paths.install .. '\\scripts\\boot.txt' }
             -- Developer: VanaCore's log and each kind of logging in it ([logging]: dllmain.cpp, crash.cpp, frametime.cpp,
             -- graphics.cpp's DRED, mousediag.cpp), and the MCP server in the game ([mcp], src/core/mcp.cpp) for AI tools on
@@ -4830,7 +4831,7 @@ local TABS = {
                 needs_dx(slider('Lens droplets', 'graphics', 'rain.lens', 0.5, 0, 3, 0.05)),
                 subheader('Character wetness'),
                 needs_dx(toggle('Wet characters', 'graphics', 'rain.wet', true)),
-                needs_dx(slider('Reflections', 'graphics', 'rain.sheen', 1, 0, 3, 0.05)),
+                needs_dx(slider('Strength', 'graphics', 'rain.sheen', 1, 0, 3, 0.05)),
                 needs_dx(slider('Drying time', 'graphics', 'rain.dry', 45, 1, 300, 1, '%d s')),
                 subheader('Wet ground'),
                 needs_dx(toggle('Wet ground', 'graphics', 'rain.ground', true)),
@@ -5132,21 +5133,29 @@ local TABS = {
                 -- free: a value typed into the box goes past the slider's ends, as far as camera.cpp takes it
                 zoomed(free(slider('Field of view', 'camera', 'fov', 57.5, 20, 100, 0.5, '%.1f\194\176'), 5, 170)),
                 zoomed(free(slider('Max zoom distance', 'camera', 'distance.max', 30, 6, 50, 1, '%d'), 1, 500)),
-                zoomed(free(slider('Starting zoom', 'camera', 'distance', 6, 1.5, 30, 0.5, '%.1f'), 0.5, 500)),
-                zoomed(toggle('Remember zoom', 'camera', 'distance.remember', false)),
                 -- either zoom (camera.cpp points the game's at its speed too); shown as it's dragged
                 (function (row) row.preview = function (value) vana.camera.preview(row.key, value) end return row end)(
                     free(slider('Zoom speed', 'camera', 'zoom.speed', 1, 0.25, 4, 0.05, '%.2fx'), 0.1, 10)),
+                -- where your character sits on screen, with or without true zoom (camera.cpp moves the camera); shown as it's dragged
+                subheader('Position on screen'),
+                (function (row) row.preview = function (value) vana.camera.preview(row.key, value) end return row end)(
+                    free(slider('Horizontal position', 'camera', 'offset.x', 0, -30, 30, 1, '%d%%'), -45, 45)),
+                (function (row) row.preview = function (value) vana.camera.preview(row.key, value) end return row end)(
+                    free(slider('Vertical position', 'camera', 'offset.y', 0, -30, 30, 1, '%d%%'), -45, 45)),
                 -- what xicamera did besides the distance (it's held off while True Zoom is on)
                 subheader('Turning'),
-                zoomed(free(slider('Turn speed', 'camera', 'turn', 1, 0.25, 4, 0.05, '%.2fx'), 0.01, 20)),
-                zoomed(free(slider('Vertical turn speed', 'camera', 'turn.vertical', 1, 0.25, 4, 0.05, '%.2fx'), 0.01, 20)),
+                zoomed(free(slider('Turn speed', 'camera', 'turn', 1, 0.1, 3, 0.1, '%.1fx'), 0.1, 5)),
+                zoomed(free(slider('Vertical turn speed', 'camera', 'turn.vertical', 1, 0.1, 3, 0.1, '%.1fx'), 0.1, 5)),
                 toggle('Turn at screen edge', 'camera', 'mouse.edgeturn', true),
                 toggle('Disable left-click camera move', 'camera', 'mouse.noleftdrag', true),
                 toggle('Hide the cursor while turning the camera', 'camera', 'mouse.hidecursor', false),
                 toggle('Home key resets the camera', 'camera', 'home.reset', false),
                 toggle('Change View button resets the camera', 'camera', 'view.reset', false),
                 toggle('Free look', 'camera', 'freelook', false),
+                subheader('Lock-on'),
+                zoomed(free(slider('Lock-on distance', 'camera', 'battle.distance', 1, 0.5, 3, 0.05, '%.2fx'), 0.1, 10)),
+                zoomed(free(slider('Lock-on range', 'camera', 'battle.range', 4, 0, 30, 0.5, '%.1f'), 0, 100)),
+                note('Lock-on range: how far round the target can get before the locked-on camera turns to keep it in view (the game\'s is 4). xicamera is held off while true zoom is on.'),
                 subheader('Following'),
                 toggle('Keep the camera out of walls', 'camera', 'walls', true),
                 toggle('Lock the camera to your character', 'camera', 'lock', false),
@@ -5155,16 +5164,6 @@ local TABS = {
                     free(slider('Swing speed', 'camera', 'behind.speed', 1, 0.25, 4, 0.05, '%.2fx'), 0.1, 10)),
                 (function (row) row.preview = function (value) vana.camera.preview(row.key, value) end return row end)(
                     free(slider('Swing delay', 'camera', 'behind.delay', 1.5, 0, 5, 0.1, '%.1f s'), 0, 10)),
-                subheader('Lock-on'),
-                zoomed(free(slider('Lock-on distance', 'camera', 'battle.distance', 1, 0.5, 3, 0.05, '%.2fx'), 0.1, 10)),
-                zoomed(free(slider('Lock-on range', 'camera', 'battle.range', 4, 0, 30, 0.5, '%.1f'), 0, 100)),
-                note('Lock-on range: how far round the target can get before the locked-on camera turns to keep it in view (the game\'s is 4). xicamera is held off while true zoom is on.'),
-                -- where your character sits on screen, with or without true zoom (camera.cpp moves the camera); shown as it's dragged
-                subheader('Position on screen'),
-                (function (row) row.preview = function (value) vana.camera.preview(row.key, value) end return row end)(
-                    free(slider('Horizontal position', 'camera', 'offset.x', 0, -30, 30, 1, '%d%%'), -45, 45)),
-                (function (row) row.preview = function (value) vana.camera.preview(row.key, value) end return row end)(
-                    free(slider('Vertical position', 'camera', 'offset.y', 0, -30, 30, 1, '%d%%'), -45, 45)),
                 header('Damage Numbers'),
                 -- (cyan, name and switch, and first: asked for 2026-11-10)
                 (function (row) row.colour = M.P.cyan row.lock_if = function () return (vana.config.get('graphics', 'damage.font') or '') ~= 'sharp' end return row end)(
@@ -7171,6 +7170,11 @@ local function persist(row, on)
         if on then
             return
         end
+    end
+    -- [addons] boot.follow=0 (Client > Boot.txt's switch): boot.txt is the player's alone, as src/core/addons.cpp's
+    -- persist_boot leaves it for a typed /addon load or unload
+    if (tonumber(vana.config.get('addons', 'boot.follow') or '') or 1) == 0 then
+        return
     end
     local file = io.open(BOOT, 'rb')
     local text = file and file:read('*a') or ''
