@@ -4478,6 +4478,46 @@ static int character_effect(const GfxDraw* d, uint32_t nverts)
 }
 #endif
 
+/* One of the sky's layers round the camera: the clouds' domes, blended SRCALPHA onto INVSRCALPHA and unlit as a home point
+ * crystal's body is, but a dish wide as the sky with the camera under it. Its vertices round the camera (through its world and
+ * view matrices: view space, the camera at 0), turned back to the world's axes by the scene's view (its rotation's transpose),
+ * spread across the camera both ways over the ground and all of them above it (or all below), a yalm and more. Its world matrix
+ * has the camera's turn in it (its offset 120 or 100 long whatever the pitch), so the world matrix alone doesn't give the
+ * world's axes. Kept out of the reflections' effects (gfx_d3d12_rtfx.h): traced, the clouds hung a few yalms over the floor,
+ * dark bands across it and a pale smear for the player after dark, a yellow sheet over it at dawn (2026-11-28) */
+static int sky_layer(const GfxDraw* d, uint32_t nverts)
+{
+    const float* W = g_dev.cur.xf[24];
+    const float* V = g_dev.cur.xf[2];
+    const float* S = g_scene.s.view;
+    if (!d->pipe.blend || d->pipe.src != 5 || d->pipe.dst != 6 || d->vs.rhw || d->vs.lighting || V[12] != 0.0f || V[13] != 0.0f ||
+        V[14] != 0.0f || S[15] == 0.0f)
+        return 0;
+    const GfxElem* e = &d->vs.el[GFX_R_POSITION];
+    const uint32_t st = e->stream;
+    const uint32_t stride = e->used && st < GFX_NSTREAMS ? (uint32_t)d->u.stride[st] : 0;
+    if (nverts < 16 || stride < 12 || !d->cpu[st] || d->cpu_size[st] < (nverts - 1) * stride + 12u)
+        return 0;
+    const uint8_t* p0 = (const uint8_t*)d->cpu[st] + d->u.offset[GFX_R_POSITION];
+    const uint32_t step = nverts > 64 ? nverts / 64 : 1;
+    float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+    for (uint32_t i = 0; i < nverts; i += step)
+    {
+        float v[3], q[3], pv[3];
+        memcpy(v, p0 + (size_t)i * stride, 12);
+        for (int j = 0; j < 3; ++j)
+            q[j] = v[0] * W[j] + v[1] * W[4 + j] + v[2] * W[8 + j] + W[12 + j];
+        for (int j = 0; j < 3; ++j)
+            pv[j] = q[0] * V[j] + q[1] * V[4 + j] + q[2] * V[8 + j];
+        for (int j = 0; j < 3; ++j)
+        {
+            const float w = pv[0] * S[j * 4] + pv[1] * S[j * 4 + 1] + pv[2] * S[j * 4 + 2];
+            lo[j] = fminf(lo[j], w), hi[j] = fmaxf(hi[j], w);
+        }
+    }
+    return lo[0] < 0.0f && hi[0] > 0.0f && lo[2] < 0.0f && hi[2] > 0.0f && (hi[1] < -1.0f || lo[1] > 1.0f);
+}
+
 /* 3D drawn into the scene after its world that is fixed to the screen, not placed in the world (GfxDraw.screen_fx): the
  * Records of Eminence's "New Challenge" banner is drawn a quarter of a yalm in front of the camera, with a projection of its
  * own. The light from the effects took it for a flame and lit the walls far behind it as brightly as a fire beside them.
@@ -5970,6 +6010,7 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t 
     character_light(d, up_data);
     fw_draw(d);
     d->rain_fx = (uint8_t)rain_game_tex(d, g_dev.cur.tex[0]); /* (the game's own rain: rain_fx) */
+    d->sky_fx = (uint8_t)sky_layer(d, nverts);
     if (rain_game_skip(d, g_dev.cur.tex[0])) /* the game's own rain left out under VanaCore's (rain.game) */
         return;
     if (water_keep(d, prim, count, water_kept)) /* VanaCore's water to keep: lit as the world is by now; drawn at the scene's end (water_pass) */

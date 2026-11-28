@@ -40,6 +40,8 @@ static struct
     uint64_t serial; /* the frame they're of */
 } g_mfr;
 
+static uint32_t g_mfx_sky; /* the sky's layers (sky_fx) the effects left out since the log's last line about them */
+
 static int mfx_wanted(void)
 {
     return g_dev && g_fxs.fx != 0.0f && g_fxs.refl > 0.0f && g_fxs.refl_rt >= 2.0f && g_fxs.refl_rt_fx > 0.0f;
@@ -57,12 +59,16 @@ static void mfx_release(void)
  * draw_encode keeps a caster - its uniforms, streams, indices and textures, in this frame's ring - with its blend and depth test,
  * and drawn into the layer once it's begun (mfx_replay). Not the zone's decals (D3DRS_ZBIAS: a stain, a patch of other stone
  * blended over a wall): the wall's reflection has them where the screen shows the wall, and laid on their own, over nothing,
- * each came out a bright square on the floor */
+ * each came out a bright square on the floor. Only what mfx_takes takes: the zone's own LIT blended pieces (a plaza's stone,
+ * the wall's own textures, blended without depth and drawn before the effects) were kept too, and the reflections' ray met them
+ * a few yalms up - a big dark shape over the floor, stepped, after dark (2026-11-28) */
+static int mfx_takes(const GfxDraw* d);
+
 static Caster* mfx_rec_new(const GfxDraw* d)
 {
     if (!mfx_wanted() || g_mfxout || g_mout || g_nout || g_mfx.serial == g_serial || !g_mfx.scene || g_rt != g_mfx.scene || g_rt_face ||
         g_rt_level || d->vs.rhw || d->overlay || d->screen_fx || !d->pipe.blend || !d->depth.zenable || d->depth.zwrite || d->zbias ||
-        (d->rain_fx && g_fxs.refl_no_rain != 0.0f))
+        !mfx_takes(d))
         return NULL;
     if (g_mfr.serial != g_serial)
         g_mfr.n = 0, g_mfr.serial = g_serial;
@@ -252,8 +258,11 @@ static void mfx_begin(GfxTex* color, const GfxScene* s)
     gpu_part(part_was);
     g_mfx.sx = (float)w / (float)color->w, g_mfx.sy = (float)h / (float)color->h;
     if (g_serial % 1200 == 0) /* (the log's, every 20 s or so) */
-        fprintf(stderr, "[recomp] gfx: reflections' effects: %u models drawn before the scene ended (of %u kept), %u effects the frame before\n",
-            early, g_mfr.serial == g_serial ? g_mfr.n : 0, g_mfx.n);
+    {
+        fprintf(stderr, "[recomp] gfx: reflections' effects: %u models drawn before the scene ended (of %u kept), %u effects the frame before, "
+            "%u times one of the sky's layers left out since the last\n", early, g_mfr.serial == g_serial ? g_mfr.n : 0, g_mfx.n, g_mfx_sky);
+        g_mfx_sky = 0;
+    }
     g_mfx.scene = color, g_mfx.serial = g_mfx.drawn = g_serial, g_mfx.n = early;
 }
 
@@ -265,8 +274,12 @@ static int mfx_takes(const GfxDraw* d)
 {
     /* (not the rain while refl_no_rain, on by default: its drops rose up through the floor's reflection, Josh 2026-11-28 - true, and
      * odd to look at) */
+    /* (nor the sky's cloud domes, sky_fx: the sky's reflection is the sky map's, and traced as effects they hung a few yalms
+     * over the floor, dark bands across it after dark) */
     if (!d->pipe.blend || d->pipe.op != 1 || (d->rain_fx && g_fxs.refl_no_rain != 0.0f))
         return 0;
+    if (d->sky_fx)
+        return g_mfx_sky++, 0;
     return d->pipe.dst == 2 || (d->pipe.src == 5 && d->pipe.dst == 6 && !d->vs.lighting && !d->fs.water && !d->zbias && !d->depth.zwrite);
 }
 
