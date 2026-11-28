@@ -889,15 +889,39 @@ function windower.ffxi.cancel_buff(id)
     send(0xF1, 8, string.char(id % 256, math.floor(id / 256)))
 end
 
--- get_item(bag, slot, count): the item at that slot of the bag into the inventory (count of it, one by default).
-function windower.ffxi.get_item(bag, slot, count)
-    local from = bag_id(bag)
-    if from == nil or BAGS[from] == nil then
+-- The item at that slot of one bag into another (count of it, one by default), as dragging it there does: the item move
+-- packet, 0x029 (count at +4, the bags at +8 and +9, the slot at +10, then 0x52: the target bag's first free slot).
+local function move_item(from, to, slot, count)
+    from, to, slot = bag_id(from), bag_id(to), tonumber(slot)
+    if from == nil or BAGS[from] == nil or to == nil or BAGS[to] == nil or slot == nil then
         return
     end
     count = math.floor(tonumber(count) or 1)
     send(0x29, 24, string.char(count % 256, math.floor(count / 256) % 256, math.floor(count / 65536) % 256, 0,
-                           from % 256, 0, tonumber(slot) % 256, 0x52))
+                           from, to, slot % 256, 0x52))
+end
+
+-- get_item(bag, slot, count): the item at that slot of the bag into the inventory.
+function windower.ffxi.get_item(bag, slot, count)
+    move_item(bag, 0, slot, count)
+end
+
+-- put_item(bag, slot, count): the item at that slot of the inventory into the bag.
+function windower.ffxi.put_item(bag, slot, count)
+    move_item(0, bag, slot, count)
+end
+
+-- move_item(bag, target_bag, slot, count): the item at that slot of the bag into the target bag (itemizer).
+function windower.ffxi.move_item(bag, target_bag, slot, count)
+    move_item(bag, target_bag, slot, count)
+end
+
+-- stack_items(bag): the bag's part stacks of an item merged, as the game's Sort does (0x03A: the bag at +4).
+function windower.ffxi.stack_items(bag)
+    local id = bag_id(bag)
+    if id ~= nil and BAGS[id] ~= nil then
+        send(0x3A, 8, string.char(id))
+    end
 end
 
 -- set_mob_name(id, name): the entity's name (by its server id or its index) as the game has it, for as long as it's
