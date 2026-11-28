@@ -84,6 +84,7 @@ exit /b 0</Command>
     <ClCompile Include="addonpkg_link.cpp" />
     <ClCompile Include="addonpkg_lua.cpp" />
     <ClCompile Include="addonpkg_win.cpp" />
+    <ClCompile Include="relief_pack.cpp" />
     <ClCompile Include="zipread.cpp" />
     <ClCompile Include="aliases.cpp" />
     <ClCompile Include="alliancelist.cpp" />
@@ -330,6 +331,7 @@ exit /b 0</Command>
     <ClInclude Include="addonpkg.hpp" />
     <ClInclude Include="addonpkg_link.hpp" />
     <ClInclude Include="addonpkg_lua.hpp" />
+    <ClInclude Include="relief_pack.hpp" />
     <ClInclude Include="zipread.hpp" />
     <ClInclude Include="asm_text.hpp" />
     <ClInclude Include="abtest.hpp" />
