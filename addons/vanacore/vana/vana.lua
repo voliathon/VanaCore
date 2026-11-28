@@ -1262,6 +1262,8 @@ local function open_folder(path)
         shell32.ShellExecuteA(nil, 'open', path, nil, nil, 1)
     end)
 end
+-- (data.lua's too: the DLSS panel's log buttons open a file with it, as Windows opens it)
+M.open_path = open_folder
 
 -- Addons' windows as they're placed now, for a preset to carry with the screen they're placed on ({ w, h }): every one that's
 -- showing (moved or scaled or not) and those config\layout.json has, not this window's own. nil, nothing, when VanaCore can't say.

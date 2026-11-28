@@ -789,9 +789,10 @@ local function status_text(row)
     return row.label .. ': ' .. (ok and tostring(value) or '?')
 end
 -- DLSS 5 (neural rendering), in the DLSS panel: [graphics] dlss5 its switch. Where it can't run (vana.graphics.info().dlss5:
--- an NVIDIA RTX 40 or 50, NVIDIA's DLL, NGX's say) it's greyed and locked while it's off, dlss5_why() says why under it,
--- and its own rows, each dlss5_why(row), are left out (VanaCore doesn't ship nvngx_dlssnr.dll: a player adds it). It's
--- locked off while DLSS is off too (it runs on DLSS), and switching DLSS (or FSR) on or off sets it off.
+-- an NVIDIA RTX 40 or 50, NVIDIA's DLL, NGX's say) the whole section is locked, its switch shown off, and dlss5_why()'s
+-- callout under the heading says why (VanaCore doesn't ship nvngx_dlssnr.dll: a player adds it); its own rows, each
+-- dlss5_why(row), stay in place, locked. It's locked off while DLSS is off too (it runs on DLSS), and switching DLSS (or
+-- FSR) on or off sets it off.
 local function dlss5_on() return (tonumber(vana.config.get('graphics', 'dlss5') or '') or 0) ~= 0 end
 -- The rows are built from what vana.graphics.info() says then: the page is built again when that changes (vana.lua's
 -- tick). A DLSS helper just started (DLSS switched on, from FSR) reads as able to till NGX answers, seconds later.
@@ -831,9 +832,11 @@ function M.monitor_seen()
 end
 local function dlss5_header()
     M.dlss5_built = M.dlss5_seen()
+    local can = vana.graphics.info().dlss5 ~= false -- (nil: a VanaCore before it said)
     -- drawn as the DLSS panel's own heading is (headline: vana.lua draw_headline): the title, a Reset button and the switch
+    -- (shown off where it can't run: the key is left as it is, and takes effect once it can)
     local row = subheader('DLSS 5', nil, {
-        get = dlss5_on,
+        get = function () return can and dlss5_on() end,
         set = function (on) vana.config.set('graphics', 'dlss5', on and '1' or '0') end,
     }, 'graphics', 'dlss5')
     row.headline = true
@@ -847,20 +850,24 @@ local function dlss5_header()
         end
         M.reset_rows(list)
     end
-    local can = vana.graphics.info().dlss5 ~= false -- (nil: a VanaCore before it said)
-    -- (on, it's never locked: that's how a DLSS 5 left on is turned off)
-    row.lock_if = function () return not dlss5_on() and (not can or not M.dlss_enabled()) end
+    -- locked where it can't run; else while DLSS is off, unless it's on (that's how a DLSS 5 left on is turned off)
+    row.lock_if = function () return not can or (not dlss5_on() and not M.dlss_enabled()) end
     return row
 end
 local function dlss5_why(row)
     local info = vana.graphics.info()
-    if row then -- one of DLSS 5's own rows: shown where it can run, or while it's on (to turn it off)
-        return (info.dlss5 ~= false or dlss5_on()) and row or { kind = 'none' }
+    if row then -- one of DLSS 5's own rows: locked where it can't run (the callout under the heading says why)
+        if info.dlss5 == false then
+            row.lock_if = function () return true end
+        end
+        return row
     end
-    if info.dlss5 ~= false then
+    -- (without DirectX 12 the DLSS panel's own red bar says so)
+    if info.dlss5 ~= false or info.running ~= 'd3d12' then
         return { kind = 'none' }
     end
-    return note('Not available here: ' .. (info.dlss5_why ~= '' and info.dlss5_why or 'unknown') .. '.', 'block')
+    local why = info.dlss5_why ~= '' and info.dlss5_why or 'not available here'
+    return callout('DLSS 5 not available', why:sub(1, 1):upper() .. why:sub(2) .. '.', 'warning')
 end
 -- marks: names over the slider after it, each at its value (min..max, the slider's)
 local function marks(min, max, list) return { kind = 'marks', min = min, max = max, marks = list } end
@@ -4341,6 +4348,14 @@ local TABS = {
                 -- with the local tone and structure at a share of the first's
                 needs_dx12(dlss5_why((function (row) row.rebuild = true return row end)(
                     choice('DLSS 5 Overdrive', FX, 'dlss5_passes', '1', { { '1', '1x' }, { '2', '2x' }, { '3', '3x' } })))),
+                -- the DLSS helper's log (DLSS, DLSS 5, FSR, frame generation, NGX's own lines) and DLSS 5's lines alone out of it,
+                -- each opened as Windows opens a .log (M.open_dlss_log, M.open_dlss5_log); not locked where DLSS 5 can't run:
+                -- that's when its log says why
+                { kind = 'action', label = 'Logs', text = 'Open DLSS log', action = 'open_dlss_log',
+                  tip = "Opens logs\\dlss.log: everything the DLSS helper wrote (DLSS, DLSS 5, FSR, frame generation)",
+                  more = { { kind = 'action', label = 'Open DLSS 5 log', text = 'Open DLSS 5 log', action = 'open_dlss5_log',
+                             tip = "Opens logs\\dlss5.log: DLSS 5's lines alone, out of the DLSS log and VanaCore's, "
+                                   .. 'with why it did or didn\'t run' } } },
                 -- (the Resolution and Frame generation lines are on the Debug window's DLSS tab: debug.lua)
                 -- Advanced Settings, as Shadows' and Mass Grass's are: hidden unless Client > VanaCore > Shaders' Enable Advanced
                 -- Graphics Settings is on. A group runs to the next heading (FSR's) or status row, so the DLSS panel's are placed last
@@ -7680,6 +7695,83 @@ function M.reload_settings()
     vana.graphics.reload()
     M.rebuild()
     print('VanaCore: the settings file taken up.')
+end
+
+-- Graphics > DLSS > Logs: the DLSS helper's log (logs\dlss.log, every run appended: written only while logging is on), and
+-- DLSS 5's lines alone out of it and VanaCore's own log, into logs\dlss5.log (made again each click), each opened as
+-- Windows opens a .log
+local function log_tail(path, bytes) -- a log's last `bytes` (a long one's whole is megabytes), or nil
+    local file = io.open(path, 'rb')
+    if file == nil then
+        return nil
+    end
+    local size = file:seek('end') or 0
+    file:seek('set', math.max(0, size - bytes))
+    local text = file:read('*a') or ''
+    file:close()
+    if size > bytes then -- from the first whole line
+        text = text:sub((text:find('\n', 1, true) or 0) + 1)
+    end
+    return text
+end
+local function open_log(path)
+    if M.open_path == nil then
+        print('VanaCore: ' .. path)
+        return
+    end
+    M.open_path(path)
+end
+function M.open_dlss_log()
+    local path = vana.paths.install .. '\\logs\\dlss.log'
+    local file = io.open(path, 'rb')
+    if file == nil then
+        print("VanaCore: there's no DLSS log yet (logs\\dlss.log): it's written while DLSS or FSR runs, with logging on "
+              .. '(Client > Developer > Logging).')
+        return
+    end
+    file:close()
+    open_log(path)
+end
+function M.open_dlss5_log()
+    local logs = vana.paths.install .. '\\logs\\'
+    local out = {}
+    local function pick(name, also)
+        local text = log_tail(logs .. name, 4 * 1024 * 1024)
+        if text == nil then
+            return 0
+        end
+        local n = 0
+        out[#out + 1] = '==== ' .. name .. ' (its last 4 MB)'
+        for line in text:gmatch('[^\r\n]+') do
+            local lower = line:lower()
+            if lower:find('dlss 5', 1, true) or lower:find('dlss5', 1, true) or lower:find('dlssnr', 1, true)
+                or (also and also(lower)) then
+                out[#out + 1] = line
+                n = n + 1
+            end
+        end
+        out[#out + 1] = ''
+        return n
+    end
+    -- the helper's each start (the card it's on) and end, so each run's lines are told apart
+    local found = pick('dlss.log', function (lower)
+        return lower:find('dlss helper: on ', 1, true) or lower:find("dlss helper: the game's gone", 1, true)
+    end) + pick('vanacore.log')
+    if found == 0 then
+        print("VanaCore: no DLSS 5 lines in the logs yet: they're written while DLSS 5 is on and DLSS runs, with logging on "
+              .. '(Client > Developer > Logging).')
+        return
+    end
+    local path = logs .. 'dlss5.log'
+    local file = io.open(path, 'wb')
+    if file == nil then
+        print("VanaCore: couldn't write " .. path .. '.')
+        return
+    end
+    file:write('DLSS 5 lines from logs\\dlss.log and logs\\vanacore.log, ', os.date('%Y-%m-%d %H:%M:%S'), '\r\n\r\n',
+               table.concat(out, '\r\n'), '\r\n')
+    file:close()
+    open_log(path)
 end
 
 -- Whether the apiexplorer addon is loaded (it answers /api itself then)
