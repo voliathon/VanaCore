@@ -1596,8 +1596,8 @@ end
 -- draw a box of any other style for a notice. Its spacing, in pixels before the scale:
 M.BANNER = {
     TOP = 15,   -- from the box's top to the middle of its first line
-    TITLE = 15, -- from the title's middle to the first text line's (2026-11-27, 20 till then)
-    LINE = 17,  -- from one text line's middle to the next's ("the line height ... a bit too much", 20 till then)
+    TITLE = 16, -- from the title's middle to the first text line's: a line (13) and a 3 px margin (2026-11-28)
+    LINE = 13,  -- from one text line's middle to the next's (2026-11-28; 17 till then, 20 till 11-27)
     BOTTOM = 15, -- from the last line's middle to the box's bottom
     INSET = 10, -- the text in from the box's left edge
 }
