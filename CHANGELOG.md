@@ -1,6 +1,26 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.13
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.14
+
+### Changed
+- Notice banners: tighter text, lines 13 px apart (17 till now) and the title a line plus a 3 px margin above the text (16 px, 15 till now)
+- Rain gloss: the sky's light never under a cool grey, so on a cloudy night (fog near black) walls and characters keep their gloss
+- DLSS 5 on /vana where it can't run: the whole section locked with its switch shown off and a warning callout under the heading saying why (its rows stay in place, locked; none without Direct3D 12, where the DLSS panel's own bar says so); Graphics > DLSS > Logs: Open DLSS log (logs\dlss.log) and Open DLSS 5 log (DLSS 5's lines alone, out of the DLSS log and VanaCore's)
+- Reflect Effects: leave out the sky's cloud domes and the zone's lit blended pieces
+- Stone Relief: depth, kerbs and seamless paving from texture packs (#11)
+- VanaCore App 0.1.4
+- Rain gloss on walls and characters, camera zoom starts half way out, boot.follow, Windower addons get the login they missed
+- VanaCore App: a Settings tab, FPS options and FFXI Config on Graphics, a welcome and Discord on FFXI, one button padding
+- Characters: every character listed (Main, Alt 1..N), groups, and copies to any character
+- Windower compat: windower.ffxi.move_item, stack_items and put_item
+- VanaCore App 0.1.3
+- VanaCore App: an Addons tab, From Ashita / From Windower bringing a player's addons, plugins and boot script over
+
+### Fixed
+- /freecam switches the freecam addon on when it isn't loaded: an install from before 0.8.276 has no boot.txt line for it, so the free camera came on without its window (Weather, Time, the sequencer). Loaded as /addon load does, so it's in boot.txt from then on
+- VanaCore App: installs the latest VanaCore beside itself when VanaCore.exe isn't there, and 60 px taller
+
+## 0.9.13
 
 ### Changed
 - /vana > Effects: Brightness Bands under the colour grade's Advanced Settings
