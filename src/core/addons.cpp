@@ -2071,6 +2071,10 @@ bool vanacore_command(std::string_view line)
             return true;
         }
         const int want = option == "on" || option == "1" ? 1 : option == "off" || option == "0" ? 0 : -1;
+        // The window is the freecam addon's, off on an install from before 0.8.276 (its boot.txt has no line for it):
+        // switched on with the camera, as /addon load does, so it's in boot.txt from then on
+        if (want != 0 && find("freecam") == nullptr)
+            addon_command({"/addon", "load", "freecam", "vanacore"}, true);
         const int on = camera::free_cam(want);
         if (on == -1)
             say_error("The free camera couldn't be found in the game.");
