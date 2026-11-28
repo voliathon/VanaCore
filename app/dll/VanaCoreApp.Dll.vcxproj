@@ -46,6 +46,7 @@
     <ClCompile Include="home_addons.cpp" />
     <ClCompile Include="home_pages.cpp" />
     <ClCompile Include="home_profiles.cpp" />
+    <ClCompile Include="home_servers.cpp" />
     <ClCompile Include="home_settings.cpp" />
     <ClCompile Include="home_update.cpp" />
     <ClCompile Include="migrate.cpp" />

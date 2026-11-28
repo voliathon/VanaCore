@@ -291,6 +291,9 @@ void Home::draw_page(const D2D1_RECT_F& r)
     case kProfiles:
         page_profiles(in);
         break;
+    case kServers:
+        page_servers(in);
+        break;
     case kErrors:
         page_errors(in);
         break;
@@ -412,7 +415,7 @@ void Home::page_graphics(const D2D1_RECT_F& r)
     tip(kFfxiConfig, L"FINAL FANTASY XI's own settings");
 }
 
-// --- the drop-downs (the Graphics tab's, the Settings tab's) --------------------------------------------------------------
+// --- the drop-downs (the Graphics tab's, the Settings tab's, the server form's) --------------------------------------------
 
 // A drop-down's field showing `shown` (a size after " - " left out when it's too long); it opens from here (`hit` false: the
 // caller adds its hit)
@@ -445,6 +448,8 @@ constexpr FpsKey kFpsKeys[] = {{L"fps.max", L"60"}, {L"fps.cutscene", L""}, {L"f
 // fps.background (unset: 0, the same)
 std::wstring Home::drop_value(int d) const
 {
+    if (d == kLoginVersion) // (the server form's, not a file's: "" Auto)
+        return form_.version;
     if (d == kAddonFont) // ([client] imgui.font: unset, Agave)
         return trimmed(ini_get(L"client", L"imgui.font"));
     if (d >= kMaxFps) {
@@ -482,6 +487,8 @@ std::vector<Home::Choice> Home::choices(int d) const
     }
     if (d == kAddonFont)
         return font_choices();
+    if (d == kLoginVersion)
+        return version_choices();
     if (d >= kMaxFps) { // (/vana's Max FPS, Cutscene FPS, Background FPS; a rate the file has that isn't listed too)
         if (d == kCutsceneFps)
             out.push_back({L"", L"Same as Max FPS"});
@@ -600,7 +607,9 @@ void Home::pick(int index)
     if (list[index].header)
         return;
     const std::wstring& value = list[index].value;
-    if (drop_ == kAddonFont) {
+    if (drop_ == kLoginVersion) {
+        form_.version = value;
+    } else if (drop_ == kAddonFont) {
         ini_set(L"client", L"imgui.font", value.empty() ? nullptr : &value);
     } else if (drop_ >= kMaxFps) {
         ini_set(L"client", kFpsKeys[drop_ - kMaxFps].key, value.empty() ? nullptr : &value);

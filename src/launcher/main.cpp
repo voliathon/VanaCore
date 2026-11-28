@@ -230,13 +230,26 @@ bool is_ini_argument(const wchar_t* argument)
     return _wcsicmp(argument, L"--ini") == 0;
 }
 
-// --retail: [client] retail=1 for this start
-bool has_retail_argument(int argc, wchar_t** argv)
+bool has_argument(int argc, wchar_t** argv, const wchar_t* name)
 {
     for (int i = 1; i < argc; ++i)
-        if (_wcsicmp(argv[i], L"--retail") == 0)
+        if (_wcsicmp(argv[i], name) == 0)
             return true;
     return false;
+}
+
+// This start's arguments over the settings file's: --retail is [client] retail=1, --server a private server's login (not
+// retail, whatever [client] retail says), --loginversion V [server] loginversion=V (the VanaCore App's server list passes
+// the last two)
+void apply_start_arguments(int argc, wchar_t** argv, vanacore::Settings& settings)
+{
+    if (has_argument(argc, argv, L"--retail"))
+        settings.retail = true;
+    else if (has_argument(argc, argv, L"--server"))
+        settings.retail = false;
+    for (int i = 1; i + 1 < argc; ++i)
+        if (_wcsicmp(argv[i], L"--loginversion") == 0)
+            settings.login_version = argv[++i];
 }
 
 // The server's host, for the core (BootInfo::server): --server's, else [server] server=; none for PlayOnline as installed
@@ -273,8 +286,8 @@ int log_in(int argc, wchar_t** argv, const vanacore::Settings& settings, vanacor
             password = argv[++i];
         else if (is({L"--lang"}))
             language = region(argv[++i]);
-        else if (is({L"--ini"}))
-            ++i; // the settings file: wmain's
+        else if (is({L"--ini"}) || is({L"--loginversion"}))
+            ++i; // the settings file: wmain's; the version: apply_start_arguments's
         else if (std::wstring(argv[i]).starts_with(L"--"))
             note(L"ignoring " + std::wstring(argv[i]) + L": VanaCore's login doesn't use it");
     }
@@ -414,7 +427,7 @@ int bootloader_target(const vanacore::Settings& settings, const std::wstring& se
 void add_passthrough(int argc, wchar_t** argv, Target& target)
 {
     for (int i = target.passthrough; i < argc; ++i) {
-        if (is_ini_argument(argv[i])) {
+        if (is_ini_argument(argv[i]) || _wcsicmp(argv[i], L"--loginversion") == 0) {
             ++i; // VanaCore's own, not the target's
             continue;
         }
@@ -468,8 +481,7 @@ int run(int argc, wchar_t** argv, const std::wstring& settings_ini)
     if (settings_ini != dir + L"\\vanacore.ini")
         note(L"settings: " + settings_ini + L" (--ini)");
     vanacore::Settings settings = vanacore::load_settings(dir, settings_ini);
-    if (has_retail_argument(argc, argv))
-        settings.retail = true;
+    apply_start_arguments(argc, argv, settings);
     Target target;
     vanacore::GameLogin login{};
     bool logged_in = false; // VanaCore's own login: the game process is VanaCore.exe again
@@ -574,6 +586,7 @@ int wmain(int argc, wchar_t** argv)
     if (first == L"/?" || first == L"-h") {
         std::fwprintf(stderr,
                       L"usage: VanaCore.exe [--server S] [--user U --password P] [--lang JP|US|EU]\n"
+                      L"                    [--loginversion 2.1.2]\n"
                       L"                                                 CatsEyeXI: logs in and starts the game, from\n"
                       L"                                                 vanacore.ini (default server %ls)\n"
                       L"       VanaCore.exe --retail                     (or [client] retail=1) PlayOnline as installed: the\n"

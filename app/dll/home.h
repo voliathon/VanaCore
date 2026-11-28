@@ -1,7 +1,8 @@
 #pragma once
 // The app's first view: VanaCore's card over the background picture, its head (the installed VanaCore's version, who made it),
-// tabs under it (FFXI, Graphics, Profiles, Pivot, Addons, Logs, Settings: home_pages.cpp, home_profiles.cpp,
-// home_addons.cpp, home_settings.cpp; Errors, red, when something's wrong), and a glass bar at the bottom: the profile and START side by side in its middle (VanaCore.exe --retail with the
+// tabs under it (FFXI, Graphics, Profiles, Servers, Pivot, Addons, Logs, Settings: home_pages.cpp, home_profiles.cpp,
+// home_servers.cpp, home_addons.cpp, home_settings.cpp; Errors, red, when something's wrong), and a glass bar at the bottom:
+// the profile, the server and START side by side in its middle (VanaCore.exe --retail, or a server's login, with the
 // profile's settings file).
 
 #include <windows.h>
@@ -34,6 +35,7 @@ private:
         kClose,
         kPlay,
         kProfile, // the footer's profile button
+        kServer,  // the footer's server button
         kTab = 10, // + the tab
         kLocate = 20,
         kPad,
@@ -48,29 +50,36 @@ private:
         kGithub = 60,
         kDiscord, // the FFXI tab's: VanaCore's Discord
         kNewProfile = 70,
+        kNewServer,  // the Servers tab's: Add Server; the form's Save, Cancel, its text fields (+ the field)
+        kFormSave,
+        kFormCancel,
+        kFormField,
         kMenu = 80, // the profile pick-list: + the profile; kMenuManage its last row
         kMenuManage = 99,
         kRow = 100,
         kProfileRow = 1000, // the Profiles tab's rows: + row * 8 + part (0 pick, 1 rename, 2 delete, 3 the name's box, 4 shortcut)
         kDrop = 5000,       // the Graphics tab's drop-downs: + the drop-down
-        kDropItem = 5100,   // the open one's list: + the choice
         kSetting = 5300,    // the Settings tab's rows: + the row
+        kServerMenu = 5400, // the server pick-list: + the server (0 Retail); kServerManage its last row
+        kServerManage = 5499,
+        kServerRow = 5500,  // the Servers tab's rows: + row * 4 + part (0 pick, 1 edit, 2 delete; row 0 Retail)
         kLogsFolder = 5900,
         kFromAshita = 5910, // the Addons tab's: From Ashita, From Windower, Open boot.txt, Open the addons folder
         kFromWindower,
         kOpenBoot,
         kOpenAddons,
         kLogRow = 6000,     // the Logs tab's rows: + the log
+        kDropItem = 100000, // the open drop-down's list: + the choice (above them all: the font list has hundreds)
     };
-    // the Graphics tab's six (kMode to kBackgroundFps), then the Settings tab's
-    enum Drop { kMode, kResolution, kUiResolution, kMaxFps, kCutsceneFps, kBackgroundFps, kAddonFont, kDrops };
+    // the Graphics tab's six (kMode to kBackgroundFps), then the Settings tab's, then the server form's
+    enum Drop { kMode, kResolution, kUiResolution, kMaxFps, kCutsceneFps, kBackgroundFps, kAddonFont, kLoginVersion, kDrops };
     // A drop-down's choice: what's written, what's shown; sep: a line between groups
     struct Choice {
         std::wstring value, label;
         bool sep = false;
         bool header = false; // a group's name over its choices (not one to pick)
     };
-    enum Tab { kFfxi, kGraphics, kProfiles, kPivot, kAddons, kLogs, kSettings, kErrors, kTabs };
+    enum Tab { kFfxi, kGraphics, kProfiles, kServers, kPivot, kAddons, kLogs, kSettings, kErrors, kTabs };
     // A log file (logs\, chatlogs\: .txt and .csv): its path from the app's folder, when it was last written, its size
     struct Log {
         std::wstring path;
@@ -91,6 +100,11 @@ private:
     struct Profile {
         std::wstring name, file;
     };
+    // A private server: its host, the account's name, its password (sealed for this Windows user: DPAPI, as hex), the XI Loader
+    // version its login reports ("": Auto, VanaCore's and then the one the server asks for)
+    struct Server {
+        std::wstring host, user, sealed, version;
+    };
     // Something wrong, on the Errors tab: a line, more about it, and what fixes it (a hit, kNone: nothing to press)
     struct Error {
         std::wstring title, detail;
@@ -100,7 +114,10 @@ private:
 
     void draw_tabs(float x, float y);
     void draw_footer();
+    D2D1_RECT_F draw_picker(float left, float w, float mid, std::wstring name, int hit, bool open);
     void draw_menu();
+    void draw_list(int anchor, const std::vector<std::wstring>& names, const std::vector<std::wstring>& details, int picked, int first,
+                   int manage, const wchar_t* manage_label);
     void draw_tip();
     void tip(int hit, const std::wstring& text) { tips_.push_back({hit, text}); }
     void render();
@@ -170,6 +187,24 @@ private:
     void load_logs();
     void page_logs(const D2D1_RECT_F& r);
 
+    // home_servers.cpp: the servers ([app.servers]: Retail first, always, then the private ones), the Servers tab and its form,
+    // and START's arguments for the one picked
+    void load_servers();
+    void save_servers();
+    void use_server(int index);
+    std::wstring server_name(int index) const;
+    void delete_server(int index);
+    void open_form(int index);
+    void close_form(bool save);
+    bool form_key(UINT message, WPARAM wparam);
+    bool form_ready() const;
+    std::vector<Choice> version_choices() const;
+    void draw_text_field(int field, const D2D1_RECT_F& box, const std::wstring& text, const wchar_t* hint, bool secret);
+    void page_servers(const D2D1_RECT_F& r);
+    void page_server_form(const D2D1_RECT_F& r);
+    bool press_servers(int hit);
+    bool server_args(std::wstring& args);
+
     // home_addons.cpp: the Addons tab, Ashita's or Windower's addons, plugins and boot script brought over (migrate.h)
     struct Migration {
         std::mutex mutex;
@@ -204,6 +239,13 @@ private:
     int pivot_scroll_ = 0;
     std::vector<Profile> profiles_;
     int profile_ = 0, profile_scroll_ = 0;
+    std::vector<Server> servers_;
+    int server_ = 0, server_scroll_ = 0; // the one START uses (0 Retail, then servers_[n - 1]), the tab's list scrolled
+    bool server_menu_ = false;           // the footer's server pick-list is open
+    int editing_ = -2;                   // the form: -2 shut, -1 a new server, else the server (servers_[editing_])
+    Server form_;                        // what the form has (its password in form_password_, plain, till it's saved)
+    std::wstring form_password_;
+    int field_ = 0;                      // the form's field being typed in: 0 host, 1 user, 2 password; -1 none
     std::vector<Log> logs_; // newest first, read again each time the tab opens
     int logs_scroll_ = 0;
     int settings_scroll_ = 0; // the Settings tab scrolled this many DIPs (clamped when drawn)

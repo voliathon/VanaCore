@@ -46,6 +46,18 @@ The exe stays the same signed file while `VCAPP_EXE_VERSION` is the last publish
 exe again and only the DLL is new. Raise `VCAPP_EXE_VERSION` when the exe has to change, and always with
 `VANACOREAPP_API` (the workflow stops if the API changed and the exe's version didn't).
 
+## Servers tab
+
+Retail first, always (PlayOnline as installed, with its own login: `VanaCore.exe --retail`), then the private servers the
+player adds: Host, Username, Password and the XI Loader version (Auto, or 3.0.0 down to 2.0.0). A private server is VanaCore's
+own login, as XI Loader does it: `VanaCore.exe --server <host> --user <user> --password <password>`, `--loginversion` for a
+version picked (Auto: VanaCore's, then the one the server asks for), `--lang JP` or `EU` for such an install, with the
+profile's `--ini`. The footer picks one between the profile and START.
+
+They're kept in the App's `vanacore.ini` as `[app.servers]` `<n>=<host>|<user>|<version>|<password>`, the password sealed
+for the Windows user (DPAPI, as hex: another user or PC can't open it, and the form asks for it again), and `[app] server`
+the one in use (0 Retail). Pivot is its own tab, the same for each server.
+
 ## Addons tab
 
 **From Ashita** and **From Windower** bring a player's setup over: they pick the folder they played with (Ashita's or
@@ -69,6 +81,6 @@ comment, without the addons and plugins it loads already, and is first kept as `
 | Folder | What's in it |
 |---|---|
 | `exe/` | VanaCoreApp.exe: `main.cpp` (start, update check, loading the DLL), `splash.cpp` |
-| `dll/` | VanaCoreApp.dll: `exports.cpp` (`VanaCoreAppApi`, `VanaCoreAppRun`), `home.cpp` (the first view), `home_addons.cpp` + `migrate.cpp` (the Addons tab), `home_settings.cpp` (the Settings tab) |
+| `dll/` | VanaCoreApp.dll: `exports.cpp` (`VanaCoreAppApi`, `VanaCoreAppRun`), `home.cpp` (the first view), `home_addons.cpp` + `migrate.cpp` (the Addons tab), `home_servers.cpp` (the Servers tab), `home_settings.cpp` (the Settings tab) |
 | `shared/` | `app_api.h` (exe and DLL), `ui.cpp` (the .vcaddon card's look, compiled into both), `version.h` |
 | `res/` | VanaCore's icon and logo |
