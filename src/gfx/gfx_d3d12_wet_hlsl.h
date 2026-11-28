@@ -15,6 +15,7 @@
  *     where it lay as bright bars) and the sun's where it lights them; a wall a faint sky sheen at a grazing view too;
  *   - on the floor the sky it reflects toward the camera (lit from straight above, a level floor only took it looked down
  *     on), stronger the lower it's seen from; the cracks and joints, tilted away, stay dark. Over its reflection.
+ * The sky's light the fog's colour, never under a cool grey: on a cloudy night the fog is near black, and the gloss was gone.
  * Softly capped (o / (1 + o)): stacked gloss went white.
  *
  * fx_ssr hands over, for a character's or a wall's texel, only what fx_refl can't work out (WET_FACTORS_HLSL): red the
@@ -69,7 +70,7 @@
     "      float3 t = (0.8 * bump) * (((lr - ll) / m) * tx + ((lu - ld) / m) * ty);\n" \
     "      t /= max(1.0, length(t) / 0.5);\n" \
     "      float3 Nb = normalize(N - t);\n" \
-    "      float3 sky = u.fogc.rgb * 0.9 + 0.04;\n" \
+    "      float3 sky = max(u.fogc.rgb * 0.9 + 0.04, float3(0.16, 0.18, 0.22));\n" \
     "      float3 o = sky * (pow(saturate(dot(Nb, normalize(u.up.xyz + V))), 90.0) * 0.5)\n" \
     "               * (wzr ? 1.0 - 0.7 * smoothstep(0.2, 0.55, dot(N, u.up.xyz)) : 1.0);\n" \
     "      if (!wfl && u.sun.w > 0.0 && u.sunsh.w > 0.0) {\n" \
