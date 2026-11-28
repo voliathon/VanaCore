@@ -113,7 +113,8 @@ load_module('install') -- the addon package prompt (a .vcaddon opened, or droppe
 load_module('debug') -- the Debug window (/vana debug): debug views, DLSS crash tests, frame recording
 load_module('gamepadtest') -- the Gamepad Test window (/gamepad test): buttons, sticks and stats of each controller
 load_module('hud') -- the HUD Manager window (/hud): the game windows' boxes and the one picked's settings
-load_module('copy') -- Client > Characters' copies of the Main's settings, addons and windows to the Alts
+load_module('copy') -- Client > Characters' copies of one character's settings, addons and windows to others
+load_module('characters') -- Client > Characters' list: every character logged in on this PC, groups, waiting copies
 load_module('partypreview') -- Party / Alliance's Preview: made-up members in the party and alliance lists
 load_module('zonename') -- the zone's name in the middle of the screen when you zone in (Mods > Zones > Zone Name)
 do -- /vana2: a look at a redesigned window (vana2.lua, drawn with made-up values); one that fails to load never takes /vana with it
@@ -1517,9 +1518,6 @@ local LEFT = 12    -- the page's margin on the left: the names and the body
 local RIGHT = 9    -- the page's margin on the right
 local PAD_ROW = 40 -- a gamepad's line: its name, its id under it
 local LAYOUT_TITLE_W = 96 -- the Layout page's window names, before their X, Y and Scale
--- Client > Characters (draw_transfer): the Main's and the Alt's cards, the arrows down between them and the copies' buttons
-local TRANSFER_CARD, TRANSFER_ARROW, TRANSFER_BUTTON = 46, 24, 28
-local TRANSFER_H = 4 + TRANSFER_CARD * 2 + TRANSFER_ARROW * 2 + TRANSFER_BUTTON + 6
 -- Graphics > Toggles: a chip a layer, three to a line (LAYER_GAP between them)
 local LAYER_H, LAYER_COLS, LAYER_GAP = 22, 3, 4
 -- Client > Boot.txt (textfile.draw): the box's height and the line under it with Save; one table, its functions with it
@@ -1581,8 +1579,8 @@ local function row_height(row, sec, room)
         return S(ROW_H) + lines * S(LAYER_H) + math.max(0, lines - 1) * S(LAYER_GAP) + S(8)
     elseif row.kind == 'banner' then
         return S(M.BANNER_H) + S(12)
-    elseif row.kind == 'transfer' then
-        return S(TRANSFER_H)
+    elseif row.kind == 'charcopy' then
+        return S(ROW_H) + S(8)
     elseif row.kind == 'textfile' then
         return S(4) + S(textfile.BOX) + S(textfile.BAR)
     elseif row.kind == 'slider' and row.marks ~= nil then
@@ -2456,86 +2454,6 @@ local function draw_overlay(row, id, lx, right, cy, alpha)
     M.text_mid(dl, lx + S(20), cy, row.label, row.on and P.text or P.dim, fonts.text, BODY, alpha)
 end
 
--- The Characters block, top to bottom: the Main's card, arrows down to the three copies (Graphics Settings, Game Options,
--- Addons/Plugins: each asks twice, then shows Sent for a moment), arrows down to the Alt's card. With no Alt, one Refresh
--- button in the copies' place. (TRANSFER_*: its parts' heights.)
-local function draw_transfer(row, id, lx, right, y, h)
-    local dl = imgui.GetWindowDrawList()
-    local w = right - lx
-    local function card(item, top)
-        local ch = S(TRANSFER_CARD)
-        M.fill(dl, lx, top, w, ch, P.well, S(4))
-        M.outline(dl, lx, top, w, ch, P.well_edge, S(4))
-        M.text(dl, lx + S(10), top + S(5), item.label, P.dim, fonts.text, SMALL - 1)
-        local entry = live_value(item)
-        M.text(dl, lx + S(10), top + S(21), entry.text, entry.mine and P.mine or P.text, fonts.text, BODY - 0.5)
-        if entry.aside ~= nil then
-            M.text(dl, lx + S(10) + M.measure(entry.text, fonts.text, BODY - 0.5) + S(6), top + S(21), entry.aside, P.dim, fonts.text, BODY - 0.5)
-        end
-    end
-    local top = y + S(4)
-    card(row.main, top)
-    local arrows1 = top + S(TRANSFER_CARD) + S(TRANSFER_ARROW) / 2
-    local by = top + S(TRANSFER_CARD) + S(TRANSFER_ARROW)
-    local bcy = by + S(TRANSFER_BUTTON) / 2
-    local arrows2 = by + S(TRANSFER_BUTTON) + S(TRANSFER_ARROW) / 2
-    card(row.alt, by + S(TRANSFER_BUTTON) + S(TRANSFER_ARROW))
-    if row.refresh then
-        -- one game running: the button looks for the other
-        local cx = lx + w / 2
-        M.icon_centred(dl, cx, arrows1, 'arrow_down', P.faint, 9, 0.5)
-        M.icon_centred(dl, cx, arrows2, 'arrow_down', P.faint, 9, 0.5)
-        local bw = M.button_width('Refresh', 'reload')
-        if M.button(id .. '.refresh', cx - bw / 2, bcy, 'Refresh', 'reload', 'ghost', nil, nil, TRANSFER_BUTTON - 4) then
-            M.rebuild()
-        end
-        if M.over(cx - bw / 2, by, bw, S(TRANSFER_BUTTON)) and row.tip then
-            M.tooltip(row.tip)
-        end
-        return
-    end
-    local copies = row.copies
-    local gap = S(10)
-    local cw = math.floor((w - gap * (#copies - 1)) / #copies)
-    local now = clock()
-    local busy = M.copy ~= nil and M.copy.busy()
-    for i, c in ipairs(copies) do
-        local bx = lx + (i - 1) * (cw + gap)
-        local cx = bx + cw / 2
-        local armed = st.armed ~= nil and st.armed[1] == c.action and now < st.armed[2]
-        local sent = st.copied ~= nil and st.copied[1] == c.action and now < st.copied[2]
-        local label, icon, kind = c.label, c.icon, 'ghost'
-        if sent then
-            label, icon, kind = 'Sent', 'check', 'success'
-        elseif armed then
-            label, icon, kind = 'Click again to copy', nil, 'danger'
-        end
-        if icon ~= nil and M.button_width(label, icon) > cw then
-            icon = nil
-        end
-        label = M.fit(label, cw - S(18), fonts.text, SMALL + 0.5)
-        local lit = M.over(bx, by, cw, S(TRANSFER_BUTTON))
-        M.icon_centred(dl, cx, arrows1, 'arrow_down', lit and P.accent2 or P.faint, 9)
-        M.icon_centred(dl, cx, arrows2, 'arrow_down', lit and P.accent2 or P.faint, 9)
-        local clicked = M.button(id .. '.' .. c.action, bx, bcy, label, icon, kind, not busy, nil, TRANSFER_BUTTON - 4, cw)
-        if lit then
-            M.tooltip(busy and 'A copy is under way: wait for it to finish' or c.tip)
-        end
-        if clicked then
-            if not armed then
-                st.armed = { c.action, now + 5 }
-            else
-                st.armed = nil
-                local ok, done = pcall(row.run, c.kind)
-                if ok and done then
-                    st.copied = { c.action, now + 2.5 }
-                end
-                M.rebuild()
-            end
-        end
-    end
-end
-
 -- The banner at the top of Client > VanaCore, as the README's: banner.png (the logo and VANACORE) centred and the line
 -- under it, on a dark card
 M.BANNER_H = 126 -- (unscaled: 16 + the picture 64 + 8 + the line 22 + 16)
@@ -2883,9 +2801,6 @@ local function draw_row(page, sec, row, x, y, w, ctx)
         return h
     elseif row.kind == 'layers' then
         draw_layers(row, id, lx, right, y)
-        return h
-    elseif row.kind == 'transfer' then
-        draw_transfer(row, id, lx, right, y, h)
         return h
     elseif row.kind == 'textfile' then
         textfile.draw(row, id, lx, right, y)
@@ -3343,6 +3258,9 @@ local function draw_row(page, sec, row, x, y, w, ctx)
         return h
     elseif row.kind == 'extension' then
         draw_extension(row, id, x, w, lx, right, cy, alpha)
+        return h
+    elseif M.chars ~= nil and M.chars.KINDS[row.kind] then
+        M.chars.draw(row, id, lx, right, y, h, cy, alpha) -- Client > Characters' list, groups and copies (characters.lua)
         return h
     elseif row.kind == 'overlay' then
         draw_overlay(row, id, lx, right, cy, alpha)
@@ -4368,7 +4286,7 @@ function M.hy.caps(text)
     return text:upper()
 end
 M.hy.NOSEP = {}
-for kind in ('subheader banner warning callout alert notice hint note tabs layers transfer textfile status controls columns extension_filter header'):gmatch('%S+') do
+for kind in ('subheader banner warning callout alert notice hint note tabs layers textfile status controls columns extension_filter header'):gmatch('%S+') do
     M.hy.NOSEP[kind] = true
 end
 

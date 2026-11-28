@@ -1,5 +1,6 @@
 --[[
-vana\copy.lua: Client > Characters' three copies, the Main's to the Alts (the other games running on this PC, clients.cpp):
+vana\copy.lua: Client > Characters' three copies, from one character (Copy From: the Main unless another is picked) to others
+(Copy To: everyone else, a group or one character; characters.lua's list):
 
   graphics  every setting of the Graphics and Experimental pages (a Graphics preset's, Mass Grass with them) and Client >
             Game's renderer, background resolution, frame rate and picture rows. Not the window: its mode, resolution, UI
@@ -13,10 +14,12 @@ vana\copy.lua: Client > Characters' three copies, the Main's to the Alts (the ot
 A setting copied is the Main's exactly: one the Main leaves unset (its default) is taken out of the Alt's file too. The
 loaded preset's name ([vana] preset, hud.preset) goes with its kind.
 
-The Main's game makes what's sent, whichever game the button was pressed in: pressed in an Alt, the Main is asked first
-(vana.ipc: the 'ipc' event reaches this addon in every other game). It's written to config\vanacore\copy-<alt pid>.txt in the
-Main's install and the Alt is told where; the Alt takes it up, deletes it, and says what changed in its chat log (and in the
-Main's).
+The source's game makes what's sent, whichever game the button was pressed in: pressed in another, the source is asked
+first (vana.ipc: the 'ipc' event reaches this addon in every other game); the source has to be in the game. For a character
+in the game it's written to config\vanacore\copy-<pid>.txt in the source's install and that game is told where; it takes it
+up, deletes it, and says what changed in its chat log (and in the source's). For one that isn't, it's written to
+config\vanacore\pending\<name>_<id>.<kind>.txt (characters.lua) and taken up the same way after its next login; an addons
+copy then reads the source's addon settings files as they are at that time.
 
 An addon's settings are the files the Ashita settings library wrote in config\addons\<addon>\<Name>_<server id>\ (an Ashita
 addon's) and the files in settings\addons\<Addon>\<Name>\ (a VanaCore addon's, vana.settings). Not the files an addon writes
@@ -105,30 +108,13 @@ end
 -- The games
 -------------------------------------------------------------------------------
 
--- The Main (the game vanacore.ini names, else this one, as Characters shows it), the other games, and this one
-local function games()
-    local list = vana.clients.list()
-    local main, me, alts = nil, nil, {}
-    for _, game in ipairs(list) do
-        if game.main then
-            main = game
-        end
-        if game.self then
-            me = game
-        end
-    end
-    main = main or me
-    for _, game in ipairs(list) do
-        if game ~= main then
-            alts[#alts + 1] = game
-        end
-    end
-    return main, alts, me
-end
-
 local function self_pid()
-    local _, _, me = games()
-    return me and me.pid or 0
+    for _, game in ipairs(vana.clients.list()) do
+        if game.self then
+            return game.pid
+        end
+    end
+    return 0
 end
 
 -- this game's character: { name, id } (the server id as text: it can be past an integer's 31 bits), nil before it's in
@@ -190,14 +176,49 @@ local function addons_records(lines, me)
     end
 end
 
--- `kind` made here (this game is the Main) and handed to each of `alts`: how many it went to, or nil and why
-local function produce(kind, alts)
+-- Who a copy from `from` (this game's character) goes to, by Copy To's `spec` (characters.lua: 'alts', 'g:<group>',
+-- 'c:<name>'): { name, id, pid = its game's when it's in the game }. A game running whose character isn't listed yet is
+-- taken in too, for 'alts' (and 'c:' its name).
+local function targets_of(spec, from)
+    local running = {}
+    for _, game in ipairs(vana.clients.list()) do
+        if not game.self then
+            running[#running + 1] = game
+        end
+    end
+    local out, has = {}, {}
+    for _, e in ipairs(M.chars ~= nil and M.chars.targets(spec, from) or {}) do
+        local t = { name = e.name, id = e.id }
+        for _, game in ipairs(running) do
+            if game.name ~= '' and game.name:lower() == e.name:lower() then
+                t.pid = game.pid
+            end
+        end
+        out[#out + 1] = t
+        if t.pid ~= nil then
+            has[t.pid] = true
+        end
+    end
+    local only = spec:sub(1, 2) == 'c:' and spec:sub(3):lower() or nil
+    for _, game in ipairs(running) do
+        local wanted = spec == 'alts' or (only ~= nil and game.name ~= '' and game.name:lower() == only)
+        if wanted and not has[game.pid] and game.name:lower() ~= from:lower() then
+            out[#out + 1] = { name = game.name, pid = game.pid }
+        end
+    end
+    return out
+end
+
+-- `kind` made here (this game is the source) and handed to Copy To's `spec`: how many games it went to now and how many
+-- characters it waits for (their next login), or nil and why
+local function produce(kind, spec)
     local me = character()
     if me == nil then
-        return nil, "the Main isn't in the game yet"
+        return nil, "this character isn't in the game yet"
     end
-    if #alts == 0 then
-        return nil, 'no other game is running'
+    local targets = targets_of(spec or 'alts', me.name)
+    if #targets == 0 then
+        return nil, 'nobody to copy to'
     end
     local lines = { FORMAT, record('kind', kind), record('from', tostring(self_pid()), me.name) }
     local ok, why
@@ -212,18 +233,38 @@ local function produce(kind, alts)
     local text = table.concat(lines, '\n') .. '\n'
     local folder = vana.paths.install .. '\\config\\vanacore'
     vana.fs.create_dir(folder)
-    local sent = 0
-    for _, alt in ipairs(alts) do
-        local path = folder .. '\\copy-' .. alt.pid .. '.txt'
-        if vana.fs.write(path, text) and vana.ipc.send(record('copy.take', kind, tostring(alt.pid), path)) then
-            sent = sent + 1
+    local now, waiting = 0, 0
+    for _, t in ipairs(targets) do
+        if t.pid ~= nil then
+            local path = folder .. '\\copy-' .. t.pid .. '.txt'
+            if vana.fs.write(path, text) and vana.ipc.send(record('copy.take', kind, tostring(t.pid), path)) then
+                now = now + 1
+            end
+        elseif t.id ~= nil and t.id ~= '' and M.chars ~= nil then
+            M.chars.pending_folder()
+            if vana.fs.write(M.chars.pending_path(t.name, t.id, kind), text) then
+                waiting = waiting + 1
+            end
         end
     end
-    if sent == 0 then
+    if now + waiting == 0 then
         return nil, "couldn't hand them over"
     end
-    return sent
+    return now, waiting
 end
+
+-- what produce did, said: 'sent to 2 games, waiting for 3 characters' next login'
+local function sent_text(now, waiting)
+    local parts = {}
+    if now > 0 then
+        parts[#parts + 1] = 'sent to ' .. (now == 1 and '1 game' or now .. ' games')
+    end
+    if waiting > 0 then
+        parts[#parts + 1] = 'waiting for ' .. (waiting == 1 and "1 character's" or waiting .. " characters'") .. ' next login'
+    end
+    return table.concat(parts, ', ')
+end
+copy.sent_text = sent_text
 
 -------------------------------------------------------------------------------
 -- The Alt: taking it up
@@ -435,7 +476,7 @@ end
 local function tick()
     local now = clock()
     if asking ~= nil and now - asking.at > ASK_WAIT then
-        say(asking.main .. " didn't answer (the Main needs this VanaCore's vana addon too: /addon reload vana there).")
+        say(asking.main .. " didn't answer (its game needs this VanaCore's vana addon too: /addon reload vana there).")
         asking = nil
     end
     if job == nil then
@@ -496,16 +537,16 @@ local function take(kind, path)
     local text = read_file(path)
     vana.fs.remove(path)
     if text == nil then
-        say("couldn't read what the Main sent (" .. path .. ').')
+        say("couldn't read what was sent (" .. path .. ').')
         return
     end
-    local data = { kind = kind, from_pid = 0, from_name = 'The Main', settings = {}, addons = {}, plugins = {}, windows = {} }
+    local data = { kind = kind, from_pid = 0, from_name = 'The source', settings = {}, addons = {}, plugins = {}, windows = {} }
     local first = true
     for line in text:gmatch('([^\n]*)\n') do
         local f = split(line)
         if first then
             if f[1] ~= FORMAT then
-                say("what the Main sent is from a VanaCore this one can't read: update both.")
+                say("what was sent is from a VanaCore this one can't read: update both.")
                 return
             end
             first = false
@@ -542,27 +583,38 @@ end
 -- The buttons
 -------------------------------------------------------------------------------
 
--- The Main's `kind` ('graphics', 'options' or 'addons') to the Alts. From the Main, made and handed over now: how many
--- games it went to; from an Alt, the Main is asked: 0. Nil and why when it can't be.
-function copy.send(kind)
+-- `kind` ('graphics', 'options' or 'addons') from the character `from` (in the game) to Copy To's `spec`. From this game,
+-- made and handed over now: how many games it went to and how many characters it waits for; from another game, that one
+-- is asked: 0, 0. Nil and why when it can't be.
+function copy.send(kind, from, spec)
     if NAMES[kind] == nil then
         return nil, 'no such copy'
     end
-    local main, alts = games()
-    if main == nil or #alts == 0 then
-        return nil, 'no other game is running'
+    if from == nil or from == '' then
+        return nil, 'no character to copy from'
     end
-    if main.self then
-        return produce(kind, alts)
+    local source = nil
+    for _, game in ipairs(vana.clients.list()) do
+        if game.name ~= '' and game.name:lower() == from:lower() then
+            source = game
+        end
     end
-    if main.name == '' then
-        return nil, "the Main isn't in the game yet"
+    if source == nil then
+        return nil, from .. " isn't in the game (the character copied from has to be)"
     end
-    if not vana.ipc.send(record('copy.ask', kind, tostring(main.pid), tostring(self_pid()))) then
-        return nil, "couldn't reach the Main"
+    if source.self then
+        return produce(kind, spec)
     end
-    asking = { kind = kind, at = clock(), main = main.name }
-    return 0
+    if not vana.ipc.send(record('copy.ask', kind, tostring(source.pid), tostring(self_pid()), spec or 'alts')) then
+        return nil, "couldn't reach " .. from
+    end
+    asking = { kind = kind, at = clock(), main = from }
+    return 0, 0
+end
+
+-- a waiting copy (characters.lua), taken up as one sent now
+function copy.take(kind, path)
+    take(kind, path)
 end
 
 -- A copy under way in this game (the Alt's addons copy, or an ask the Main hasn't answered yet)
@@ -571,6 +623,7 @@ function copy.busy()
 end
 
 copy.NAMES = NAMES
+copy.record, copy.split = record, split
 
 vana.events.on('ipc', function (e)
     local f = split(e.message or '')
@@ -581,19 +634,24 @@ vana.events.on('ipc', function (e)
         end
     elseif verb == 'copy.ask' then
         if tonumber(f[3]) == self_pid() then
-            local main, alts = games()
-            local sent, why = nil, 'this game is no longer the Main'
-            if main ~= nil and main.self then
-                sent, why = produce(f[2], alts)
-            end
-            if sent == nil then
-                vana.ipc.send(record('copy.fail', f[4] or '', "couldn't send its " .. (NAMES[f[2]] or f[2]) .. ': ' .. why .. '.'))
+            local now, waiting = produce(f[2], (f[5] or '') ~= '' and f[5] or 'alts')
+            local what = NAMES[f[2]] or f[2]
+            if now == nil then
+                vana.ipc.send(record('copy.fail', f[4] or '', "couldn't send its " .. what .. ': ' .. tostring(waiting) .. '.'))
+            else
+                local me = character()
+                vana.ipc.send(record('copy.sent', f[4] or '', (me and me.name or 'The source') .. "'s " .. what .. ': ' .. sent_text(now, waiting) .. '.'))
             end
         end
     elseif verb == 'copy.fail' then
         if tonumber(f[2]) == self_pid() then
+            say((asking ~= nil and asking.main or 'The source') .. ' ' .. (f[3] or "couldn't send them."))
             asking = nil
-            say('The Main ' .. (f[3] or "couldn't send them."))
+        end
+    elseif verb == 'copy.sent' then
+        if tonumber(f[2]) == self_pid() then
+            asking = nil
+            say(f[3] or '')
         end
     elseif verb == 'copy.done' then
         if tonumber(f[2]) == self_pid() then

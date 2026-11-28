@@ -3680,59 +3680,26 @@ local TABS = {
                 end
             end
             M.monitor_built = M.monitor_seen()
-            -- Characters: the two games running on this PC (vana.clients, src/core/clients.cpp). The Main at the top, the Alt
-            -- under it, and between them the three copies of the Main's to the Alt (copy.lua): its Graphics settings, its Game
-            -- Options, its addons and plugins. The Main is the game vanacore.ini names, else this one.
+            -- Characters: every character that has logged in on this PC (characters.lua's list), the Main at the top and
+            -- Alt 1, Alt 2, ... under it, each with its group; the groups; and the three copies (copy.lua) from Copy From
+            -- (the Main unless another is picked) to Copy To (everyone else, a group or one character). A character not in
+            -- the game takes a copy at its next login.
             local function characters_rows()
-                local list = vana.clients.list()
-                local main, alt
-                for _, game in ipairs(list) do
-                    if game.main then
-                        main = game
-                    end
-                end
-                for _, game in ipairs(list) do
-                    if main == nil and game.self then
-                        main = game
-                    end
-                end
-                for _, game in ipairs(list) do
-                    if game ~= main and alt == nil then
-                        alt = game
-                    end
-                end
-                -- a card's value, read again twice a second: the character (as the game is when it is built), and
-                -- true when it's this game (the name drawn light yellow)
-                local function card(title, game)
-                    return {
-                        label = title,
-                        value = function ()
-                            if game == nil then
-                                return '-'
-                            end
-                            for _, now in ipairs(vana.clients.list()) do
-                                if now.pid == game.pid then
-                                    return now.name ~= '' and now.name or 'Not in the game yet', nil, now.self
-                                end
-                            end
-                            return 'Closed'
-                        end,
-                    }
-                end
+                local chars = M.chars
                 local copies = {
                     { kind = 'graphics', action = 'characters_copy_graphics', label = 'Copy Graphics Settings', icon = 'display',
-                      tip = "The Main's Graphics settings, made the Alt's: every one, as a Graphics preset holds them\n"
+                      tip = "Every Graphics setting, as a Graphics preset holds them\n"
                             .. "With them Client > Game's renderer, background resolution, frame rate, V-Sync, anti-aliasing and aspect ratio\n"
-                            .. "Not the window: its mode, resolution and place stay the Alt's\n"
-                            .. "The renderer and background resolution apply at the Alt's next start" },
+                            .. "Not the window: its mode, resolution and place stay each character's own\n"
+                            .. "The renderer and background resolution apply at the next start" },
                     { kind = 'options', action = 'characters_copy_options', label = 'Copy Game Options', icon = 'sliders',
-                      tip = "The Main's Game Options and HUD settings, made the Alt's: the interface, True Font, chat, menus, items,\n"
+                      tip = "The Game Options and HUD settings: the interface, True Font, chat, menus, items,\n"
                             .. "nameplates, the world, camera and damage numbers, and the game's windows' places, sizes and Hide switches" },
                     { kind = 'addons', action = 'characters_copy_addons', label = 'Copy Addons/Plugins', icon = 'puzzle',
-                      tip = "The addons and plugins the Main has loaded, loaded on the Alt too (none of the Alt's is unloaded)\n"
-                            .. "Each addon's settings for the Main's character made the Alt's, and the addon reloaded to take them up\n"
-                            .. "(the files the Alt had are kept in config\\before-copy)\n"
-                            .. "Their windows put where the Main has them: in the same place, or in proportion on a screen of another size\n"
+                      tip = "The addons and plugins loaded, loaded on the others too (none of theirs is unloaded)\n"
+                            .. "Each addon's settings for the character made theirs, and the addon reloaded to take them up\n"
+                            .. "(the files they had are kept in config\\before-copy)\n"
+                            .. "Their windows put in the same place, or in proportion on a screen of another size\n"
                             .. "Not Windower addons' own settings, nor files an addon writes itself (LuAshitacast's job files)" },
                 }
                 -- Auto Login at the top, its switch on the bar (greys Character while it's off): the character this game
@@ -3746,45 +3713,57 @@ local TABS = {
                         get = function () return (tonumber(vana.config.get('client', 'autologin') or '') or 0) ~= 0 end,
                         set = function (on) vana.config.set('client', 'autologin', on and '1' or '0') end,
                     }, 'client', 'autologin'),
-                    dropdown('Character', 'client', 'autologin.character', '1', places),
-                    subheader('Dual-Box Alts'),
-                    { kind = 'transfer', main = card('Main', main), alt = card('Alt', alt), copies = copies,
-                      refresh = alt == nil, -- one game running: the button looks for the other
-                      tip = 'Look for the other game',
-                      -- a copy, the Main's `kind` to the Alt: true once it's sent (or the Main is asked for it)
-                      run = function (kind)
-                          local what = M.copy ~= nil and M.copy.NAMES[kind] or kind
-                          if alt == nil then
-                              print("VanaCore: couldn't copy the Main's " .. what .. ': no other game is running.')
-                              return false
-                          end
-                          if main.name == '' then
-                              print("VanaCore: couldn't copy the Main's " .. what .. ": the Main isn't in the game yet.")
-                              return false
-                          end
-                          if not main.main then
-                              vana.clients.set_main(main.name) -- the one this game is, until another is picked
-                          end
-                          if M.copy == nil then
-                              print("VanaCore: couldn't copy the Main's " .. what .. ': the copies (copy.lua) didn\'t load.')
-                              return false
-                          end
-                          local sent, why = M.copy.send(kind)
-                          if sent == nil then
-                              print("VanaCore: couldn't copy the Main's " .. what .. ': ' .. why .. '.')
-                              return false
-                          elseif sent == 0 then
-                              print('VanaCore: asked ' .. main.name .. ' (the Main) for its ' .. what .. '.')
-                          else
-                              print('VanaCore: ' .. main.name .. "'s " .. what .. ' sent to ' .. (sent == 1 and (alt.name ~= '' and alt.name or 'the Alt') or sent .. ' games') .. '.')
-                          end
-                          return true
-                      end } }
-                if alt ~= nil and alt.name ~= '' then
-                    rows[#rows + 1] = { kind = 'action', label = 'Switch Main', text = 'Switch Main', action = 'characters_switch',
-                                        rebuild = true, tip = alt.name .. ' becomes the Main, ' .. (main.name ~= '' and main.name or 'the other game') .. ' the Alt',
-                                        run = function () vana.clients.set_main(alt.name) end }
+                    dropdown('Character', 'client', 'autologin.character', '1', places) }
+                if chars == nil then
+                    return rows
                 end
+                local data = chars.read()
+                local ordered = chars.ordered(data)
+                rows[#rows + 1] = subheader('Main and Alts')
+                if #ordered == 0 then
+                    rows[#rows + 1] = note('None yet: a character is listed once it logs in.')
+                end
+                local alts = #ordered - ((ordered[1] ~= nil and ordered[1].role == 'Main') and 1 or 0)
+                for _, item in ipairs(ordered) do
+                    rows[#rows + 1] = { kind = 'character', key = 'char.' .. item.entry.name:lower(), label = item.entry.name,
+                                        name = item.entry.name, role = item.role, alt = item.alt, alts = alts }
+                end
+                rows[#rows + 1] = subheader('Groups')
+                for _, g in ipairs(data.groups) do
+                    rows[#rows + 1] = { kind = 'chargroup', key = 'group.' .. g.name, label = g.name, name = g.name }
+                end
+                rows[#rows + 1] = { kind = 'chargroup_add', key = 'group.add', label = 'Add Group' }
+                rows[#rows + 1] = subheader('Copy Settings')
+                local from = dropdown('Copy From', 'vana', 'chars.from', nil, chars.from_options())
+                from.get = function () return chars.from() end
+                from.set = function (value) chars.from_pick = value end
+                from.tip = 'The character whose settings are copied: it has to be in the game'
+                rows[#rows + 1] = from
+                local to = dropdown('Copy To', 'vana', 'chars.to', nil, chars.to_options())
+                to.get = function () return chars.to end
+                to.set = function (value) chars.set_to(value) end
+                to.tip = "Everyone else, a group or one character\nOne not in the game takes the copy at its next login\nPicking a group picks its Copies From in Copy From"
+                rows[#rows + 1] = to
+                rows[#rows + 1] = { kind = 'charcopy', key = 'char.copies', label = 'Copy', copies = copies,
+                    -- a copy of `kind` from Copy From to Copy To: true once it's sent (or the source is asked for it)
+                    run = function (kind)
+                        local what = M.copy ~= nil and M.copy.NAMES[kind] or kind
+                        local source = chars.from()
+                        if M.copy == nil then
+                            print("VanaCore: couldn't copy the " .. what .. ": the copies (copy.lua) didn't load.")
+                            return false
+                        end
+                        local now, waiting = M.copy.send(kind, source, chars.to)
+                        if now == nil then
+                            print("VanaCore: couldn't copy " .. (source ~= '' and source .. "'s " or 'the ') .. what .. ': ' .. tostring(waiting) .. '.')
+                            return false
+                        elseif now == 0 and waiting == 0 then
+                            print('VanaCore: asked ' .. source .. ' for its ' .. what .. ' (to ' .. chars.to_text() .. ').')
+                        else
+                            print('VanaCore: ' .. source .. "'s " .. what .. ' ' .. M.copy.sent_text(now, waiting) .. '.')
+                        end
+                        return true
+                    end }
                 return rows
             end
             -- ImGui's font ([client] imgui.font, gui.cpp): the text addons' and plugins' ImGui windows draw in, Agave unless a
