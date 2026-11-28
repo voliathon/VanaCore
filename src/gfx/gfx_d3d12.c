@@ -476,8 +476,6 @@ typedef struct FxSettings
     float dof, dof_focus, dof_player, dof_range, dof_far, dof_near, dof_sky;
     /* anti-aliasing: 1 FXAA on the finished scene (runs with the effects off too) */
     float aa;
-    /* 1: DLSS's comparison - the scene still drawn small, but stretched as the game stretches it, no DLSS */
-    float dlss_compare;
     /* 1: without DLSS too, the finished scene copied at the size it's shown (plain_run) and the names over heads drawn
      * over it at that size, as DLSS has them ([graphics] nameplates.font=sharp, whose letters are the screen's pixels) */
     float names_native;
@@ -8264,7 +8262,6 @@ static const struct
     { "dof_near", offsetof(FxSettings, dof_near), 0.0f },
     { "dof_sky", offsetof(FxSettings, dof_sky), 0.0f },
     { "aa", offsetof(FxSettings, aa), 0.0f },
-    { "dlss_compare", offsetof(FxSettings, dlss_compare), 0.0f },
     { "names_native", offsetof(FxSettings, names_native), 0.0f },
     { "names_fg", offsetof(FxSettings, names_fg), 1.0f },
     { "dlss5", offsetof(FxSettings, dlss5), 0.0f },
@@ -11369,7 +11366,7 @@ static int dlss_gave_up(void)
  * world (the masks: mask_draw, fx_dlssr; dlss_reactive, dlss_reactive_moving) */
 static int mask_wanted(void)
 {
-    return g_dlss.quality >= 0 && !dlss_gave_up() && !fsr1_wanted() && g_fxs.dlss_compare == 0.0f &&
+    return g_dlss.quality >= 0 && !dlss_gave_up() && !fsr1_wanted() &&
            (g_fxs.dlss_reactive > 0.0f || g_fxs.dlss_reactive_moving > 0.0f);
 }
 
@@ -12201,11 +12198,11 @@ static void upscale_run(void)
     GfxTex* depth = g_dlss.pend_depth;
     const GfxScene* s = &g_dlss.pend_s;
     int fmt = g_dlss.pend_fmt;
-    if (g_dlss.quality < 0 || dlss_gave_up() || g_fxs.dlss_compare != 0.0f)
+    if (g_dlss.quality < 0 || dlss_gave_up())
     {
-        /* no upscaler (or the comparison with it): the scene graded where it is, first, so the copy at the size it's shown has it */
+        /* no upscaler: the scene graded where it is, first, so the copy at the size it's shown has it */
         grade_scene(color, s, fmt);
-        if (g_fxs.names_native != 0.0f && g_fxs.dlss_compare == 0.0f)
+        if (g_fxs.names_native != 0.0f)
             plain_run();
         return;
     }
@@ -12425,7 +12422,7 @@ static void upscale_run(void)
          * mask) and, for FSR, the transparency and composition mask (res[6]). The game's effects, from the scene with them (color)
          * and without (before: the scene as noted at gfx_scene_done, dlss_keep_before), at dlss_reactive; the moving things drawn
          * again this frame (mask_draw), where nothing nearer was drawn after them, and VanaCore's grass, where it wrote depth this
-         * frame (the depth before it, gfx_scene_world_depth, differs), at dlss_reactive_moving. Not wanted (both 0, Compare): the
+         * frame (the depth before it, gfx_scene_world_depth, differs), at dlss_reactive_moving. Not wanted (both 0): the
          * masks are cleared, so the helper reads none */
         const int wanted = mask_wanted();
         GfxTex* wd = g_fx.wdepth && g_fx.wdepth_of == depth && g_fx.wdepth_serial == g_serial && g_fx.wdepth->srv >= 0 ? g_fx.wdepth : depth;
@@ -12589,13 +12586,9 @@ static void dlss_keep_before(GfxTex* color)
 /* After the effects: the scene noted, for DLSS and the colour grade once the game is done drawing into it */
 static void dlss_frame(GfxTex* color, GfxTex* depth, const GfxScene* s, int fmt)
 {
-    /* the comparison: as the game would stretch it (graded, as the picture it's compared with is) */
-    if (g_fxs.dlss_compare == 0.0f)
-    {
-        if (!s->present_w || s->present_w >= color->w)
-            g_dlss.noted = g_serial; /* not the game's 4096 glow picture, larger than it's shown (dlss_run leaves it) */
-        dlss_keep_before(color);
-    }
+    if (!s->present_w || s->present_w >= color->w)
+        g_dlss.noted = g_serial; /* not the game's 4096 glow picture, larger than it's shown (dlss_run leaves it) */
+    dlss_keep_before(color);
     g_dlss.pend_color = color, g_dlss.pend_depth = depth, g_dlss.pend_fmt = fmt;
     memcpy(&g_dlss.pend_s, s, sizeof *s);
     g_dlss.pend_serial = g_serial;
@@ -12942,7 +12935,7 @@ static int mo_wanted(void)
 {
     return (g_fxs.dlss_motion != 0.0f || g_fxs.dlss_motion_chars != 0.0f || (g_fxs.fg_fx_motion > 0.0f && fg_wanted())) &&
            g_dlss.quality >= 0 && !dlss_gave_up() &&
-           !fsr1_wanted() && g_dlss.in_w && g_dlss.sh && g_fxs.dlss_compare == 0.0f;
+           !fsr1_wanted() && g_dlss.in_w && g_dlss.sh;
 }
 
 /* an effect's transform the frame before as the camera alone moved it: where it is in the world now (this frame's view taken
@@ -13639,7 +13632,7 @@ void gfx_dlss_set(int quality, const wchar_t* helper, const wchar_t* log)
 int gfx_dlss_jitter(float ndc[2])
 {
     if (g_dlss.quality < 0 || g_dlss.failed || fsr1_wanted() || !g_dlss.sh || g_dlss.sh->state != VANA_DLSS_READY || !g_dlss.in_w ||
-        g_fxs.dlss_compare != 0.0f || g_dlss.sh->made != g_dlss.sh->generation)
+        g_dlss.sh->made != g_dlss.sh->generation)
         return 0;
     if (g_dlss.jit_serial != g_serial)
     {
@@ -13670,9 +13663,7 @@ int gfx_dlss_state(char* message, int size)
         : 2;
     if (message && size > 0)
     {
-        if (st == 2 && g_fxs.dlss_compare != 0.0f)
-            snprintf(message, size, "comparing: %ux%u stretched without %s", g_dlss.in_w, g_dlss.in_h, upscaler_name());
-        else if (st == 2 && fsr1)
+        if (st == 2 && fsr1)
             snprintf(message, size, "Game %ux%u -> FSR 1 %ux%u", g_dlss.in_w, g_dlss.in_h, g_dlss.out_w, g_dlss.out_h);
         else if (st == 1 && fsr1)
             snprintf(message, size, "%s", "FSR 1");
@@ -13790,8 +13781,7 @@ int vanacore_gfx_fsr_supported(char* why, int size)
  * DLSS, at DLAA, and on other targets. */
 static int8_t dlss_lod_bias(void)
 {
-    if (g_dlss.quality < 0 || dlss_gave_up() || !g_dlss.in_w || !g_dlss.out_w || !g_rt || g_rt != g_dlss.scene ||
-        g_fxs.dlss_compare != 0.0f)
+    if (g_dlss.quality < 0 || dlss_gave_up() || !g_dlss.in_w || !g_dlss.out_w || !g_rt || g_rt != g_dlss.scene)
         return 0;
     float b = log2f((float)g_dlss.in_w / (float)g_dlss.out_w) * 16.0f;
     return (int8_t)(b > 0.0f ? 0 : b < -32.0f ? -32 : (int)(b - 0.5f));
@@ -15474,9 +15464,9 @@ void vanacore_gfx_set_framegen_kind(int kind)
 static int dlss_will_run(void)
 {
     if (fsr1_wanted()) /* FSR 1 (fsr1_run): made for the last scene */
-        return g_fxs.dlss_compare == 0.0f && g_dlss.fsr1 && g_dlss.out != NULL;
+        return g_dlss.fsr1 && g_dlss.out != NULL;
     const VanaDlssShared* sh = g_dlss.sh;
-    return g_dlss.quality >= 0 && !g_dlss.failed && g_fxs.dlss_compare == 0.0f && sh && g_dlss.out && sh->state == VANA_DLSS_READY &&
+    return g_dlss.quality >= 0 && !g_dlss.failed && sh && g_dlss.out && sh->state == VANA_DLSS_READY &&
         sh->made == sh->generation;
 }
 

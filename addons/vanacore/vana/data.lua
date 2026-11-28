@@ -2088,7 +2088,6 @@ TIPS.rows = {
         .. 'J: a newer model.\n'
         .. 'F: an old model. Softer, but the fastest.\n'
         .. 'E: an old model. Softer.',
-    ['graphics.effects.dlss_compare'] = 'Shows the picture without DLSS (or FSR) at the same size, to compare.',
     ['graphics.effects.dlss5_style'] = 'The look DLSS 5 gives the picture.\n'
         .. 'Natural: a subtle, true-to-life look.\n'
         .. 'Cinematic: a stronger, film-like look.\n'
@@ -4432,7 +4431,7 @@ local TABS = {
                 -- Glow Effects (elight) laid onto DLSS's output, not into what DLSS 5 is handed
                 needs_dx12(dlss5_why(toggle('Glow effects after DLSS 5', FX, 'dlss5_elight_post', true))),
                 -- AMD FSR, DLSS's place on any card: FSR 4 on a Radeon RX 7000 or 9000, FSR 3.1 elsewhere. It upscales
-                -- under DirectX 11 or 12 (needs_dx); its frame generation and Compare are Direct3D 12's (needs_dx12)
+                -- under DirectX 11 or 12 (needs_dx); its frame generation is Direct3D 12's (needs_dx12)
                 needs_dx(FSR.header()),
                 needs_dx(marks(0, 100, { { 0, 'Performance' }, { 35, 'Balanced' }, { 65, 'Quality' }, { 100, 'Native' } })),
                 needs_dx(FSR.quality()),
@@ -4452,7 +4451,6 @@ local TABS = {
                 advanced_warning(),
                 needs_dx(dropdown('Version', 'graphics', 'fsr.version', 'auto', { { 'auto', 'Automatic' }, { '4', 'FSR 4 (Radeon RX 7000, 9000)' },
                                                                                   { '3', 'FSR 3.1' }, { '1', 'FSR 1 (any card)' } })),
-                needs_dx12(toggle('Compare (FSR off, same size)', FX, 'dlss_compare', false)),
                 needs_dx12(slider('Stability: effects', FX, 'dlss_reactive', 0.8, 0, 1, 0.05, '%.2f')),
                 needs_dx12(slider('Stability: moving things', FX, 'dlss_reactive_moving', 0.5, 0, 1, 0.05, '%.2f')),
                 needs_dx12(toggle('Motion for characters', FX, 'dlss_motion_chars', true)),
