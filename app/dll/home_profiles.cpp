@@ -32,6 +32,13 @@ std::wstring trimmed(const std::wstring& s)
     return a == std::wstring::npos ? std::wstring() : s.substr(a, b - a + 1);
 }
 
+// logs\vanacore.log: the Logs tab keeps it first, in a light purple
+bool is_main_log(const std::wstring& path)
+{
+    return same(path, L"logs\\vanacore.log");
+}
+constexpr std::uint32_t kMainLog = 0xC7B3FF, kMainLogOver = 0xE4DAFF;
+
 // The keys of a section of `ini`
 std::vector<std::wstring> keys_of(const std::wstring& ini, const wchar_t* section)
 {
@@ -275,8 +282,8 @@ void Home::page_profiles(const D2D1_RECT_F& r)
     canvas_.text(note_.empty() ? L"Each has its own settings: pick one beside START" : note_, ui::Font::Small, r.left + 80, y,
                  ui::rgb(note_.empty() ? ui::pal::faint : ui::pal::teal));
     const std::wstring add = L"New Profile";
-    const float aw = canvas_.text_width(add, ui::Font::Button) + 24 + 28;
-    const D2D1_RECT_F a = D2D1::RectF(r.right - aw, y - 14, r.right, y + 14);
+    const float aw = canvas_.button_width(add, ui::icon::add);
+    const D2D1_RECT_F a = D2D1::RectF(r.right - aw, y - ui::kButtonH / 2, r.right, y + ui::kButtonH / 2);
     canvas_.button(a, add, ui::Button::Accent, t_of(kNewProfile), true, ui::icon::add);
     hits_.add(kNewProfile, a);
     y += 24;
@@ -334,13 +341,13 @@ void Home::page_errors(const D2D1_RECT_F& r)
 {
     float y = r.top + 2;
     for (const Error& e : errors()) {
-        const float bw = e.fix == kNone ? 0 : canvas_.text_width(e.fix_label, ui::Font::Button) + 32;
+        const float bw = e.fix == kNone ? 0 : canvas_.button_width(e.fix_label);
         const float room = r.right - r.left - 36 - (bw > 0 ? bw + 16 : 0);
         canvas_.glyph(ui::icon::error, ui::Font::IconBig, r.left + 12, y + 11, ui::rgb(ui::pal::rose));
         canvas_.text(e.title, ui::Font::Body, r.left + 36, y + 10, ui::rgb(ui::pal::white));
         const float h = canvas_.paragraph(e.detail, ui::Font::Small, r.left + 36, y + 22, room, ui::rgb(ui::pal::text2));
         if (e.fix != kNone) {
-            const D2D1_RECT_F b = D2D1::RectF(r.right - bw, y + 2, r.right, y + 32);
+            const D2D1_RECT_F b = D2D1::RectF(r.right - bw, y + 2, r.right, y + 2 + ui::kButtonH);
             canvas_.button(b, e.fix_label, ui::Button::Accent, t_of(e.fix));
             hits_.add(e.fix, b);
         }
@@ -372,12 +379,13 @@ void Home::load_logs()
             }
             const std::size_t dot = name.rfind(L'.');
             const std::wstring ext = dot == std::wstring::npos ? L"" : name.substr(dot);
-            if (same(ext, L".txt") || same(ext, L".csv"))
+            if (same(ext, L".log") || same(ext, L".txt") || same(ext, L".csv"))
                 logs_.push_back({path, found.ftLastWriteTime, (static_cast<unsigned long long>(found.nFileSizeHigh) << 32) | found.nFileSizeLow});
         } while (FindNextFileW(find, &found));
         FindClose(find);
     }
     std::sort(logs_.begin(), logs_.end(), [](const Log& a, const Log& b) { return CompareFileTime(&a.written, &b.written) > 0; });
+    std::stable_partition(logs_.begin(), logs_.end(), [](const Log& log) { return is_main_log(log.path); }); // (VanaCore's own log first)
 }
 
 void Home::page_logs(const D2D1_RECT_F& r)
@@ -386,8 +394,8 @@ void Home::page_logs(const D2D1_RECT_F& r)
     canvas_.text(L"LOGS", ui::Font::Label, r.left, y, ui::rgb(ui::pal::dim));
     canvas_.text(std::to_wstring(logs_.size()) + L" files, newest first: click one to open it", ui::Font::Small, r.left + 50, y, ui::rgb(ui::pal::faint));
     const std::wstring folder = L"Open Folder";
-    const float fw = canvas_.text_width(folder, ui::Font::Button) + 24 + 28;
-    const D2D1_RECT_F b = D2D1::RectF(r.right - fw, y - 14, r.right, y + 14);
+    const float fw = canvas_.button_width(folder, ui::icon::folder);
+    const D2D1_RECT_F b = D2D1::RectF(r.right - fw, y - ui::kButtonH / 2, r.right, y + ui::kButtonH / 2);
     canvas_.button(b, folder, ui::Button::Secondary, t_of(kLogsFolder), true, ui::icon::folder);
     hits_.add(kLogsFolder, b);
     y += 24;
@@ -418,8 +426,8 @@ void Home::page_logs(const D2D1_RECT_F& r)
         canvas_.text(when, ui::Font::Small, r.left, cy, ui::rgb(ui::pal::dim));
         canvas_.text(size, ui::Font::Small, r.right - canvas_.text_width(size, ui::Font::Small), cy, ui::rgb(ui::pal::faint));
         canvas_.text(canvas_.fit(log.path, ui::Font::Small, r.right - r.left - 104 - 70, true), ui::Font::Small, r.left + 104, cy,
-                     ui::rgb(over ? ui::pal::white : ui::pal::text2));
-        hits_.add(kLogRow + i, D2D1::RectF(r.left - 6, cy - row / 2, r.right + 6, cy + row / 2));
+                     ui::rgb(is_main_log(log.path) ? (over ? kMainLogOver : kMainLog) : over ? ui::pal::white : ui::pal::text2));
+        hits_.add(kLogRow + i,D2D1::RectF(r.left - 6, cy - row / 2, r.right + 6, cy + row / 2));
         tip(kLogRow + i, L"Open in Notepad");
     }
     if (count > rows) { // where in the list

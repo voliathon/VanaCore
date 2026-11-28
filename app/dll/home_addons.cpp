@@ -144,8 +144,8 @@ void Home::page_addons(const D2D1_RECT_F& r)
     // the head: the tab's name and line; Open boot.txt and the addons folder at its right
     float y = r.top + 8;
     const std::wstring boot = L"boot.txt";
-    const float bw = canvas_.text_width(boot, ui::Font::Button) + 24 + 28, ow = 30;
-    const D2D1_RECT_F folder = D2D1::RectF(r.right - ow, y - 14, r.right, y + 14), open = D2D1::RectF(folder.left - 6 - bw, y - 14, folder.left - 6, y + 14);
+    const float bw = canvas_.button_width(boot, ui::icon::open), ow = ui::kButtonH, h = ui::kButtonH / 2;
+    const D2D1_RECT_F folder = D2D1::RectF(r.right - ow, y - h, r.right, y + h), open = D2D1::RectF(folder.left - 6 - bw, y - h, folder.left - 6, y + h);
     canvas_.button(open, boot, ui::Button::Secondary, t_of(kOpenBoot), true, ui::icon::open);
     canvas_.button(folder, L"", ui::Button::Ghost, t_of(kOpenAddons), true, ui::icon::folder);
     hits_.add(kOpenBoot, open);

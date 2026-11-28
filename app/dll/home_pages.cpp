@@ -132,11 +132,13 @@ void Home::detect()
     if (install_.region.empty())
         install_.region = wanted.empty() ? L"us" : wanted;
     const wchar_t* tools = same(install_.region, L"eu") ? L"ToolsEU" : same(install_.region, L"jp") ? L"Tools" : L"ToolsUS";
-    for (const wchar_t* folder : {tools, L"ToolsUS", L"ToolsEU", L"Tools"})
-        if (!install_.ffxi.empty() && exists(install_.ffxi + L"\\" + folder + L"\\FFXiPadConfig.exe")) {
-            install_.pad = install_.ffxi + L"\\" + folder + L"\\FFXiPadConfig.exe";
-            break;
-        }
+    for (const wchar_t* folder : {tools, L"ToolsUS", L"ToolsEU", L"Tools"}) {
+        const std::wstring at = install_.ffxi + L"\\" + folder + L"\\";
+        if (!install_.ffxi.empty() && install_.pad.empty() && exists(at + L"FFXiPadConfig.exe"))
+            install_.pad = at + L"FFXiPadConfig.exe";
+        if (!install_.ffxi.empty() && install_.config.empty() && exists(at + L"FINAL FANTASY XI Config.exe"))
+            install_.config = at + L"FINAL FANTASY XI Config.exe";
+    }
     ffxi_date_.clear();
     WIN32_FILE_ATTRIBUTE_DATA data{};
     SYSTEMTIME utc{}, local{};
@@ -298,8 +300,10 @@ void Home::draw_page(const D2D1_RECT_F& r)
     case kAddons:
         page_addons(in);
         break;
+    case kSettings:
+        page_settings(in);
+        break;
     default:
-        page_about(in);
         break;
     }
 }
@@ -307,17 +311,20 @@ void Home::draw_page(const D2D1_RECT_F& r)
 void Home::page_ffxi(const D2D1_RECT_F& r)
 {
     const float w = r.right - r.left, row = 46;
-    float cy = r.top + 18;
-    // FINAL FANTASY XI: a tick and its folder, or a cross and Locate
     const bool found = !install_.ffxi.empty();
-    const float bw = 112;
-    std::wstring where = install_.ffxi;
-    if (found && install_.registry)
-        where += L"  (" + install_.region + L", the registry)";
+    // the welcome: what to do next (amber while something's missing)
+    const bool ready = found && !game_.empty();
+    const std::wstring next = !found          ? L"Show VanaCore where FINAL FANTASY XI is with Locate, then press START to play."
+                              : !game_.empty() ? L"Pick a profile and press START to play. Settings, addons and logs are in the tabs above."
+                              : updating()     ? L"VanaCore is being installed in the App's folder: START works once it's done."
+                                               : L"VanaCore isn't in the App's folder yet: the Errors tab says why.";
+    float cy = r.top + canvas_.callout(r.left, r.top, w, L"Welcome to VanaCore", next, ready ? ui::pal::accent : ui::pal::amber) + 30;
+    // FINAL FANTASY XI: a tick and its folder, or a cross and Locate
+    const float bw = canvas_.button_width(L"Locate\x2026", ui::icon::folder);
     fact(r.left, cy, found, found ? L"FINAL FANTASY XI" : L"FINAL FANTASY XI not found",
-         found ? where : L"Not in the registry: show VanaCore where it is", found ? w : w - bw - 12);
+         found ? install_.ffxi : L"Not in the registry: show VanaCore where it is", found ? w : w - bw - 12);
     if (!found) {
-        const D2D1_RECT_F b = D2D1::RectF(r.right - bw, cy - 15, r.right, cy + 15);
+        const D2D1_RECT_F b = D2D1::RectF(r.right - bw, cy - ui::kButtonH / 2, r.right, cy + ui::kButtonH / 2);
         canvas_.button(b, L"Locate\x2026", ui::Button::Accent, t_of(kLocate), true, ui::icon::folder);
         hits_.add(kLocate, b);
     }
@@ -325,19 +332,24 @@ void Home::page_ffxi(const D2D1_RECT_F& r)
     // VanaCore beside the app
     fact(r.left, cy, !game_.empty(), game_.empty() ? L"VanaCore not found" : L"VanaCore" + (vanacore_.empty() ? L"" : L" v" + vanacore_),
          game_.empty() ? L"Put VanaCoreApp in VanaCore's folder" : game_, w);
-    cy += row;
-    // the game's tools: its gamepad config, and its folder
-    const float y = cy - 6;
+    // the game's tools at the page's foot: its gamepad config, and its folder
+    const float y = r.bottom - ui::kButtonH / 2, h = ui::kButtonH / 2;
     const std::wstring pad = L"Gamepad Config", folder = L"Open Folder";
-    const float pw = canvas_.button_width(pad) + 24, fw = canvas_.button_width(folder) + 24;
-    const D2D1_RECT_F p = D2D1::RectF(r.left, y - 15, r.left + pw, y + 15);
+    const float pw = canvas_.button_width(pad, ui::icon::gamepad), fw = canvas_.button_width(folder, ui::icon::folder);
+    const D2D1_RECT_F p = D2D1::RectF(r.left, y - h, r.left + pw, y + h);
     canvas_.button(p, pad, ui::Button::Secondary, t_of(kPad), !install_.pad.empty(), ui::icon::gamepad);
     if (!install_.pad.empty())
         hits_.add(kPad, p);
-    const D2D1_RECT_F f = D2D1::RectF(p.right + 8, y - 15, p.right + 8 + fw, y + 15);
+    const D2D1_RECT_F f = D2D1::RectF(p.right + 8, y - h, p.right + 8 + fw, y + h);
     canvas_.button(f, folder, ui::Button::Secondary, t_of(kFfxiFolder), found, ui::icon::folder);
     if (found)
         hits_.add(kFfxiFolder, f);
+    // VanaCore's Discord, at the right: purple
+    const std::wstring discord = L"Discord";
+    const float dw = canvas_.button_width(discord, ui::icon::open);
+    const D2D1_RECT_F d = D2D1::RectF(r.right - dw, y - h, r.right, y + h);
+    canvas_.button(d, discord, ui::Button::Purple, t_of(kDiscord), true, ui::icon::open);
+    hits_.add(kDiscord, d);
 }
 
 void Home::page_graphics(const D2D1_RECT_F& r)
@@ -352,45 +364,94 @@ void Home::page_graphics(const D2D1_RECT_F& r)
         if (same(now, kRenderers[i].value))
             picked = i;
     for (int i = 0; i < 4; ++i) {
-        const float bw = canvas_.button_width(kRenderers[i].name) + 4;
-        const D2D1_RECT_F b = D2D1::RectF(x, y - 15, x + bw, y + 15);
+        const float bw = canvas_.button_width(kRenderers[i].name);
+        const D2D1_RECT_F b = D2D1::RectF(x, y - ui::kButtonH / 2, x + bw, y + ui::kButtonH / 2);
         canvas_.button(b, kRenderers[i].name, i == picked ? ui::Button::Accent : ui::Button::Secondary, t_of(kRenderer + i));
         hits_.add(kRenderer + i, b);
         x += bw + 6;
     }
-    // the window's mode, the game's resolution and the interface's: /vana's three drop-downs (Client > Display, Resolution)
+    // the window's mode, the game's resolution and the interface's, then the frame rate: /vana's drop-downs (Client > Display,
+    // Resolution, Frame rate), three a row
     y += 38;
-    static const wchar_t* const kLabels[kDrops] = {L"MODE", L"RESOLUTION", L"UI RESOLUTION"};
+    static const wchar_t* const kLabels[] = {L"MODE", L"RESOLUTION", L"UI RESOLUTION", L"MAX FPS", L"CUTSCENE FPS", L"BACKGROUND FPS"};
     const float gap = 12, w = (r.right - r.left - gap * 2) / 3;
-    for (int d = 0; d < kDrops; ++d) {
-        const float fx = r.left + d * (w + gap);
-        canvas_.text(kLabels[d], ui::Font::Label, fx, y, ui::rgb(ui::pal::dim));
-        const D2D1_RECT_F field = D2D1::RectF(fx, y + 12, fx + w, y + 42);
-        const bool open = drop_ == d, over = hover_ == kDrop + d;
-        canvas_.fill(field.left, field.top, w, 30, 4, ui::rgb(over || open ? ui::pal::hover : ui::pal::well, 0.95f));
-        canvas_.outline(field.left, field.top, w, 30, 4, open ? ui::rgb(ui::pal::accent, 0.8f) : ui::rgb(over ? ui::pal::accent_lo : ui::pal::well_edge));
+    for (int d = 0; d <= kBackgroundFps; ++d) {
+        const float fx = r.left + (d % 3) * (w + gap), fy = y + (d / 3) * 56;
+        canvas_.text(kLabels[d], ui::Font::Label, fx, fy, ui::rgb(ui::pal::dim));
         const std::vector<Choice> list = choices(d);
         const std::wstring value = drop_value(d);
         std::wstring shown = value;
         for (const Choice& c : list)
-            if (!c.sep && same(c.value, value))
+            if (!c.sep && !c.header && same(c.value, value))
                 shown = c.label;
-        const std::size_t dash = shown.find(L" - "); // (too long for the field: without its size)
-        if (canvas_.text_width(shown, ui::Font::Body) > w - 40 && dash != std::wstring::npos)
-            shown.resize(dash);
-        canvas_.text(canvas_.fit(shown, ui::Font::Body, w - 40, false), ui::Font::Body, field.left + 10, field.top + 14, ui::rgb(ui::pal::text));
-        canvas_.glyph(open ? ui::icon::up : ui::icon::down, ui::Font::IconBig, field.right - 16, field.top + 15, ui::rgb(over || open ? ui::pal::white : ui::pal::text2));
-        hits_.add(kDrop + d, field);
-        drop_at_[d] = field;
+        draw_field(d, D2D1::RectF(fx, fy + 12, fx + w, fy + 42), shown);
     }
+    // at the bottom: V-Sync and the FPS counter's switches, and the game's own settings tool
+    const float by = r.bottom - ui::kButtonH / 2;
+    const struct {
+        int hit;
+        const wchar_t* label;
+        bool on;
+    } kSwitches[] = {{kVsync, L"V-Sync", ini_get(L"graphics", L"vsync", L"0") == L"1"},
+                     {kFpsCounter, L"FPS counter", ini_get(L"client", L"fps.display", L"1") != L"0"}};
+    float sx = r.left;
+    for (const auto& s : kSwitches) {
+        canvas_.toggle(sx, by, s.on, hover_ == s.hit);
+        canvas_.text(s.label, ui::Font::Body, sx + 42, by - 1, ui::rgb(ui::pal::text));
+        const float right = sx + 42 + canvas_.text_width(s.label, ui::Font::Body);
+        hits_.add(s.hit, D2D1::RectF(sx, by - 11, right, by + 11));
+        sx = right + 28;
+    }
+    tip(kFpsCounter, L"Shows the frames per second in the game");
+    const std::wstring config = L"FFXI Config";
+    const float cw = canvas_.button_width(config, ui::icon::settings);
+    const D2D1_RECT_F c = D2D1::RectF(r.right - cw, by - ui::kButtonH / 2, r.right, by + ui::kButtonH / 2);
+    canvas_.button(c, config, ui::Button::Secondary, t_of(kFfxiConfig), !install_.config.empty(), ui::icon::settings);
+    if (!install_.config.empty())
+        hits_.add(kFfxiConfig, c);
+    tip(kFfxiConfig, L"FINAL FANTASY XI's own settings");
 }
 
-// --- the Graphics tab's drop-downs ----------------------------------------------------------------------------------------
+// --- the drop-downs (the Graphics tab's, the Settings tab's) --------------------------------------------------------------
+
+// A drop-down's field showing `shown` (a size after " - " left out when it's too long); it opens from here (`hit` false: the
+// caller adds its hit)
+void Home::draw_field(int d, const D2D1_RECT_F& field, std::wstring shown, bool hit)
+{
+    const float w = field.right - field.left;
+    const bool open = drop_ == d, over = hover_ == kDrop + d;
+    canvas_.fill(field.left, field.top, w, 30, 4, ui::rgb(over || open ? ui::pal::hover : ui::pal::well, 0.95f));
+    canvas_.outline(field.left, field.top, w, 30, 4, open ? ui::rgb(ui::pal::accent, 0.8f) : ui::rgb(over ? ui::pal::accent_lo : ui::pal::well_edge));
+    const std::size_t dash = shown.find(L" - "); // (too long for the field: without its size)
+    if (canvas_.text_width(shown, ui::Font::Body) > w - 40 && dash != std::wstring::npos)
+        shown.resize(dash);
+    canvas_.text(canvas_.fit(shown, ui::Font::Body, w - 40, false), ui::Font::Body, field.left + 10, field.top + 14, ui::rgb(ui::pal::text));
+    canvas_.glyph(open ? ui::icon::up : ui::icon::down, ui::Font::IconBig, field.right - 16, field.top + 15, ui::rgb(over || open ? ui::pal::white : ui::pal::text2));
+    if (hit)
+        hits_.add(kDrop + d, field);
+    drop_at_[d] = field;
+}
+
+// The frame rate drop-downs' [client] keys, and what each is unset
+namespace {
+struct FpsKey {
+    const wchar_t *key, *fallback;
+};
+constexpr FpsKey kFpsKeys[] = {{L"fps.max", L"60"}, {L"fps.cutscene", L""}, {L"fps.background", L"0"}};
+} // namespace
 
 // What a drop-down has now: [ffxi] mode (unset: Borderless fullscreen, as VanaCore hands it to the game), resolution.game
-// (unset: auto), resolution.ui (unset: Same as Resolution)
+// (unset: auto), resolution.ui (unset: Same as Resolution); [client] fps.max (unset: 60), fps.cutscene (unset: the same),
+// fps.background (unset: 0, the same)
 std::wstring Home::drop_value(int d) const
 {
+    if (d == kAddonFont) // ([client] imgui.font: unset, Agave)
+        return trimmed(ini_get(L"client", L"imgui.font"));
+    if (d >= kMaxFps) {
+        const FpsKey& k = kFpsKeys[d - kMaxFps];
+        const std::wstring v = trimmed(ini_get(L"client", k.key, k.fallback));
+        return v.empty() ? k.fallback : v;
+    }
     if (d == kMode) {
         std::wstring mode = ini_get(L"ffxi", L"mode");
         mode.erase(std::remove_if(mode.begin(), mode.end(), [](wchar_t c) { return c == L' ' || c == L'_' || c == L'-'; }), mode.end());
@@ -417,6 +478,26 @@ std::vector<Home::Choice> Home::choices(int d) const
         out.push_back({L"windowed", L"Windowed"});
         out.push_back({L"borderless", L"Borderless windowed"});
         out.push_back({L"borderlessfullscreen", L"Borderless fullscreen"});
+        return out;
+    }
+    if (d == kAddonFont)
+        return font_choices();
+    if (d >= kMaxFps) { // (/vana's Max FPS, Cutscene FPS, Background FPS; a rate the file has that isn't listed too)
+        if (d == kCutsceneFps)
+            out.push_back({L"", L"Same as Max FPS"});
+        if (d == kBackgroundFps) {
+            out.push_back({L"0", L"Same as Max FPS"});
+            out.push_back({L"30", L"Reduced FPS"});
+        } else {
+            out.push_back({L"30", L"30 FPS"});
+            if (d == kMaxFps)
+                out.push_back({L"45", L"45 FPS"});
+            out.push_back({L"60", L"60 FPS"});
+            out.push_back({L"0", L"Unlocked"});
+        }
+        const std::wstring now = drop_value(d);
+        if (std::none_of(out.begin(), out.end(), [&](const Choice& c) { return same(c.value, now); }))
+            out.push_back({now, now + L" FPS"});
         return out;
     }
     // the screen the app is on, and its work area (less the taskbar), in pixels
@@ -488,6 +569,11 @@ void Home::draw_drop()
             y += sep;
             continue;
         }
+        if (c.header) {
+            canvas_.text(canvas_.fit(c.label, ui::Font::Label, w - 24, false), ui::Font::Label, left + 12, y + row / 2 + 2, ui::rgb(ui::pal::dim));
+            y += row;
+            continue;
+        }
         const bool picked = same(c.value, now), over = hover_ == kDropItem + i;
         if (over)
             canvas_.fill(left + 4, y, w - 8, row, 4, ui::rgb(ui::pal::white, 0.08f));
@@ -511,8 +597,14 @@ void Home::pick(int index)
     const std::vector<Choice> list = choices(drop_);
     if (index < 0 || index >= static_cast<int>(list.size()) || list[index].sep)
         return;
+    if (list[index].header)
+        return;
     const std::wstring& value = list[index].value;
-    if (drop_ == kMode) {
+    if (drop_ == kAddonFont) {
+        ini_set(L"client", L"imgui.font", value.empty() ? nullptr : &value);
+    } else if (drop_ >= kMaxFps) {
+        ini_set(L"client", kFpsKeys[drop_ - kMaxFps].key, value.empty() ? nullptr : &value);
+    } else if (drop_ == kMode) {
         ini_set(L"ffxi", L"mode", &value);
     } else {
         ini_set(L"ffxi", drop_ == kResolution ? L"resolution.game" : L"resolution.ui", value.empty() ? nullptr : &value);
@@ -528,8 +620,8 @@ void Home::page_pivot(const D2D1_RECT_F& r)
     canvas_.toggle(r.left, y, pivot_on_, hover_ == kPivotOn);
     canvas_.text(L"Pivot", ui::Font::Body, r.left + 42, y - 1, ui::rgb(ui::pal::text));
     hits_.add(kPivotOn, D2D1::RectF(r.left, y - 11, r.left + 42 + canvas_.text_width(L"Pivot", ui::Font::Body), y + 11));
-    const float ow = 30, cw = canvas_.text_width(L"Choose\x2026", ui::Font::Button) + 24 + 28; // (the icon's 24, the padding)
-    const D2D1_RECT_F open = D2D1::RectF(r.right - ow, y - 13, r.right, y + 13), choose = D2D1::RectF(open.left - 6 - cw, y - 13, open.left - 6, y + 13);
+    const float ow = ui::kButtonH, cw = canvas_.button_width(L"Choose\x2026", ui::icon::folder), h = ui::kButtonH / 2;
+    const D2D1_RECT_F open = D2D1::RectF(r.right - ow, y - h, r.right, y + h), choose = D2D1::RectF(open.left - 6 - cw, y - h, open.left - 6, y + h);
     canvas_.button(choose, L"Choose\x2026", ui::Button::Secondary, t_of(kPivotRoot), true, ui::icon::folder);
     canvas_.button(open, L"", ui::Button::Ghost, t_of(kPivotOpen), is_folder(pivot_root_), ui::icon::open);
     hits_.add(kPivotRoot, choose);
@@ -587,35 +679,6 @@ void Home::page_pivot(const D2D1_RECT_F& r)
                      ui::Font::Small, r.right - 64, r.bottom + 3, ui::rgb(ui::pal::faint));
 }
 
-void Home::page_about(const D2D1_RECT_F& r)
-{
-    float y = r.top + 8;
-    canvas_.text(L"VanaCore brings FINAL FANTASY XI up to date: new renderers, effects, a cleaner interface, addons", ui::Font::Small, r.left, y,
-                 ui::rgb(ui::pal::text2));
-    y += 18;
-    canvas_.text(L"and mods, while the game stays the game. Free and open source.", ui::Font::Small, r.left, y, ui::rgb(ui::pal::text2));
-    y += 30;
-    const float kx = r.left, vx = r.left + 130;
-    const char* const app_version = VCAPP_DLL_VERSION_STR;
-    const std::wstring app = L"v" + std::wstring(app_version, app_version + std::strlen(app_version));
-    const std::pair<std::wstring, std::wstring> facts[] = {
-        {L"VanaCore", vanacore_.empty() ? L"not found" : L"v" + vanacore_},
-        {L"VanaCore App", app},
-        {L"FINAL FANTASY XI", install_.ffxi.empty() ? L"not found" : ffxi_date_.empty() ? L"installed" : L"updated " + ffxi_date_},
-        {L"Region", install_.ffxi.empty() ? L"-" : install_.region == L"jp" ? L"Japan" : install_.region == L"eu" ? L"Europe" : L"North America"},
-    };
-    for (const auto& [key, value] : facts) {
-        canvas_.text(key, ui::Font::Small, kx, y, ui::rgb(ui::pal::dim));
-        canvas_.text(value, ui::Font::Small, vx, y, ui::rgb(key == L"VanaCore" && !vanacore_.empty() ? 0xF3DE9C : ui::pal::text));
-        y += 20;
-    }
-    const std::wstring gh = L"GitHub";
-    const float gw = canvas_.button_width(gh) + 16;
-    const D2D1_RECT_F b = D2D1::RectF(r.right - gw, r.bottom - 30, r.right, r.bottom);
-    canvas_.button(b, gh, ui::Button::Secondary, t_of(kGithub), true, ui::icon::open);
-    hits_.add(kGithub, b);
-}
-
 // A click on a page's control: true when it changed something to draw
 bool Home::press_page(int hit)
 {
@@ -630,6 +693,21 @@ bool Home::press_page(int hit)
     if (hit == kFfxiFolder) {
         open(install_.ffxi);
         return false;
+    }
+    if (hit == kDiscord) {
+        ShellExecuteW(window_, nullptr, L"https://discord.gg/vAj5RBHgV", nullptr, nullptr, SW_SHOWNORMAL);
+        return false;
+    }
+    if (hit == kFfxiConfig) {
+        open(install_.config);
+        return false;
+    }
+    if (hit == kVsync || hit == kFpsCounter) {
+        const bool vsync = hit == kVsync;
+        const bool on = vsync ? ini_get(L"graphics", L"vsync", L"0") == L"1" : ini_get(L"client", L"fps.display", L"1") != L"0";
+        const std::wstring value = on ? L"0" : L"1";
+        ini_set(vsync ? L"graphics" : L"client", vsync ? L"vsync" : L"fps.display", &value);
+        return true;
     }
     if (hit >= kRenderer && hit < kRenderer + 4) {
         const std::wstring value = kRenderers[hit - kRenderer].value;

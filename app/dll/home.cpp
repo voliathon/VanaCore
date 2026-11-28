@@ -147,7 +147,7 @@ void Home::render()
     draw_footer();
     if (menu_)
         draw_menu();
-    if (drop_ >= 0 && tab_ == kGraphics)
+    if (drop_ >= 0 && (tab_ == kGraphics || tab_ == kSettings))
         draw_drop();
     else
         drop_ = -1;
@@ -261,7 +261,7 @@ void Home::draw_tip()
 // The tab bar: each tab's name in a pill, the picked one lit with an accent edge; Errors (when something's wrong) in rose
 void Home::draw_tabs(float x, float y)
 {
-    static const wchar_t* const kNames[kTabs] = {L"FFXI", L"GRAPHICS", L"PROFILES", L"PIVOT", L"ADDONS", L"LOGS", L"ABOUT", L"ERRORS"};
+    static const wchar_t* const kNames[kTabs] = {L"FFXI", L"GRAPHICS", L"PROFILES", L"PIVOT", L"ADDONS", L"LOGS", L"SETTINGS", L"ERRORS"};
     constexpr float kTabH = 26, kGap = 6;
     const std::size_t wrong = errors().size();
     auto name_of = [&](int i) { return i == kErrors ? std::wstring(kNames[i]) + L"  " + std::to_wstring(wrong) : std::wstring(kNames[i]); };
@@ -311,7 +311,7 @@ void Home::press(int hit)
         const std::wstring now = drop_value(drop_);
         drop_scroll_ = 0;
         for (int i = 0; i < static_cast<int>(list.size()); ++i)
-            if (!list[i].sep && _wcsicmp(list[i].value.c_str(), now.c_str()) == 0)
+            if (!list[i].sep && !list[i].header && _wcsicmp(list[i].value.c_str(), now.c_str()) == 0)
                 drop_scroll_ = std::max(0, i - 3);
         menu_ = false;
         render();
@@ -350,7 +350,7 @@ void Home::press(int hit)
         if (tab_ == kAddons)
             count_addons();
         render();
-    } else if (press_addons(hit) || press_profiles(hit) || press_page(hit)) {
+    } else if (press_settings(hit) || press_addons(hit) || press_profiles(hit) || press_page(hit)) {
         render();
     } else {
         render();
@@ -420,9 +420,12 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
     case WM_LBUTTONUP:
         mouse(message, lparam);
         return 0;
-    case WM_MOUSEWHEEL: // an open drop-down's list, the Pivot and Profiles lists scroll (clamped when drawn)
+    case WM_MOUSEWHEEL: // an open drop-down's list, the Pivot, Profiles and Logs lists and the Settings tab scroll (clamped when drawn)
         if (drop_ >= 0) {
             drop_scroll_ = std::max(0, drop_scroll_ + (GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -2 : 2));
+            render();
+        } else if (tab_ == kSettings) {
+            settings_scroll_ = std::max(0, settings_scroll_ + (GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -48 : 48));
             render();
         } else if (tab_ == kPivot || tab_ == kProfiles || tab_ == kLogs) {
             int& scroll = tab_ == kPivot ? pivot_scroll_ : tab_ == kLogs ? logs_scroll_ : profile_scroll_;

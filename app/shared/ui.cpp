@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cwctype>
 #include <tuple>
 
 namespace vcapp::ui {
@@ -720,6 +721,34 @@ float Canvas::paragraph(const std::wstring& text, Font font, float x, float y, f
     return m.height;
 }
 
+// The /vana panel's banner: the tone's colour fading left to right (0.18 to 0.03) with a faint edge of it, no bar or icon; the
+// title in capitals in the tone's colour, the text wrapped close under it, both 12 in
+float Canvas::callout(float x, float y, float w, const std::wstring& title, const std::wstring& text, std::uint32_t tone)
+{
+    constexpr float kIn = 12, kTop = 10, kTitle = 16;
+    IDWriteTextLayout* l = nullptr;
+    if (!text.empty())
+        dw_->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fonts_[static_cast<int>(Font::Small)], w - kIn * 2, 4096, &l);
+    DWRITE_TEXT_METRICS m{};
+    if (l != nullptr) {
+        l->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        l->GetMetrics(&m);
+    }
+    const float h = kTop + kTitle + m.height + kTop;
+    gradient(D2D1::RectF(x, y, x + w, y + h), 6, rgb(tone, 0.18f), rgb(tone, 0.03f), true);
+    outline(x, y, w, h, 6, rgb(tone, 0.22f));
+    std::wstring caps = title;
+    for (wchar_t& c : caps)
+        c = static_cast<wchar_t>(std::towupper(c));
+    this->text(caps, Font::Label, x + kIn, y + kTop + kTitle / 2 - 1, rgb(tone));
+    if (l != nullptr) {
+        brush_->SetColor(rgb(pal::text2));
+        rt_->DrawTextLayout({x + kIn, y + kTop + kTitle}, l, brush_);
+        l->Release();
+    }
+    return h;
+}
+
 void Canvas::styled(const std::wstring& label, Font font, float x, float cy, float alpha)
 {
     // a dark shadow behind it, soft: a faint spread round a darker copy two pixels down
@@ -742,19 +771,23 @@ void Canvas::inset_shadow(const D2D1_RECT_F& r, float radius, float depth)
     }
 }
 
-void Canvas::toggle(float x, float cy, bool on, bool hover)
+void Canvas::toggle(float x, float cy, bool on, bool hover, bool enabled)
 {
     constexpr float kW = 30, kH = 16;
-    const float y = cy - kH / 2;
-    fill(x, y, kW, kH, kH / 2, on ? mix(pal::teal, pal::white, hover ? 0.15f : 0.0f) : mix(pal::well_edge, pal::hover, hover ? 1.0f : 0.0f, 0.95f));
+    const float y = cy - kH / 2, a = enabled ? 1.0f : 0.4f;
+    hover = hover && enabled;
+    fill(x, y, kW, kH, kH / 2, on ? mix(pal::teal, pal::white, hover ? 0.15f : 0.0f, a) : mix(pal::well_edge, pal::hover, hover ? 1.0f : 0.0f, 0.95f * a));
     if (!on)
-        outline(x, y, kW, kH, kH / 2, rgb(pal::white, hover ? 0.22f : 0.12f));
-    disc(on ? x + kW - kH / 2 : x + kH / 2, cy, kH / 2 - 2.5f, on ? rgb(pal::white) : rgb(pal::text2));
+        outline(x, y, kW, kH, kH / 2, rgb(pal::white, (hover ? 0.22f : 0.12f) * a));
+    disc(on ? x + kW - kH / 2 : x + kH / 2, cy, kH / 2 - 2.5f, on ? rgb(pal::white, a) : rgb(pal::text2, a));
 }
 
-float Canvas::button_width(const std::wstring& label) const
+float Canvas::button_width(const std::wstring& label, wchar_t icon) const
 {
-    return std::max(84.0f, text_width(label, Font::Button) + 32);
+    float w = text_width(label, Font::Button) + kButtonPad * 2;
+    if (icon != 0 && fonts_[static_cast<int>(Font::Icon)] != nullptr) // (button()'s: the icon, 6 between it and the label)
+        w += text_width(std::wstring(1, icon), Font::Icon) + (label.empty() ? 0 : 6);
+    return w;
 }
 
 void Canvas::button(const D2D1_RECT_F& r, const std::wstring& label, Button style, float t, bool on, wchar_t icon, Font font)
@@ -773,6 +806,10 @@ void Canvas::button(const D2D1_RECT_F& r, const std::wstring& label, Button styl
         fill(r.left, r.top, w, h, 4, mix(pal::well, pal::hover, t));
         outline(r.left, r.top, w, h, 4, mix(pal::well_edge, pal::accent_lo, t));
         fg = rgb(pal::text, alpha);
+    } else if (style == Button::Purple) { // deep purple to light, lighter under the mouse
+        gradient(r, 4, mix(0x5A2FBF, 0x7448DD, t * 0.6f, alpha), mix(0x9B6BFF, 0xB896FF, t * 0.6f, alpha), true);
+        outline(r.left, r.top, w, h, 4, rgb(0xD2C0FF, (0.3f + 0.3f * t) * alpha));
+        fg = rgb(pal::white, on ? 1.0f : 0.7f);
     } else {
         if (t > 0)
             fill(r.left, r.top, w, h, 4, rgb(pal::hover, t));

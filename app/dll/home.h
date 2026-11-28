@@ -1,7 +1,7 @@
 #pragma once
 // The app's first view: VanaCore's card over the background picture, its head (the installed VanaCore's version, who made it),
-// tabs under it (FFXI, Graphics, Profiles, Pivot, Addons, Logs, About: home_pages.cpp, home_profiles.cpp, home_addons.cpp;
-// Errors, red, when something's wrong), and a glass bar at the bottom: the profile and START side by side in its middle (VanaCore.exe --retail with the
+// tabs under it (FFXI, Graphics, Profiles, Pivot, Addons, Logs, Settings: home_pages.cpp, home_profiles.cpp,
+// home_addons.cpp, home_settings.cpp; Errors, red, when something's wrong), and a glass bar at the bottom: the profile and START side by side in its middle (VanaCore.exe --retail with the
 // profile's settings file).
 
 #include <windows.h>
@@ -38,11 +38,15 @@ private:
         kLocate = 20,
         kPad,
         kFfxiFolder,
+        kFfxiConfig, // the Graphics tab's: the game's own settings tool
         kRenderer = 30, // + the choice
+        kVsync = 40, // the Graphics tab's switches
+        kFpsCounter,
         kPivotOn = 50,
         kPivotRoot,
         kPivotOpen,
         kGithub = 60,
+        kDiscord, // the FFXI tab's: VanaCore's Discord
         kNewProfile = 70,
         kMenu = 80, // the profile pick-list: + the profile; kMenuManage its last row
         kMenuManage = 99,
@@ -50,6 +54,7 @@ private:
         kProfileRow = 1000, // the Profiles tab's rows: + row * 8 + part (0 pick, 1 rename, 2 delete, 3 the name's box, 4 shortcut)
         kDrop = 5000,       // the Graphics tab's drop-downs: + the drop-down
         kDropItem = 5100,   // the open one's list: + the choice
+        kSetting = 5300,    // the Settings tab's rows: + the row
         kLogsFolder = 5900,
         kFromAshita = 5910, // the Addons tab's: From Ashita, From Windower, Open boot.txt, Open the addons folder
         kFromWindower,
@@ -57,13 +62,15 @@ private:
         kOpenAddons,
         kLogRow = 6000,     // the Logs tab's rows: + the log
     };
-    enum Drop { kMode, kResolution, kUiResolution, kDrops };
+    // the Graphics tab's six (kMode to kBackgroundFps), then the Settings tab's
+    enum Drop { kMode, kResolution, kUiResolution, kMaxFps, kCutsceneFps, kBackgroundFps, kAddonFont, kDrops };
     // A drop-down's choice: what's written, what's shown; sep: a line between groups
     struct Choice {
         std::wstring value, label;
         bool sep = false;
+        bool header = false; // a group's name over its choices (not one to pick)
     };
-    enum Tab { kFfxi, kGraphics, kProfiles, kPivot, kAddons, kLogs, kAbout, kErrors, kTabs };
+    enum Tab { kFfxi, kGraphics, kProfiles, kPivot, kAddons, kLogs, kSettings, kErrors, kTabs };
     // A log file (logs\, chatlogs\: .txt and .csv): its path from the app's folder, when it was last written, its size
     struct Log {
         std::wstring path;
@@ -72,7 +79,7 @@ private:
     };
     // The FFXI install: its folder and PlayOnline's (the registry's, else what Locate picked), the region's tools
     struct Install {
-        std::wstring ffxi, pol, region, pad; // (pad: FFXiPadConfig.exe, "" when there's none)
+        std::wstring ffxi, pol, region, pad, config; // (pad: FFXiPadConfig.exe, config: FINAL FANTASY XI Config.exe; "" when there's none)
         bool registry = false;
     };
     // A Pivot overlay: its name as [pivot.order] has it (a folder under the root, or a path), on when it's in the order
@@ -104,7 +111,7 @@ private:
     LRESULT handle(UINT message, WPARAM wparam, LPARAM lparam);
     void mouse(UINT message, LPARAM lparam);
 
-    // home_pages.cpp: what's installed, the settings files, and the FFXI, Graphics, Pivot and About pages
+    // home_pages.cpp: what's installed, the settings files, and the FFXI, Graphics and Pivot pages
     void detect();
     void load_pivot();
     void save_pivot();
@@ -118,11 +125,11 @@ private:
     void page_ffxi(const D2D1_RECT_F& r);
     void page_graphics(const D2D1_RECT_F& r);
     void page_pivot(const D2D1_RECT_F& r);
-    void page_about(const D2D1_RECT_F& r);
     void fact(float x, float cy, bool ok, const std::wstring& title, const std::wstring& detail, float room);
     bool press_page(int hit);
     std::wstring drop_value(int d) const;
     std::vector<Choice> choices(int d) const;
+    void draw_field(int d, const D2D1_RECT_F& field, std::wstring shown, bool hit = true);
     void draw_drop();
     void pick(int index);
     float t_of(int hit) const;
@@ -178,6 +185,11 @@ private:
     void page_addons(const D2D1_RECT_F& r);
     bool press_addons(int hit);
 
+    // home_settings.cpp: the Settings tab, VanaCore's settings in sections and what's installed, scrolled by the wheel
+    void page_settings(const D2D1_RECT_F& r);
+    bool press_settings(int hit);
+    std::vector<Choice> font_choices() const;
+
     const VanaCoreAppHost& host_;
     std::wstring dir_, app_ini_, ini_; // the app's folder, its vanacore.ini (the app's own [app] keys), the profile's file
     std::wstring game_;                // VanaCore.exe beside the app, "" when it isn't there
@@ -194,6 +206,8 @@ private:
     int profile_ = 0, profile_scroll_ = 0;
     std::vector<Log> logs_; // newest first, read again each time the tab opens
     int logs_scroll_ = 0;
+    int settings_scroll_ = 0; // the Settings tab scrolled this many DIPs (clamped when drawn)
+    mutable std::vector<Choice> fonts_; // the addon windows' font's choices, read from the font folders once
     std::shared_ptr<Migration> migration_ = std::make_shared<Migration>(); // (shared with its thread)
     int have_addons_[2] = {}, have_plugins_[2] = {}, boot_loads_ = 0; // the Addons tab's counts (ashita, windower), read as it opens
     int renaming_ = -1; // the profile whose name is being typed, -1: none

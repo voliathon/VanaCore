@@ -35,7 +35,10 @@ constexpr wchar_t play = 0xE037, undo = 0xE166, download = 0xF090, check = 0xF0B
                   close = 0xE5CD, settings = 0xE8B8, folder = 0xE2C8, up = 0xE316, down = 0xE313, gamepad = 0xEA28,
                   open = 0xE89E, cancel = 0xE888, edit = 0xF097, add = 0xE145, trash = 0xE92E, circle = 0xE836, shortcut = 0xF57A;
 }
-enum class Button { Accent, Secondary, Ghost, Play }; // (Play: the home's big one, a blue gradient in a cyan border)
+// (Play: the home's big one, a blue gradient in a cyan border; Purple: a purple gradient left to right, Discord's)
+enum class Button { Accent, Secondary, Ghost, Play, Purple };
+// A button's height, and the room either side of its icon and label (button_width)
+constexpr float kButtonH = 32, kButtonPad = 12;
 
 constexpr float kShadow = 16, kRadius = 10; // the room round the card for its shadow, its corners (DIPs)
 constexpr UINT kRedraw = WM_APP + 0x40;     // posted to the window when the drawing had to be made again (draw once more)
@@ -111,15 +114,20 @@ public:
     // in `font` (Button: Icon's size, Play: IconBig's)
     void button(const D2D1_RECT_F& r, const std::wstring& label, Button style, float t, bool on = true, wchar_t icon = 0,
                 Font font = Font::Button);
-    float button_width(const std::wstring& label) const;
+    // A button's width for `label` and `icon` (0: none): the two and kButtonPad either side
+    float button_width(const std::wstring& label, wchar_t icon = 0) const;
     // Text from (x, y) wrapped to `width`: the height it took
     float paragraph(const std::wstring& text, Font font, float x, float y, float width, D2D1_COLOR_F colour);
+    // A notice `w` wide from (x, y), the /vana panel's banner: `tone` (pal::accent, teal, amber, rose, dim) fading across it,
+    // its title in capitals, `text` wrapped under it. The height it took.
+    float callout(float x, float y, float w, const std::wstring& title, const std::wstring& text, std::uint32_t tone);
     // START's lettering: a line of text from `x`, its middle at `cy`, white fading to a cool grey over a soft dark shadow
     void styled(const std::wstring& text, Font font, float x, float cy, float alpha = 1.0f);
     // A soft shadow inside the rounded rectangle `r` (corners `radius`), `depth` in from its edges all round
     void inset_shadow(const D2D1_RECT_F& r, float radius, float depth);
-    // A switch 30 x 16 from (x, its middle at cy): green and its knob right when on; lighter under the mouse
-    void toggle(float x, float cy, bool on, bool hover);
+    // A switch 30 x 16 from (x, its middle at cy): green and its knob right when on; lighter under the mouse; faded when not
+    // `enabled` (it can't be changed now)
+    void toggle(float x, float cy, bool on, bool hover, bool enabled = true);
 
 private:
     // A picture from the module's resources: its pixels, and its bitmap once drawn
