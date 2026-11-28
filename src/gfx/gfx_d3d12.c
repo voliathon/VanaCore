@@ -3353,7 +3353,7 @@ static ID3D12PipelineState* build_pipeline(const PipeKey* k, const uint32_t* vs,
             c->SrcBlendAlpha = D3D12_BLEND_ONE, c->DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA, c->BlendOpAlpha = D3D12_BLEND_OP_ADD;
 #endif
     }
-    if (shadow == GFX_VS_MIRROR) /* the colour as drawn and the alpha 0; an effect drawn again keeps its blend, its alpha its cover */
+    if (shadow == GFX_VS_MIRROR || k->pipe.over == 2) /* the mirror: colour as drawn, alpha 0; the reflections' effects (over 2): alpha its cover */
         k->pipe.blend ? mirror_cover(c) : mirror_blend(c);
     pd.SampleMask = UINT_MAX;
     /* D3D's front faces are clockwise on screen; CULL_CCW (the default) culls the back ones */

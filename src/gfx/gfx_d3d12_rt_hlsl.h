@@ -463,12 +463,17 @@
 /* fx_zlate (after the game's last effect, before its interface): the game's effects in the reflections (gfx_d3d12_rtfx.h). Each
  * reflecting floor pixel (the reflections' layer, input 4: its alpha the pixel's weight) sends its ray, mirrored about the level
  * floor (u.rtx: this frame's up in view space, its length the effects' strength; the reflections keep to floors that face up),
- * across the picture as the screen-space reflections do: stepped, its steps growing with the distance, and stopped where it passes
- * behind the world (the scene's depth, input 2). Where it passes the depth of an effect (the effects' own layer: input 5 their
- * nearest depth, input 3 their colour, every effect's light added up, at half the scene's size), it takes the effects' colour
- * there. An effect that adds light is added; one blended over the world (a home point's crystal) left its cover in the layer's
- * alpha, and takes that share of the pixel. No level: till 2026-11-28 the effects were mirrored about one floor level and then two,
- * true only for floors at them, and from Whitegate's stairs the pool below lost its home point crystal's reflection */
+ * across the picture, 80 yalms of it or to the picture's edge: a straight line there, its depth by 1/z along it, in steps of 14
+ * pixels or so (56 at most, finer near the floor), stopped where it passes behind the world (the scene's depth, input 2). The
+ * effects' own layer (input 5 their nearest depth, input 3 their colour, every effect's light added up, at half the scene's
+ * size) is met where the ray CROSSES its depth: in front of it at one step and behind it at the next (or the other way), the
+ * place between found by halving five times, and taken only if the ray is within a fifth of a yalm (and 3% of the distance) of
+ * the effect there. An effect that adds light is added; one blended over the world (a home point's crystal) left its cover in the
+ * layer's alpha, and takes that share of the pixel. Starts a quarter yalm up off the floor: what lies on it is no reflection.
+ * (Till 2026-11-28 a hit was any step that landed up to 0.8 yalm + 6% behind an effect, 40 steps growing with the distance: the
+ * steps that landed and the ones that stepped over made bands, the stepped edge of every wide shape, and a flame was met by
+ * rays that passed yalms behind it.) No level: the effects were once mirrored about one floor level and then two, true only for
+ * floors at them, and from Whitegate's stairs the pool below lost its home point crystal's reflection */
 #define RT_FX_FUNCS_HLSL \
     "#ifdef ZL_LATE\n" \
     "float3 mfx_px(float3 R) {\n" \
@@ -476,27 +481,55 @@
     "  float2 ndc = float2(R.x * u.proj.x + R.z * u.proj.z, R.y * u.proj.y + R.z * u.proj.w) / max(rd, 1e-4);\n" \
     "  return float3(u.vp.xy + float2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * u.vp.zw, rd);\n" \
     "}\n" \
+    "float mfx_gap(float2 xy, float rd, float2 ke, float2 es) {\n" \
+    "  float ez = view_z(texel(5, min(int2(xy * ke), int2(es) - 1)).r);\n" \
+    "  return ez != 0.0 ? rd - ez * u.hand.x : -1e5;\n" \
+    "}\n" \
     "float4 mfx_trace(float2 pos, float z) {\n" \
     "  float mst = length(u.rtx.xyz);\n" \
     "  if (!(mst > 0.001) || z == 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n" \
     "  float3 P = view_pos(pos, z), N = u.rtx.xyz / mst;\n" \
     "  float3 R = reflect(normalize(P), N);\n" \
-    "  if (dot(R, N) < 0.02) return float4(0.0, 0.0, 0.0, 0.0);\n" \
-    "  float dist = z * u.hand.x;\n" \
-    "  float2 ss = size_of(2), es = size_of(5);\n" \
-    "  float t0 = 0.05 + 0.01 * dist, tmax = 80.0;\n" \
-    "  [loop] for (int s = 0; s < 40; ++s) {\n" \
-    "    float a = (float(s) + 0.5) / 40.0;\n" \
-    "    float t = t0 + (tmax - t0) * a * a;\n" \
-    "    float3 q = mfx_px(P + R * t);\n" \
-    "    if (q.z <= 0.1 || any(q.xy < u.vp.xy + 1.0) || any(q.xy >= u.vp.xy + u.vp.zw - 1.0)) break;\n" \
-    "    float sz = view_z(texel(2, int2(q.xy)).r), sd = sz != 0.0 ? sz * u.hand.x : 1e5;\n" \
-    "    float ez = view_z(texel(5, min(int2(q.xy * es / ss), int2(es) - 1)).r);\n" \
-    "    if (ez != 0.0) {\n" \
-    "      float ed = ez * u.hand.x;\n" \
-    "      if (q.z >= ed - 0.15 && q.z < ed + 0.8 + 0.06 * ed && ed < sd + 0.3) return tap(3, q.xy / ss);\n" \
+    "  float cn = dot(R, N);\n" \
+    "  if (cn < 0.02) return float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "  float2 ss = size_of(2), es = size_of(5), ke = es / ss;\n" \
+    "  float pz = P.z * u.hand.x, rz = R.z * u.hand.x;\n" \
+    "  float ta = max(0.05 + 0.01 * pz, 0.25 / max(cn, 0.05)), tb = 80.0;\n" \
+    "  if (pz + rz * ta < 0.2) return float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "  if (pz + rz * tb < 0.2) tb = (0.2 - pz) / rz;\n" \
+    "  float3 qa = mfx_px(P + R * ta), qb = mfx_px(P + R * tb);\n" \
+    "  float2 lo = u.vp.xy + 1.0, hi = u.vp.xy + u.vp.zw - 1.0;\n" \
+    "  if (any(qa.xy < lo) || any(qa.xy >= hi)) return float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "  float2 dq = qb.xy - qa.xy;\n" \
+    "  float fe = 1.0;\n" \
+    "  if (dq.x > 1e-4) fe = min(fe, (hi.x - qa.x) / dq.x); else if (dq.x < -1e-4) fe = min(fe, (lo.x - qa.x) / dq.x);\n" \
+    "  if (dq.y > 1e-4) fe = min(fe, (hi.y - qa.y) / dq.y); else if (dq.y < -1e-4) fe = min(fe, (lo.y - qa.y) / dq.y);\n" \
+    "  fe *= 0.999;\n" \
+    "  int n = clamp(int(length(dq) * fe / 14.0) + 1, 6, 56);\n" \
+    "  float ia = 1.0 / qa.z, ib = 1.0 / qb.z;\n" \
+    "  float fp = 0.0, gp = mfx_gap(qa.xy, qa.z, ke, es);\n" \
+    "  [loop] for (int s = 1; s <= n; ++s) {\n" \
+    "    float a = float(s) / float(n);\n" \
+    "    float f = fe * a * (0.4 + 0.6 * a);\n" \
+    "    float2 xy = qa.xy + dq * f;\n" \
+    "    float rd = 1.0 / lerp(ia, ib, f);\n" \
+    "    float g = mfx_gap(xy, rd, ke, es);\n" \
+    "    if ((g < 0.0) != (gp < 0.0)) {\n" \
+    "      float f0 = fp, f1 = f, g0 = gp, g1 = g;\n" \
+    "      [unroll] for (int k = 0; k < 5; ++k) {\n" \
+    "        float fm = 0.5 * (f0 + f1);\n" \
+    "        float gm = mfx_gap(qa.xy + dq * fm, 1.0 / lerp(ia, ib, fm), ke, es);\n" \
+    "        if ((gm < 0.0) == (g0 < 0.0)) { f0 = fm; g0 = gm; } else { f1 = fm; g1 = gm; }\n" \
+    "      }\n" \
+    "      float fh = abs(g0) < abs(g1) ? f0 : f1;\n" \
+    "      float2 hx = qa.xy + dq * fh;\n" \
+    "      float hd = 1.0 / lerp(ia, ib, fh);\n" \
+    "      float hz = view_z(texel(2, int2(hx)).r), hs = hz != 0.0 ? hz * u.hand.x : 1e5;\n" \
+    "      if (min(abs(g0), abs(g1)) < 0.2 + 0.03 * hd && hd < hs + 0.3) return tap(3, hx / ss);\n" \
     "    }\n" \
-    "    if (sd < 9e4 && q.z > sd + 0.3 + 0.04 * sd) break;\n" \
+    "    float sz = view_z(texel(2, int2(xy)).r), sd = sz != 0.0 ? sz * u.hand.x : 1e5;\n" \
+    "    if (sd < 9e4 && rd > sd + 0.3 + 0.04 * sd) break;\n" \
+    "    fp = f; gp = g;\n" \
     "  }\n" \
     "  return float4(0.0, 0.0, 0.0, 0.0);\n" \
     "}\n" \

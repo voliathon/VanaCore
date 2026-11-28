@@ -9,6 +9,16 @@
  * picture, stopping where it passes behind the world - and where it passes an effect's depth, takes the effect's colour there, by
  * the pixel's reflection weight.
  *
+ * What the layer holds has to be what a ray can meet (2026-11-28, Whitegate's plaza after dark: the floor's reflection black
+ * round the player and across the near floor, stepped at its edge, each lamp's flame a second time in the wrong place):
+ * - its alpha is cover, and only a body blended over the world leaves any (mfx_pass_key: GfxPipeKey.over 2, mirror_cover). With
+ *   D3D8's one blend for colour and alpha, every effect that adds light left its alpha squared there, and the floor took that
+ *   much of the layer's dark for its own picture: black under a lamp's glow, grey under the sky's;
+ * - its depth is an effect's where the effect shows (mfx_key: the depth pass tests alpha, MFX_SHOWS), not its whole quad: a
+ *   glow's clear corners in front of another flame were that flame's depth for the ray;
+ * - nothing wide (mfx_takes, GfxDraw.fx_wide): the sky's domes and haze round the camera, a zone's sheets of light. A ray
+ *   meets such a sheet wherever it goes, and takes whatever effect is drawn at that pixel, at the sheet's depth.
+ *
  * Till 2026-11-28 the effects were drawn mirrored about one floor level, then two, picked from the floors the view looked onto: a
  * mirror is true only for floors at its level, and on Whitegate's stairs the walkway and the stairs took both levels and the
  * pool below lost its home point crystal's reflection. A ray through the effects' own depth has no level: every floor shows what
@@ -40,7 +50,8 @@ static struct
     uint64_t serial; /* the frame they're of */
 } g_mfr;
 
-static uint32_t g_mfx_sky; /* the sky's layers (sky_fx) the effects left out since the log's last line about them */
+static uint32_t g_mfx_wide; /* the draws too wide for the layer (fx_wide) left out since the log's last line about them */
+#define MFX_SHOWS 8.0f /* the alpha (of 255) over which an effect shows, and has a depth in the layer */
 
 static int mfx_wanted(void)
 {
@@ -114,8 +125,9 @@ static Caster* mfx_rec_new(const GfxDraw* d)
 }
 
 /* An effect's pipeline in the layer, by the pass (g_mfxout): 2 its depth alone (written, the nearest kept: no colour), 1 its colour
- * with no depth test (every effect's light adds up, as on the screen, where none writes depth). The scene's own camera, the
- * draw's own culling */
+ * with no depth test (every effect's light adds up, as on the screen, where none writes depth) and its alpha its cover (over 2,
+ * build_pipeline: mirror_cover - all of its own for one blended over the world, none for one that adds light). The scene's own
+ * camera, the draw's own culling */
 static void mfx_pass_key(PipeKey* k, int pass)
 {
     k->lib.vs.pixel = 0, k->lib.vs.motion = 0, k->lib.vs.cpos = 0;
@@ -125,7 +137,7 @@ static void mfx_pass_key(PipeKey* k, int pass)
     if (pass == 2)
         k->depth.zenable = 1, k->depth.zwrite = 1, k->depth.zfunc = 4 /* LESSEQUAL */, k->pipe.write_mask = 0;
     else
-        k->depth.zenable = 0, k->depth.zwrite = 0;
+        k->depth.zenable = 0, k->depth.zwrite = 0, k->pipe.over = 2;
 }
 
 /* this frame's early models into the layer, its targets bound: each its depth, then its colour (mfx_pass_key) */
@@ -260,8 +272,8 @@ static void mfx_begin(GfxTex* color, const GfxScene* s)
     if (g_serial % 1200 == 0) /* (the log's, every 20 s or so) */
     {
         fprintf(stderr, "[recomp] gfx: reflections' effects: %u models drawn before the scene ended (of %u kept), %u effects the frame before, "
-            "%u times one of the sky's layers left out since the last\n", early, g_mfr.serial == g_serial ? g_mfr.n : 0, g_mfx.n, g_mfx_sky);
-        g_mfx_sky = 0;
+            "%u times a draw too wide for them left out since the last\n", early, g_mfr.serial == g_serial ? g_mfr.n : 0, g_mfx.n, g_mfx_wide);
+        g_mfx_wide = 0;
     }
     g_mfx.scene = color, g_mfx.serial = g_mfx.drawn = g_serial, g_mfx.n = early;
 }
@@ -269,31 +281,39 @@ static void mfx_begin(GfxTex* color, const GfxScene* s)
 /* After a draw (gfx_draw): one of the game's effects that adds light into this frame's scene, drawn again into the layer. And an
  * effect's model blended over the world, SRCALPHA onto INVSRCALPHA, unlit, no depth written: a home point's crystal is one the
  * game draws after its scene's effects, and with the adding ones alone its glow and rings were in the reflection and the crystal
- * wasn't. Not the zone's own blended parts (lit, a decal's by its D3DRS_ZBIAS) nor VanaCore's water */
+ * wasn't. Not the zone's own blended parts (lit, a decal's by its D3DRS_ZBIAS) nor VanaCore's water. And nothing wide
+ * (GfxDraw.fx_wide, d3d8.c): the sky's domes and haze, whose reflection is the sky map's, and any sheet a ray can't meet whole;
+ * one that lays cover is held to less than one that adds light, since its cover is what darkens the floor */
 static int mfx_takes(const GfxDraw* d)
 {
     /* (not the rain while refl_no_rain, on by default: its drops rose up through the floor's reflection, Josh 2026-11-28 - true, and
      * odd to look at) */
-    /* (nor the sky's cloud domes, sky_fx: the sky's reflection is the sky map's, and traced as effects they hung a few yalms
-     * over the floor, dark bands across it after dark) */
     if (!d->pipe.blend || d->pipe.op != 1 || (d->rain_fx && g_fxs.refl_no_rain != 0.0f))
         return 0;
-    if (d->sky_fx)
-        return g_mfx_sky++, 0;
-    return d->pipe.dst == 2 || (d->pipe.src == 5 && d->pipe.dst == 6 && !d->vs.lighting && !d->fs.water && !d->zbias && !d->depth.zwrite);
+    const int adds = d->pipe.dst == 2;
+    if (!adds && !(d->pipe.src == 5 && d->pipe.dst == 6 && !d->vs.lighting && !d->fs.water && !d->zbias && !d->depth.zwrite))
+        return 0;
+    if (d->fx_wide > adds)
+        return g_mfx_wide++, 0;
+    return 1;
 }
 
-/* ... its depth, then its colour (mfx_pass_key) */
+/* ... its depth, then its colour (mfx_pass_key). Its depth only where it shows: a copy of the draw with MFX_SHOWS for its alpha
+ * test's reference (mfx_key turns the test on for that pass), unless the game tests its alpha itself */
 static void mfx_emit(const GfxDraw* d)
 {
     if (g_mfx.serial != g_serial || !g_mfx.t || g_rt != g_mfx.scene || g_rt_face || g_rt_level || d->vs.rhw || d->overlay ||
         d->screen_fx || !mfx_takes(d))
         return;
+    static GfxDraw shown; /* (the render thread's alone) */
+    shown = *d;
+    if (!alpha_tested(&d->fs))
+        shown.u.params[1] = MFX_SHOWS;
     GfxTex *rt = g_rt, *ds = g_ds, *seen = g_mfx.t->depth_seen;
     for (int pass = 2; pass >= 1; --pass)
     {
         g_rt = g_mfx.t, g_ds = g_mfx.d, g_targets_bound = 0, g_mfxout = pass;
-        draw_encode(d);
+        draw_encode(pass == 2 ? &shown : d);
         g_mfxout = 0, g_rt = rt, g_ds = ds, g_targets_bound = 0;
         drawn_forget(); /* (the viewport was the layer's) */
     }
@@ -324,9 +344,14 @@ static void mfx_refl_in(int ssr, int32_t* refl_in, int* refl_n, const FxU* u, co
     g_mfx.up[3] = 0.0f;
 }
 
-/* the pipeline an effect is drawn again with (pipeline, g_mfxout: the pass) */
+/* the pipeline an effect is drawn again with (pipeline, g_mfxout: the pass). Its depth only where it shows: the alpha test on,
+ * GREATER than MFX_SHOWS (mfx_emit puts that in the pass's uniforms), unless the game tests its alpha itself. The game draws
+ * its effects with the test off, a glow's quad whole, and the clear corners of one in front of another were the depth the ray
+ * met, the other's light on them */
 static void mfx_key(PipeKey* k, const GfxDraw* d)
 {
     (void)d;
     mfx_pass_key(k, g_mfxout);
+    if (g_mfxout == 2 && !k->lib.fs.prog && !alpha_tested(&k->lib.fs))
+        k->lib.fs.alpha_func = 5; /* D3DCMP_GREATER */
 }
