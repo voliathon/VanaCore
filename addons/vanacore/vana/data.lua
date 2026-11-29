@@ -4091,7 +4091,7 @@ local TABS = {
             rows[#rows + 1] = header('Boot.txt')
             -- [addons] boot.follow: off, /addon load and unload (and the Addons page's switches) leave boot.txt as it is
             rows[#rows + 1] = toggle('Update boot.txt on addon load/unload', 'addons', 'boot.follow', true)
-            rows[#rows + 1] = { kind = 'textfile', label = 'boot.txt', path = vana.paths.install .. '\\scripts\\boot.txt' }
+            rows[#rows + 1] = { kind = 'textfile', label = 'boot.txt', path = vana.paths.boot or vana.paths.install .. '\\scripts\\boot.txt' } -- (the boot script: [addons] boot=, a VanaCore App server's own)
             -- Developer: VanaCore's log and each kind of logging in it ([logging]: dllmain.cpp, crash.cpp, frametime.cpp,
             -- graphics.cpp's DRED, mousediag.cpp), and the MCP server in the game ([mcp], src/core/mcp.cpp) for AI tools on
             -- this PC (it starts and stops within 2 seconds of the switch)
@@ -7184,7 +7184,7 @@ local function write(row, value, now)
     end
 end
 
-local BOOT = vana.paths.install .. '\\scripts\\boot.txt'
+local BOOT = vana.paths.boot or vana.paths.install .. '\\scripts\\boot.txt' -- (the boot script: [addons] boot=, a VanaCore App server's own)
 -- scripts\boot.txt, so what's switched on loads at the next start too: its `/addon load` (or `/plugin load`) lines
 -- name what loads, a kind last. On adds a line unless one loads it; off takes it out of each line that does.
 local function persist(row, on)

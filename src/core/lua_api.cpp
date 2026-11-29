@@ -3835,6 +3835,7 @@ void open(lua_State* L, Context& context)
     set_string(L, "install", folder(context.install));
     set_string(L, "addons", context.install + "addons");
     set_string(L, "addon", folder(context.folder));
+    set_string(L, "boot", context.install + "scripts\\" + addons::boot_script()); // (scripts\boot.txt, or [addons] boot=)
     // the game's own folder (FFXiMain.dll's, FTABLE.DAT and the ROMs under it), once the game is loaded
     const std::wstring game_folder = dats::ffxi_folder();
     set_string(L, "game", game_folder.empty() ? std::string() : narrow(game_folder.substr(0, game_folder.size() - 1)));

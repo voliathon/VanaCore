@@ -20,6 +20,10 @@ void install(const wchar_t* install_dir, const wchar_t* settings_ini);
 // [addons] silent read again (vanacore.ini changed: /vana's switch); /addon silent's choice holds until it changes
 void reload(const wchar_t* ini);
 
+// The boot script, a file name under scripts\ (ANSI): [addons] boot= (each of the VanaCore App's servers has its own, so
+// each loads its own addons from the one addons folder), else boot.txt. Read at each call.
+std::string boot_script();
+
 // Whether `name` (lower case) is one of CatsEyeXI's required plugins (cexidats, cexislots) or addons (customcolors):
 // boot.txt loads them first, and /plugin unload and /addon unload leave them alone.
 bool required(std::string_view name, bool plugin);

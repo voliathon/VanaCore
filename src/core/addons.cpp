@@ -1090,7 +1090,25 @@ bool write_script_file(const std::string& path, const std::string& contents)
     return true;
 }
 
-// scripts\boot.txt follows a typed /addon load or /addon unload, as it follows the /vana window's switches (vana.lua's
+// [addons] boot= when it's a file name ending .txt (no folders), else boot.txt
+std::string boot_name()
+{
+    wchar_t text[MAX_PATH] = {};
+    if (!g_settings_ini.empty())
+        GetPrivateProfileStringW(L"addons", L"boot", L"", text, MAX_PATH, g_settings_ini.c_str());
+    std::wstring name = text;
+    name.erase(0, name.find_first_not_of(L" \t"));
+    name.erase(name.find_last_not_of(L" \t") + 1);
+    const bool ok = name.size() > 4 && name.find_first_of(L"\\/:*?\"<>|") == std::wstring::npos && name.find(L"..") == std::wstring::npos &&
+                    _wcsicmp(name.c_str() + name.size() - 4, L".txt") == 0;
+    if (!ok)
+        return "boot.txt";
+    char narrow[MAX_PATH * 2] = {};
+    WideCharToMultiByte(CP_ACP, 0, name.c_str(), -1, narrow, static_cast<int>(sizeof narrow), nullptr, nullptr);
+    return narrow;
+}
+
+// scripts\boot.txt (the boot script: [addons] boot=) follows a typed /addon load or /addon unload, as it follows the /vana window's switches (vana.lua's
 // persist): on adds a `/addon load <name> <kind>` line unless one loads it already; off takes the name out of each line
 // that does. `name` is lower case. The ones that load at start by themselves (kOwnDefaults) and CatsEyeXI's required
 // addon aren't boot.txt's. `plugin`: the `/plugin load` lines instead (only off: a typed /plugin unload takes the plugin
@@ -1117,7 +1135,7 @@ void persist_boot(const std::string& name, bool on, bool plugin = false)
     if (!g_settings_ini.empty() && GetPrivateProfileIntW(L"addons", L"boot.follow", 1, g_settings_ini.c_str()) == 0)
         return;
     const std::string word = plugin ? "plugin" : "addon";
-    const std::string path = g_install + "scripts\\boot.txt";
+    const std::string boot = boot_name(), path = g_install + "scripts\\" + boot;
     std::string text;
     const bool had = read_file(path, text);
     if (!had && !on)
@@ -1180,12 +1198,12 @@ void persist_boot(const std::string& name, bool on, bool plugin = false)
     for (const std::string& line : lines)
         out += line + (crlf ? "\r\n" : "\n");
     if (!write_script_file(path, out)) {
-        log::write(L"Addons: couldn't write scripts\\boot.txt for %hs", name.c_str());
+        log::write(L"Addons: couldn't write scripts\\%hs for %hs", boot.c_str(), name.c_str());
         return;
     }
-    log::write(L"Addons: scripts\\boot.txt %hs %hs", on ? "now loads" : "no longer loads", name.c_str());
+    log::write(L"Addons: scripts\\%hs %hs %hs", boot.c_str(), on ? "now loads" : "no longer loads", name.c_str());
     if (!g_silent)
-        say(name + (on ? " is in scripts\\boot.txt: it loads at the next start" : " is out of scripts\\boot.txt"));
+        say(name + (on ? " is in scripts\\" + boot + ": it loads at the next start" : " is out of scripts\\" + boot));
 }
 
 // /addon unload of CatsEyeXI's required addon or keybinds (always on), said so; and an old boot.txt line loading one that
@@ -1571,7 +1589,7 @@ bool run_script(std::string name, bool quiet_if_missing, Lines which = Lines::Al
     int count = 0;
     const bool ok = queue_script_text(text, args, which, 0, at, count);
     const std::string lowered = lower(name);
-    if (lowered == "boot.txt" || lowered == "boot")
+    if (lowered == "boot.txt" || lowered == "boot" || lowered == lower(boot_name()))
         required_first(from, start, which);
     if (which == Lines::Rest || g_login_line)
         for (size_t i = from; i < g_script_lines.size(); ++i)
@@ -2487,6 +2505,11 @@ void raise_game_events()
 
 } // namespace
 
+std::string boot_script()
+{
+    return boot_name();
+}
+
 bool required(std::string_view name, bool plugin)
 {
     return is_required(name, plugin);
@@ -3088,9 +3111,9 @@ void on_frame()
         if (!g_settings_ini.empty() && GetPrivateProfileIntW(L"addons", L"delay.login", 1, g_settings_ini.c_str()) != 0) {
             g_boot_pending = true;
             log::write(L"Addons: scripts\\boot.txt's plugins load now; the rest waits for a character to log in ([addons] delay.login)");
-            run_script("boot.txt", true, Lines::Plugins);
+            run_script(boot_name(), true, Lines::Plugins);
         } else {
-            run_script("boot.txt", true);
+            run_script(boot_name(), true);
             queue_after("//keybinds apply");
         }
     }
@@ -3100,7 +3123,7 @@ void on_frame()
         if (!character.empty()) {
             g_boot_pending = false;
             log::write(L"Addons: %hs is in; running the rest of scripts\\boot.txt", character.c_str());
-            run_script("boot.txt", true, Lines::Rest);
+            run_script(boot_name(), true, Lines::Rest);
             queue_after("//keybinds apply");
         }
     }

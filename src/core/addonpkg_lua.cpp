@@ -132,10 +132,11 @@ int package_pick(lua_State* L)
     return 1;
 }
 
-// vana.addons.load_at_start(name): scripts\boot.txt loads it at each start (a line added unless one does). true if it does.
+// vana.addons.load_at_start(name): the boot script (scripts\boot.txt, or [addons] boot=) loads it at each start (a line
+// added unless one does). true if it does.
 int package_load_at_start(lua_State* L)
 {
-    lua_pushboolean(L, load_at_start(home(), luaL_checkstring(L, 1)));
+    lua_pushboolean(L, load_at_start(home(), luaL_checkstring(L, 1), addons::boot_script()));
     return 1;
 }
 
