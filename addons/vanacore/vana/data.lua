@@ -5034,7 +5034,7 @@ local TABS = {
                                            end } })),
                 callout('In development', 'Its textures are a download from VanaStore (Downloads), and show after a restart. Towns and some dungeons so far; expect it to change.', 'warning'),
                 needs_dx(status('Textures', function () return M.relief_status and M.relief_status() or '?' end)),
-                needs_dx(toggle('Depth', FX, 'pom', false)),
+                needs_dx(toggle('Depth', FX, 'pom', true)), -- (its normal maps are its own: lit with Normals off, gfx_pom.h gfx_nmap_lit)
                 needs_dx(slider('How deep', FX, 'pom_depth', 0.02, 0.005, 0.05, 0.005, '%.3f')),
                 needs_dx(toggle('Stones shade each other', FX, 'pom_shadow', true)),
                 -- True Sky (src/gfx/sky.c, gfx_d3d12_sky.h): VanaCore's sky in place of the game's dome, with its own clouds moving

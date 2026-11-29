@@ -2,7 +2,8 @@
  * their [graphics.effects] settings and a draw's pixel-function key for them. Included from gfx.h. */
 #pragma once
 
-/* the parallax on a draw's key (gfx_hlsl.c emit_pom): only with its normal map lit (nmap 1-3) and [graphics.effects] pom on;
+/* the parallax on a draw's key (gfx_hlsl.c emit_pom): only with its normal map lit (nmap 1-3) and [graphics.effects] pom on (the default: it is drawn only on
+ * Stone Relief's paving, with [graphics] relief on);
  * its depth in thousandths of the texture's width (pom_depth), and the stones' shade from the sun (pom_shadow) */
 static inline void gfx_pom_key(GfxFsKey* fs, float pom, float depth, float shadow)
 {
@@ -16,12 +17,17 @@ static inline void gfx_pom_key(GfxFsKey* fs, float pom, float depth, float shado
     fs->pom_shadow = shadow >= 0.5f;
 }
 
+/* a draw's normal map is lit: with [graphics.effects] normalmap on (the Normals panel), or as Stone Relief's own paving whatever
+ * that says - a texture with a height map beside it, while [graphics] relief is on: d3d8.c marks it with fs.pom (every one of
+ * the pack's textures has both maps, its kerbs too) - so the relief switch alone draws it */
+static inline int gfx_nmap_lit(const GfxFsKey* fs, float normalmap) { return fs->nmap && (normalmap >= 0.5f || fs->pom); }
+
 /* the normal maps on a draw's key, as gfx_d3d12.c has them: the lit pixel function's normal bent, or the game's own shaders lit
  * again from the vertex shader's clip-space position (gfx_hlsl.c emit_normal_relight); 1 lit, 2 the bent normal as the
  * colour, 3 lit with the maps' Y turned over */
 static inline void gfx_nmap_key(GfxVsKey* vs, GfxFsKey* fs, float normalmap, float view)
 {
-    if (normalmap < 0.5f || (fs->prog ? !vs->prog : !vs->pixel))
+    if (!gfx_nmap_lit(fs, normalmap) || (fs->prog ? !vs->prog : !vs->pixel))
         fs->nmap = 0;
     else if (fs->nmap)
     {
@@ -33,7 +39,7 @@ static inline void gfx_nmap_key(GfxVsKey* vs, GfxFsKey* fs, float normalmap, flo
 /* the back ends' FxSettings fields and settings-table entries for them */
 #define GFX_POM_FX_FIELDS float pom, pom_depth, pom_shadow; /* the parallax: on, the joints' depth (a share of the width), shade */
 #define GFX_POM_FX_KEYS                                                                                                       \
-    { "pom", offsetof(FxSettings, pom), 0.0f }, { "pom_depth", offsetof(FxSettings, pom_depth), 0.02f },                     \
+    { "pom", offsetof(FxSettings, pom), 1.0f }, { "pom_depth", offsetof(FxSettings, pom_depth), 0.02f },                     \
         { "pom_shadow", offsetof(FxSettings, pom_shadow), 1.0f },
 #define GFX_NMAP_FX_KEYS                                                                                                      \
     { "normalmap", offsetof(FxSettings, normalmap), 0.0f }, { "normalmap_strength", offsetof(FxSettings, normalmap_strength), 1.0f }, \

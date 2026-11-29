@@ -3635,13 +3635,7 @@ static ID3D12PipelineState* pipeline(const GfxDraw* d, GfxTex* ds)
         k.lib.vs.pixel = g_fxs.light >= 2.0f ? 2 : 1; /* 1: the sun per pixel, the game's torches per vertex */
     /* the normal map bends the lit pixel function's normal: nothing to bend without it. The game's own shaders (a vertex shader and
      * a pixel shader) are lit again by it instead, from the vertex shader's clip-space position (gfx_hlsl.c emit_normal_relight) */
-    if (g_fxs.normalmap < 0.5f || (k.lib.fs.prog ? !k.lib.vs.prog : !k.lib.vs.pixel))
-        k.lib.fs.nmap = 0;
-    else if (k.lib.fs.nmap)
-    {
-        k.lib.fs.nmap = (uint8_t)(1 + (g_fxs.normalmap_view >= 1.5f ? 2 : g_fxs.normalmap_view >= 0.5f ? 1 : 0));
-        k.lib.vs.cpos = k.lib.fs.prog != 0;
-    }
+    gfx_nmap_key(&k.lib.vs, &k.lib.fs, g_fxs.normalmap, g_fxs.normalmap_view); /* (Stone Relief's paving's lit with normalmap off: gfx_pom.h) */
     gfx_pom_key(&k.lib.fs, g_fxs.pom, g_fxs.pom_depth, g_fxs.pom_shadow); /* the parallax, with the map (gfx_pom.h) */
     if (g_nout && k.lib.fs.nmap) /* the detail pass: the bent normal and z into the detail target, tested against the scene's depth */
     {
@@ -8869,7 +8863,7 @@ static D3D12_CPU_DESCRIPTOR_HANDLE nout_view(void) { return heap_cpu(&g_rtv, g_n
 
 static int nout_wanted(const GfxDraw* d)
 {
-    if (g_fxs.fx == 0.0f || g_fxs.normalmap < 0.5f || !d->fs.nmap || g_rt_face || g_rt_level || !depth_attachment())
+    if (g_fxs.fx == 0.0f || !gfx_nmap_lit(&d->fs, g_fxs.normalmap) || g_rt_face || g_rt_level || !depth_attachment())
         return 0;
     if (!(g_fxs.normalmap_refl >= 0.5f && g_fxs.refl > 0.0f) && !(g_fxs.normalmap_fx >= 0.5f))
         return 0;
@@ -8910,7 +8904,7 @@ static int vn_caster(const Caster* c)
 {
     const GfxVsKey* vk = &c->lib.vs;
     /* (not the caster pass's: out of the camera's view, or hidden from it) */
-    if (c->dead || c->sought || vk->rhw || !vk->el[GFX_R_NORMAL].used || (c->lib.fs.nmap && g_fxs.normalmap >= 0.5f))
+    if (c->dead || c->sought || vk->rhw || !vk->el[GFX_R_NORMAL].used || gfx_nmap_lit(&c->lib.fs, g_fxs.normalmap))
         return 0;
     return vk->prog ? vk->el[GFX_R_NORMAL].type == GFX_FLOAT3 : g_fxs.light != 0.0f && vk->lighting && !vk->flat;
 }
@@ -9381,7 +9375,7 @@ static void fx_draw(D3D12_CPU_DESCRIPTOR_HANDLE rtv, uint32_t w, uint32_t h, ID3
 {
     ID3D12GraphicsCommandList* l = list();
     uint32_t bind[16] = { 0 };
-    for (int i = 0; i < n && i < 12; ++i) /* inputs 8 on after the sampler's and blur's (fsi[1]) */
+    for (int i = 0; in && i < n && i < 12; ++i) /* inputs 8 on after the sampler's and blur's (fsi[1]); none: in NULL */
         bind[i < 8 ? i : i + 4] = in[i] >= 0 ? (uint32_t)in[i] : SRV_NULL_2D;
     bind[8] = g_present_samp, bind[9] = (uint32_t)dx, bind[10] = (uint32_t)dy, bind[11] = g_cmp_samp;
     if (u)

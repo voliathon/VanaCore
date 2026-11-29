@@ -392,7 +392,8 @@ static int sky_clouds(SkyU* u, const GfxSky* s, const D3D12_VIEWPORT* v, uint32_
     fx_state(&g_sk.hist[now], D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     g_sk.at = now, g_sk.serial = g_serial;
     memcpy(g_sk.prev_inv, s->inv, sizeof g_sk.prev_inv);
-    (void)tw, (void)th;
+    (void)tw;
+    (void)th;
     return g_sk.hist[now].srv;
 }
 
