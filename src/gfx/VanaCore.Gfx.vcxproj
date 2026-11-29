@@ -89,7 +89,6 @@
   <ItemGroup>
     <ClInclude Include="d3d8.h" />
     <ClInclude Include="d3d8_cap.h" />
-    <ClInclude Include="d3d8_fightwatch.h" />
     <ClInclude Include="d3d8_casters.h" />
     <ClInclude Include="d3d8_water.h" />
     <ClInclude Include="d3d8_water_fill.h" />
