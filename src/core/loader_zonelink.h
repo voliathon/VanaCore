@@ -168,8 +168,16 @@ void on_receive_error(SOCKET socket, DWORD error)
                                           : L"");
 }
 
+bool hairpin_to(SOCKET socket, const sockaddr* to, int length, sockaddr_in& moved);
+void hairpin_from(SOCKET socket, sockaddr* from, const int* length);
+
 int WINAPI send_to(SOCKET socket, const char* data, int size, int flags, const sockaddr* to, int length)
 {
+    sockaddr_in moved{};
+    if (hairpin_to(socket, to, length, moved)) {
+        to = reinterpret_cast<const sockaddr*>(&moved);
+        length = sizeof(moved);
+    }
     const int result = g_send_to(socket, data, size, flags, to, length);
     const DWORD error = GetLastError();
     if (to != nullptr && length >= static_cast<int>(sizeof(sockaddr_in)) && to->sa_family == AF_INET)
@@ -183,6 +191,7 @@ int WINAPI recv_from(SOCKET socket, char* data, int size, int flags, sockaddr* f
     const int result = g_recv_from(socket, data, size, flags, from, length);
     const DWORD error = GetLastError();
     if (result != SOCKET_ERROR) {
+        hairpin_from(socket, from, length);
         if (from != nullptr && length != nullptr && *length >= static_cast<int>(sizeof(sockaddr_in)) &&
             from->sa_family == AF_INET)
             on_received(*reinterpret_cast<const sockaddr_in*>(from), result);
@@ -264,6 +273,69 @@ int WINAPI bind_traced(SOCKET socket, const sockaddr* at, int length)
     }
     SetLastError(error);
     return result;
+}
+
+// xiloader's hairpin fix (--hairpin, GameLogin::hairpin): a server on the player's own network that names its public
+// address for the map server can't be reached at it through a router that doesn't loop it back (NAT hairpinning).
+// xiloader patches the game to keep the login server's address for the map server, and to keep it when zoning. Here
+// the game's packets from its UDP port (g_kept) to any map server go to the login server's address instead, on the port
+// the game picked, and the answers come back named as the address the game sent to, so the game sees what it expects.
+struct Hairpinned {
+    std::uint16_t port = 0;    // the map server's port (network order)
+    std::uint32_t address = 0; // the address the game sent to
+};
+Hairpinned g_hairpinned[8]; // under g_lock; the last ports' addresses
+std::atomic<int> g_hairpin_lines{4};
+
+bool hairpin_to(SOCKET socket, const sockaddr* to, int length, sockaddr_in& moved)
+{
+    if (g_login.hairpin == 0 || to == nullptr || length < static_cast<int>(sizeof(sockaddr_in)) || to->sa_family != AF_INET)
+        return false;
+    const auto& peer = *reinterpret_cast<const sockaddr_in*>(to);
+    const std::uint32_t address = peer.sin_addr.s_addr;
+    if (address == g_login.server_address || address == INADDR_ANY || address == INADDR_BROADCAST ||
+        (ntohl(address) >> 24) == 127)
+        return false;
+    const std::uint16_t kept = g_kept.load();
+    if (kept == 0 || local_port(socket) != kept)
+        return false; // not the game's own UDP port
+    bool known = false;
+    {
+        const std::lock_guard lock(g_lock);
+        Hairpinned* slot = &g_hairpinned[0];
+        for (Hairpinned& entry : g_hairpinned) {
+            if (entry.port == peer.sin_port) {
+                slot = &entry;
+                known = entry.address == address;
+                break;
+            }
+            if (entry.port == 0)
+                slot = &entry;
+        }
+        *slot = {peer.sin_port, address};
+    }
+    if (!known && say(g_hairpin_lines))
+        log::write(L"Zone link: the hairpin fix sends the game's packets for %hs to the login server's address",
+                   address_text(peer).c_str());
+    moved = peer;
+    moved.sin_addr.s_addr = g_login.server_address;
+    return true;
+}
+
+void hairpin_from(SOCKET socket, sockaddr* from, const int* length)
+{
+    if (g_login.hairpin == 0 || from == nullptr || length == nullptr || *length < static_cast<int>(sizeof(sockaddr_in)) ||
+        from->sa_family != AF_INET)
+        return;
+    auto& peer = *reinterpret_cast<sockaddr_in*>(from);
+    if (peer.sin_addr.s_addr != g_login.server_address || local_port(socket) != g_kept.load())
+        return;
+    const std::lock_guard lock(g_lock);
+    for (const Hairpinned& entry : g_hairpinned)
+        if (entry.port == peer.sin_port && entry.address != 0) {
+            peer.sin_addr.s_addr = entry.address;
+            return;
+        }
 }
 
 // sendto, recvfrom and bind, for the log and to keep the game's UDP port (bind_traced); false if they couldn't be

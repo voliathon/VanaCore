@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 namespace vanacore {
@@ -26,7 +27,18 @@ struct Settings {
     std::wstring user;       // [server] user=       the login's (--user); with a bootloader, empty: it asks
     std::wstring password;   // [server] password=   the login's (--password); never log it
     std::wstring login_version; // [server] loginversion= the version VanaCore's login reports (2.0.1);
-                                //                        default: its own, 2.1.2
+                                //                        default: its own, 3.0.0
+    std::uint16_t auth_port = 0; // [server] authport=   the login server's port (xiloader's --authport); 0: 54231
+    std::uint16_t data_port = 0; // [server] dataport=   the lobby's data port; 0: 54230
+    std::uint16_t view_port = 0; // [server] viewport=   the lobby's view port; 0: 54001
+    std::wstring fingerprint;    // [server] fingerprint= the key the login server must present (SHA256:...); default: the
+                                 //                      one on record (login\servers.ini), the first seen kept
+    bool hairpin = false;        // [server] hairpin=1   xiloader's hairpin fix: the map server's packets go to the login
+                                 //                      server's address (a server on this network naming its public one)
+    // From --json only (xiloader's settings file)
+    std::wstring otp;            // "otp": the one-time password
+    std::wstring language;       // "language": JP, US or EU (0, 1 or 2), as --lang
+    bool trust = false;          // "trust_this_computer": a one-time password asks for a trust token without asking
 };
 
 // `ini`'s settings (vanacore.ini, or --ini's). The bootloader path comes back absolute and normalised, or empty.

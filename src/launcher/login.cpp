@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <memory>
 #include <regex>
 #include <string>
 #include <string_view>
@@ -15,41 +17,13 @@
 
 #include <vanacore/tls.hpp>
 
+#include "text.hpp"
+
 namespace vanacore::login {
 namespace {
 
-constexpr int kLoginCommand = 0x10;
-constexpr DWORD kTimeoutMs = 15000;
-
-// The server's result codes (a login's).
-enum : int {
-    kResultFail = 0x00, // no such account, or it's banned
-    kResultSuccess = 0x01,
-    kResultWrongPassword = 0x02,
-    kResultAlreadyLoggedIn = 0x0A,
-    kResultVersionUnsupported = 0x0B,
-};
-
-std::string utf8(const std::wstring& text)
-{
-    if (text.empty())
-        return {};
-    const int length =
-        WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
-    std::string out(static_cast<size_t>(length), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), length, nullptr, nullptr);
-    return out;
-}
-
-std::wstring wide(const std::string& text)
-{
-    if (text.empty())
-        return {};
-    const int length = MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0);
-    std::wstring out(static_cast<size_t>(length), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), out.data(), length);
-    return out;
-}
+using text::utf8;
+using text::wide;
 
 // --- JSON: just what the login's request and reply need ------------------------------------------
 
@@ -403,100 +377,212 @@ bool required_version(const std::wstring& message, Version& version)
     return version[0] <= 255 && version[1] <= 255;
 }
 
-// One login, reporting `version`: a refusal for the version says the one the server wants in `required` (else it's
+// The request as the server reads it. The trust fields go with a login only, as xiloader sends them, and the token only
+// to a server presenting the key it was given by.
+std::string request_json(const Request& request, const Version& version, const std::string& key)
+{
+    std::string json = "{\"command\":" + std::to_string(static_cast<int>(request.command)) +
+                       ",\"username\":" + json_string(utf8(request.user)) +
+                       ",\"password\":" + json_string(utf8(request.password)) + ",\"otp\":" + json_string(utf8(request.otp)) +
+                       ",\"new_password\":" + json_string(utf8(request.new_password));
+    if (request.command == Command::LogIn) {
+        const bool token = !request.trust_token.empty() && request.trust_key == key;
+        json += ",\"trust_token\":" + json_string(token ? request.trust_token : std::string()) +
+                ",\"trust_this_computer\":" + (request.trust_this_computer ? "true" : "false");
+    }
+    return json + ",\"version\":[" + std::to_string(version[0]) + "," + std::to_string(version[1]) + "," +
+           std::to_string(version[2]) + "]}";
+}
+
+// A string member's text, or null
+const std::string* text_of(const Value& json, std::string_view name)
+{
+    const Value* member = json.member(name);
+    return member != nullptr && member->type == Value::Type::String ? &member->text : nullptr;
+}
+
+// LogIn's success: the account and session, and a trust token if the server gave one
+void logged_in(const Value& json, Result& result)
+{
+    const Value* id = json.member("account_id");
+    const Value* hash = json.member("session_hash");
+    if (id == nullptr || id->type != Value::Type::Number || hash == nullptr || hash->type != Value::Type::Array ||
+        hash->items.size() != sizeof(result.session_hash)) {
+        result.message = L"The login server accepted the login but sent no account or session.";
+        return;
+    }
+    result.account_id = static_cast<std::uint32_t>(id->number);
+    for (size_t i = 0; i < hash->items.size(); ++i)
+        result.session_hash[i] = static_cast<std::uint8_t>(static_cast<int>(hash->items[i].number) & 0xFF);
+    if (const std::string* token = text_of(json, "trust_token"))
+        result.trust_token = *token;
+    if (const Value* expires = json.member("trust_expires"); expires != nullptr && expires->type == Value::Type::Number)
+        result.trust_expires = static_cast<long long>(expires->number);
+    result.outcome = Outcome::LoggedIn;
+}
+
+// What a result code with nothing else in the reply comes to, for the player
+Outcome outcome_of(Code code, const Request& request, const Version& version, std::wstring& message)
+{
+    switch (code) {
+    case Code::Wrong:
+        message = request.otp.empty() ? L"Wrong username or password."
+                                      : L"Wrong username, password or one-time password.";
+        return Outcome::Refused;
+    case Code::Fail:
+        message = L"This account can't log in (it doesn't exist, or it's suspended).";
+        return Outcome::Refused;
+    case Code::AlreadyLoggedIn:
+        message = L"This account is already logged in.";
+        return Outcome::Refused;
+    case Code::VersionUnsupported:
+        message = L"The server doesn't support this VanaCore's login (xiloader " + std::to_wstring(version[0]) + L"." +
+                  std::to_wstring(version[1]) + L"). Update VanaCore.";
+        return Outcome::Refused;
+    case Code::TrustRefused:
+        message = L"The server no longer trusts this computer for the account (the trust ran out, or was taken "
+                  L"back): the one-time password is needed.";
+        return Outcome::Refused;
+    case Code::Created:
+        message = L"Account created.";
+        return Outcome::Done;
+    case Code::Taken:
+        message = L"That username is taken.";
+        return Outcome::Refused;
+    case Code::CreationOff:
+        message = L"This server doesn't make accounts this way.";
+        return Outcome::Refused;
+    case Code::NotCreated:
+        message = L"The server couldn't make the account.";
+        return Outcome::Refused;
+    case Code::PasswordChanged:
+        message = L"Password changed.";
+        return Outcome::Done;
+    case Code::PasswordNotChanged:
+        message = L"The password wasn't changed (wrong username, password or one-time password).";
+        return Outcome::Refused;
+    case Code::TotpRemoved:
+        message = L"The one-time password is off for this account: logging in needs only the password now.";
+        return Outcome::Done;
+    default:
+        message = L"The login server refused the request (code " + std::to_wstring(static_cast<int>(code)) + L").";
+        return Outcome::Refused;
+    }
+}
+
+// The reply's meaning, into `result`
+void read_reply(const Value& json, const Request& request, const Version& version, Result& result)
+{
+    const Value* code = json.member("result");
+    if (code == nullptr || code->type != Value::Type::Number) {
+        result.message = L"The login server's reply had no result.";
+        return;
+    }
+    result.code = static_cast<Code>(static_cast<int>(code->number));
+    if (result.code == Code::LoggedIn) {
+        logged_in(json, result);
+    } else if (result.code == Code::TotpCreated) {
+        const std::string* uri = text_of(json, "TOTP_uri");
+        result.totp_uri = uri != nullptr ? wide(*uri) : L"";
+        result.outcome = result.totp_uri.empty() ? Outcome::ServerProblem : Outcome::Done;
+        if (result.totp_uri.empty())
+            result.message = L"The login server made a one-time password but didn't send its secret.";
+    } else if (result.code == Code::TotpVerified) {
+        const std::string* recovery = text_of(json, "recovery_code");
+        result.recovery_code = recovery != nullptr ? wide(*recovery) : L"";
+        result.outcome = Outcome::Done;
+    } else {
+        result.outcome = outcome_of(result.code, request, version, result.message);
+    }
+}
+
+// The reply read, parsed and understood, into `result`. `required` as attempt()'s.
+void take_reply(tls::Client& tls, const std::wstring& where, const Request& request, const Version& version,
+                Result& result, Version& required)
+{
+    std::wstring error;
+    std::string reply;
+    if (!tls.read(reply, [](const std::string& text) { return whole_object(text); }, error)) {
+        result.no_reply = reply.empty();
+        result.message = reply.empty() ? L"The login server at " + where + L" didn't reply" +
+                                             (error.empty() ? L"" : L" (" + error + L")") + L"."
+                                       : L"The login server's reply made no sense.";
+        return;
+    }
+    Value json;
+    const bool parsed = Parser(reply).parse(json) && json.type == Value::Type::Object;
+    SecureZeroMemory(reply.data(), reply.size()); // a trust token, a recovery code
+    if (!parsed) {
+        result.message = L"The login server's reply made no sense.";
+        return;
+    }
+    // A message of the server's own (an unsupported version, maintenance, ...)
+    if (const std::string* message = text_of(json, "error_message"); message != nullptr && !message->empty()) {
+        result.outcome = Outcome::Refused;
+        result.message = wide(*message);
+        required_version(result.message, required);
+        return;
+    }
+    read_reply(json, request, version, result);
+}
+
+// One request, reporting `version`: a refusal for the version says the one the server wants in `required` (else it's
 // left as it is)
-Result attempt(const std::wstring& server, std::uint32_t address, std::uint16_t port, const std::wstring& user,
-               const std::wstring& password, const Version& version, Version& required)
+Result attempt(const Server& server, const Request& request, const Version& version, const KeyCheck& check,
+               Version& required)
 {
     Result result;
     result.version = version;
-    const std::wstring where = server + L":" + std::to_wstring(port);
+    const std::wstring where = server.host + L":" + std::to_wstring(server.port);
     std::wstring error;
-    const std::unique_ptr<tls::Client> tls = tls::connect(address, port, server, kTimeoutMs, error);
+    const std::unique_ptr<tls::Client> tls = tls::connect(server.address, server.port, server.host, server.timeout_ms, error);
     if (tls == nullptr) {
         result.message = L"Couldn't reach the login server at " + where + L": " + error + L".";
         return result;
     }
-
-    std::string request = "{\"command\":" + std::to_string(kLoginCommand) + ",\"username\":" + json_string(utf8(user)) +
-                          ",\"password\":" + json_string(utf8(password)) + ",\"otp\":\"\",\"new_password\":\"\"" +
-                          // 2.1's trusted computer (skipping one-time passwords, which VanaCore doesn't use)
-                          ",\"trust_token\":\"\",\"trust_this_computer\":false" +
-                          ",\"version\":[" + std::to_string(version[0]) + "," + std::to_string(version[1]) + "," +
-                          std::to_string(version[2]) + "]}";
-    const bool sent = tls->write(request);
-    SecureZeroMemory(request.data(), request.size());
+    // Before anything is sent: the server is held to the key on record
+    result.server_key = tls->server_key();
+    if (result.server_key.empty()) {
+        result.message = L"The login server at " + where + L" presented no certificate (or its key couldn't be read).";
+        return result;
+    }
+    if (check && !check(result.server_key, result.message)) {
+        result.outcome = Outcome::Untrusted;
+        return result;
+    }
+    std::string text = request_json(request, version, result.server_key);
+    const bool sent = tls->write(text);
+    SecureZeroMemory(text.data(), text.size());
     if (!sent) {
-        result.message = L"Couldn't send the login to " + where + L".";
+        result.message = L"Couldn't send the request to " + where + L".";
         return result;
     }
-
-    std::string reply;
-    if (!tls->read(reply, [](const std::string& text) { return whole_object(text); }, error)) {
-        result.message = reply.empty() ? L"The login server at " + where + L" didn't reply" +
-                                             (error.empty() ? L"" : L" (" + error + L")") + L"."
-                                       : L"The login server's reply made no sense.";
-        return result;
-    }
-    Value json;
-    if (!Parser(reply).parse(json) || json.type != Value::Type::Object) {
-        result.message = L"The login server's reply made no sense.";
-        return result;
-    }
-
-    // A message of the server's own (an unsupported version, maintenance, ...)
-    if (const Value* message = json.member("error_message");
-        message != nullptr && message->type == Value::Type::String && !message->text.empty()) {
-        result.outcome = Outcome::Refused;
-        result.message = wide(message->text);
-        required_version(result.message, required);
-        return result;
-    }
-    const Value* code = json.member("result");
-    if (code == nullptr || code->type != Value::Type::Number) {
-        result.message = L"The login server's reply had no result.";
-        return result;
-    }
-    switch (static_cast<int>(code->number)) {
-    case kResultSuccess: {
-        const Value* id = json.member("account_id");
-        const Value* hash = json.member("session_hash");
-        if (id == nullptr || id->type != Value::Type::Number || hash == nullptr || hash->type != Value::Type::Array ||
-            hash->items.size() != sizeof(result.session_hash)) {
-            result.message = L"The login server accepted the login but sent no account or session.";
-            return result;
-        }
-        result.account_id = static_cast<std::uint32_t>(id->number);
-        for (size_t i = 0; i < hash->items.size(); ++i)
-            result.session_hash[i] = static_cast<std::uint8_t>(static_cast<int>(hash->items[i].number) & 0xFF);
-        result.outcome = Outcome::LoggedIn;
-        return result;
-    }
-    case kResultWrongPassword:
-        result.outcome = Outcome::Refused;
-        result.message = L"Wrong username or password.";
-        return result;
-    case kResultFail:
-        result.outcome = Outcome::Refused;
-        result.message = L"This account can't log in (it doesn't exist, or it's suspended).";
-        return result;
-    case kResultAlreadyLoggedIn:
-        result.outcome = Outcome::Refused;
-        result.message = L"This account is already logged in.";
-        return result;
-    case kResultVersionUnsupported:
-        result.outcome = Outcome::Refused;
-        result.message = L"The server doesn't support this VanaCore's login (xiloader " + std::to_wstring(version[0]) +
-                         L"." + std::to_wstring(version[1]) + L"). Update VanaCore.";
-        return result;
-    default:
-        result.outcome = Outcome::Refused;
-        result.message = L"The login server refused the login (code " + std::to_wstring(static_cast<int>(code->number)) +
-                         L").";
-        return result;
-    }
+    take_reply(*tls, where, request, version, result, required);
+    return result;
 }
 
+// --json's values, from the parser's
+Field field_of(const Value& value)
+{
+    Field field;
+    switch (value.type) {
+    case Value::Type::String:
+        field.kind = Field::Kind::String;
+        field.text = wide(value.text);
+        break;
+    case Value::Type::Number:
+        field.kind = Field::Kind::Number;
+        field.number = value.number;
+        break;
+    case Value::Type::Bool:
+        field.kind = Field::Kind::Bool;
+        field.number = value.number;
+        break;
+    default:
+        break;
+    }
+    return field;
+}
 } // namespace
 
 bool speaks(const Version& version)
@@ -504,8 +590,21 @@ bool speaks(const Version& version)
     return version[0] == 2 || version[0] == 3;
 }
 
-Result log_in(const std::wstring& server, std::uint32_t address, std::uint16_t port, const std::wstring& user,
-              const std::wstring& password, const Version& version, bool negotiate)
+void Request::wipe()
+{
+    for (std::wstring* text : {&password, &otp, &new_password})
+        SecureZeroMemory(text->data(), text->size() * sizeof(wchar_t));
+    SecureZeroMemory(trust_token.data(), trust_token.size());
+}
+
+void Result::wipe()
+{
+    SecureZeroMemory(trust_token.data(), trust_token.size());
+    SecureZeroMemory(recovery_code.data(), recovery_code.size() * sizeof(wchar_t));
+    SecureZeroMemory(totp_uri.data(), totp_uri.size() * sizeof(wchar_t));
+}
+
+Result send(const Server& server, const Request& request, const Version& version, bool negotiate, const KeyCheck& check)
 {
     Winsock winsock;
     if (!winsock.ready) {
@@ -514,13 +613,24 @@ Result log_in(const std::wstring& server, std::uint32_t address, std::uint16_t p
         return result;
     }
     Version required = version;
-    Result result = attempt(server, address, port, user, password, version, required);
+    Result result = attempt(server, request, version, check, required);
     // A server that wants another version VanaCore speaks is asked again, once, with it: the version is checked before
-    // the password, so the refusal isn't a failed login
+    // anything else, so the refusal isn't a failed login
     if (negotiate && result.outcome == Outcome::Refused && speaks(required) &&
         (required[0] != version[0] || required[1] != version[1]))
-        result = attempt(server, address, port, user, password, required, required);
+        result = attempt(server, request, required, check, required);
     return result;
+}
+
+bool parse_object(const std::string& text, std::vector<std::pair<std::string, Field>>& members)
+{
+    Value json;
+    if (!Parser(text).parse(json) || json.type != Value::Type::Object)
+        return false;
+    members.clear();
+    for (const auto& [name, value] : json.members)
+        members.emplace_back(name, field_of(value));
+    return true;
 }
 
 } // namespace vanacore::login

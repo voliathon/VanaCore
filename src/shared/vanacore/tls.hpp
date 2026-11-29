@@ -9,6 +9,7 @@
 #include <winsock2.h>
 #include <windows.h>
 
+#include <wincrypt.h>
 #include <schannel.h>
 #include <security.h>
 
@@ -21,6 +22,7 @@
 
 #pragma comment(lib, "ws2_32.lib")
 #pragma comment(lib, "secur32.lib")
+#pragma comment(lib, "crypt32.lib")
 
 namespace vanacore::tls {
 
@@ -29,6 +31,39 @@ inline std::wstring status_text(SECURITY_STATUS status)
     wchar_t text[16];
     swprintf_s(text, L"0x%08lX", static_cast<unsigned long>(status));
     return text;
+}
+
+// The SHA-256 of `size` bytes at `data`; false if Windows couldn't hash them
+inline bool sha256(const void* data, size_t size, BYTE (&hash)[32])
+{
+    DWORD length = sizeof(hash);
+    return CryptHashCertificate2(BCRYPT_SHA256_ALGORITHM, 0, nullptr, static_cast<const BYTE*>(data),
+                                 static_cast<DWORD>(size), hash, &length) != FALSE &&
+           length == sizeof(hash);
+}
+
+// A certificate's key as xiloader 3.0 and ssh name it: "SHA256:" and the unpadded base64 of the SHA-256 of its
+// SubjectPublicKeyInfo (the key alone, so a certificate renewed for the same key keeps it). Empty if it can't be had.
+inline std::string key_fingerprint(PCCERT_CONTEXT certificate)
+{
+    if (certificate == nullptr || certificate->pCertInfo == nullptr)
+        return {};
+    BYTE* encoded = nullptr;
+    DWORD encoded_size = 0;
+    if (!CryptEncodeObjectEx(X509_ASN_ENCODING, X509_PUBLIC_KEY_INFO, &certificate->pCertInfo->SubjectPublicKeyInfo,
+                             CRYPT_ENCODE_ALLOC_FLAG, nullptr, &encoded, &encoded_size))
+        return {};
+    BYTE hash[32];
+    const bool hashed = sha256(encoded, encoded_size, hash);
+    LocalFree(encoded);
+    char text[64];
+    DWORD length = sizeof(text);
+    if (!hashed || !CryptBinaryToStringA(hash, sizeof(hash), CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF, text, &length))
+        return {};
+    std::string base64(text, length);
+    while (!base64.empty() && (base64.back() == '=' || base64.back() == '\0'))
+        base64.pop_back();
+    return "SHA256:" + base64;
 }
 
 // One TLS connection, as a client. The server's certificate isn't checked: LandSandBoat's is self-signed.
@@ -92,6 +127,18 @@ public:
 
     // True once the socket connected (a failed connect() got as far as TLS)
     bool connected() const { return connected_; }
+
+    // The key the server's certificate holds (key_fingerprint), once the handshake is done; empty if it presented none
+    std::string server_key() const
+    {
+        PCCERT_CONTEXT certificate = nullptr;
+        if (!have_context_ || QueryContextAttributesW(const_cast<CtxtHandle*>(&context_),
+                                                      SECPKG_ATTR_REMOTE_CERT_CONTEXT, &certificate) != SEC_E_OK)
+            return {};
+        const std::string key = key_fingerprint(certificate);
+        CertFreeCertificateContext(certificate);
+        return key;
+    }
 
     SOCKET socket_handle() const { return socket_; }
 

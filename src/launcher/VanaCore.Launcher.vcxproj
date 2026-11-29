@@ -47,20 +47,29 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="account.cpp" />
     <ClCompile Include="inject.cpp" />
     <ClCompile Include="login.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="playonline.cpp" />
+    <ClCompile Include="prompt.cpp" />
+    <ClCompile Include="report.cpp" />
     <ClCompile Include="settings.cpp" />
+    <ClCompile Include="trust.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\shared\vanacore\boot_info.hpp" />
     <ClInclude Include="..\shared\vanacore\tls.hpp" />
+    <ClInclude Include="account.hpp" />
     <ClInclude Include="ini.hpp" />
     <ClInclude Include="inject.hpp" />
     <ClInclude Include="login.hpp" />
     <ClInclude Include="playonline.hpp" />
+    <ClInclude Include="prompt.hpp" />
+    <ClInclude Include="report.hpp" />
     <ClInclude Include="settings.hpp" />
+    <ClInclude Include="text.hpp" />
+    <ClInclude Include="trust.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="VanaCore.Launcher.rc" />

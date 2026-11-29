@@ -70,6 +70,15 @@ The App's `vanacore.ini` lists them in order in `[app.servers]` (`<n>=<id>`), an
 Retail). START logs in as XI Loader does: `VanaCore.exe --server <host> --user <user> --password <password>`,
 `--loginversion` for a version picked, `--lang JP` or `EU` for such an install, `--ini servers\<id>\vanacore.ini`.
 
+An account with a one-time password (two-factor) needs nothing from the App: VanaCore.exe asks for the code in its own
+console window (which it brings to the front) when the server wants it, and offers to trust the computer for 30 days.
+VanaCore.exe also takes XI Loader's `--otp <code>`, `--trust`, `--fingerprint SHA256:...` (the key the server must
+present; otherwise the first one seen is kept in `login\servers.ini`), `--authport`, `--dataport` and `--viewport` (a
+server's own ports) and `--hairpin`, which the App doesn't pass yet; a server with other ports, a key to hold it to or the
+hairpin fix can have them as `[server] authport=`, `dataport=`, `viewport=`, `fingerprint=` and `hairpin=1` in its
+`vanacore.ini` meanwhile. Started with no `--user` or `--password`, VanaCore.exe shows XI Loader's menu (make an
+account, change a password, set up a one-time password) in its console.
+
 Add a server (the rail's +) fills the form from the directory (`kListings` in `dll\home_servers.cpp`, icons as
 `SERVER_*` resources), from another launcher's folder (its FINAL FANTASY XI, `xiloader.exe`'s version, its Ashita boot
 configs' `--server`, `polplugins\DATs` overlays for Pivot, and its Ashita and Windower addons, copied over by
