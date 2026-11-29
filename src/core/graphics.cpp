@@ -53,7 +53,6 @@
 #include "scan.hpp"
 #include "settings.hpp"
 #include "shutdown.hpp"
-#include "skyimages.hpp"
 #include "trusts.hpp"
 #include "ui.hpp"
 #include "vanaclock.hpp"
@@ -1099,24 +1098,20 @@ void apply_live(When when)
         vanacore_gfx_set_snow(&snow);
     }
     // [graphics] sky=0|1 (off by default): VanaCore's sky in place of the game's dome (src/gfx/sky.c; Direct3D 12): the dome's own
-    // colours drawn again (True Sky's first phase, research/true-sky.md), and over them, with sky.images (on), panoramas picked
-    // for the weather and the hour (skyimages.cpp): sky.match (0 to 1) how far they take the dome's colours, sky.brightness,
-    // sky.horizon (degrees), sky.sun their suns turned to the game's, sky.fade (seconds), sky.size (the widest kept),
-    // sky.clouds=1 the game's cloud layers kept over them (off: left out, they cover the whole sky).
-    // sky.log=1: a line as it takes the dome or not, and as each picture is picked and read
+    // colours drawn again (True Sky's first phase, research/true-sky.md), and over them, with sky.clouds (on), VanaCore's clouds,
+    // moving with the wind, as many and as dark as the weather makes them: sky.clouds.amount (0 to 2, times the weather's),
+    // sky.clouds.speed (0 to 4), sky.clouds.size (0.25 to 4), sky.clouds.brightness (0 to 2). sky.gameclouds=1 keeps the game's
+    // own cloud layers over them (off: left out, they cover the whole sky). sky.log=1: a line as it takes the dome or not
     {
         VanaSky sky{};
         sky.enabled = flag(L"sky", false) ? 1 : 0;
         sky.log = flag(L"sky.log", false) ? 1 : 0;
-        sky.images = flag(L"sky.images", true) ? 1 : 0;
-        sky.match = number(L"sky.match", 0.7f, 0.0f, 1.0f);
-        sky.brightness = number(L"sky.brightness", 1.0f, 0.0f, 2.0f);
-        sky.horizon = number(L"sky.horizon", 0.0f, -20.0f, 20.0f);
-        sky.sun = flag(L"sky.sun", true) ? 1 : 0;
-        sky.clouds = flag(L"sky.clouds", false) ? 1 : 0;
-        skyimages::configure({sky.enabled != 0 && sky.images != 0, number(L"sky.fade", 20.0f, 0.0f, 600.0f),
-                              static_cast<unsigned>(number(L"sky.size", 8192.0f, 512.0f, 16384.0f)), sky.log != 0},
-                             g_dir);
+        sky.clouds = flag(L"sky.clouds", true) ? 1 : 0;
+        sky.amount = number(L"sky.clouds.amount", 1.0f, 0.0f, 2.0f);
+        sky.speed = number(L"sky.clouds.speed", 1.0f, 0.0f, 4.0f);
+        sky.size = number(L"sky.clouds.size", 1.0f, 0.25f, 4.0f);
+        sky.brightness = number(L"sky.clouds.brightness", 1.0f, 0.0f, 2.0f);
+        sky.gameclouds = flag(L"sky.gameclouds", false) ? 1 : 0;
         static int said = 0;
         if (sky.enabled != said && when != When::Quiet)
             log::write(sky.enabled ? L"Graphics: VanaCore's sky on (sky)" : L"Graphics: VanaCore's sky off (sky)");

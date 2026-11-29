@@ -8,26 +8,22 @@
 extern "C" {
 #endif
 
-/* [graphics] sky: enabled; log 1: a line in the log as the sky takes the dome, or lets it be (sky.log); the pictures (sky.images,
- * sky_picture) and their look: match 0 their own colours to 1 graded to the dome's, brightness, horizon (radians up), sun 1 each
- * turned so its brightest spot lies at the game's sun's bearing (or the moon's) */
+/* [graphics] sky: enabled; log 1: a line in the log as the sky takes the dome, or lets it be (sky.log); clouds 1: VanaCore's
+ * clouds (sky.clouds) and their amount (times the weather's cover), speed, size and brightness; gameclouds 1: the game's own cloud
+ * layers kept over them (sky.gameclouds; 0 left out while VanaCore's are drawn: sky_hides) */
 typedef struct SkySettings
 {
     int enabled;
     int log;
-    int images;
-    float match, brightness, horizon;
-    int sun;
-    int clouds; /* 1: the game's cloud layers kept over the pictures (sky.clouds); 0 left out while they show (sky_hides) */
+    int clouds;
+    float amount, speed, size, brightness;
+    int gameclouds;
 } SkySettings;
 
 void sky_configure(const SkySettings* settings);
-/* A picture into slot 0 or 1 (copied; NULL lets the slot go): an equirectangular panorama's upper half, w x h 0xAARRGGBB rows from
- * the zenith down to the horizon; sun_u where across it its sun is (0 to 1; below 0 none); mean its colour in GFX_SKY_MEANS bands
- * from the horizon up. It goes to the GPU at the next sky drawn */
-void sky_picture(unsigned slot, const uint32_t* argb, uint32_t w, uint32_t h, float sun_u, const float mean[GFX_SKY_MEANS][3]);
-/* Each frame: the slots shown (a, b; -1 none), mixed by mix (0 a to 1 b), over the dome's colours by strength (0 none to 1) */
-void sky_show(int a, int b, float mix, float strength);
+/* Each frame: the weather shown (0x057's id: the server's, or a Weather preview's; -1 not known, taken as clear), which sets how
+ * much of the sky the clouds cover and how dark they are */
+void sky_weather(int weather);
 /* A weather's sky borrowed from another zone's files (d3d8_weather_look.h): the dome's colours laid over the game's by `k` (0 none
  * to 1 all), from 8 slices' colours (0 to 1) at their heights (0 the horizon, 1 the zenith). While k is over 0 the dome is taken
  * and drawn by VanaCore as [graphics] sky does, whatever that's set to (Direct3D 12; Direct3D 11 keeps the game's dome) */
@@ -41,8 +37,8 @@ void sky_set_look(const float slice[8][3], const float elev[8], float k);
 int sky_scene_draw(const GfxDraw* d, uint32_t prim, uint32_t nverts, uint32_t number, int round_camera);
 /* The sky drawn into the target bound now (the world's), from the dome's rings taken this frame */
 void sky_flush(void);
-/* A 3D draw (d3d8.c), its view and world matrices: 1 when it's one of the game's cloud layers and the sky's pictures were drawn
- * this frame: left out, as the clouds (dishes wider than a zone round the camera, drawn after the world, blended and mostly
+/* A 3D draw (d3d8.c), its view and world matrices: 1 when it's one of the game's cloud layers and VanaCore's clouds were drawn
+ * this frame: left out, as the game's (dishes wider than a zone round the camera, drawn after the world, blended and mostly
  * opaque) cover the whole sky over them. 0 draw it */
 int sky_hides(const GfxDraw* d, uint32_t nverts, const float* view, const float* world);
 

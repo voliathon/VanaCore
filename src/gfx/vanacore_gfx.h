@@ -288,24 +288,19 @@ typedef struct VanaSnow
 } VanaSnow;
 void vanacore_gfx_set_snow(const VanaSnow* settings);
 /* VanaCore's sky (VanaCore.ini [graphics] sky, sky.*): drawn in place of the game's dome (sky.c; Direct3D 12). enabled; log 1: a line
- * as it takes the dome or leaves it; images 1: the pictures (vanacore_gfx_sky_picture) over the dome's colours, match (0 their
- * own colours to 1 graded to the dome's), brightness, horizon (degrees up), sun 1: each turned so its sun is the game's */
+ * as it takes the dome or leaves it; clouds 1: VanaCore's clouds over the dome's colours, their amount (times the weather's cover),
+ * speed, size and brightness; gameclouds 1: the game's own cloud layers kept over them (0: left out) */
 typedef struct VanaSky
 {
     int enabled;
     int log;
-    int images;
-    float match, brightness, horizon;
-    int sun;
-    int clouds; /* 1: the game's cloud layers kept over the pictures; 0 left out while they show */
+    int clouds;
+    float amount, speed, size, brightness;
+    int gameclouds;
 } VanaSky;
 void vanacore_gfx_set_sky(const VanaSky* settings);
-/* A sky picture into slot 0 or 1 (copied; NULL lets it go): an equirectangular panorama's upper half, w x h 0xAARRGGBB rows from the
- * zenith down to the horizon; sun_u where across it its sun is (0 to 1; below 0 none); mean its colour (0 to 1) in 16 bands from
- * the horizon up, equal angles (core/skyimages.cpp) */
-void vanacore_gfx_sky_picture(unsigned slot, const uint32_t* argb, unsigned w, unsigned h, float sun_u, const float mean[16][3]);
-/* Each frame: the sky's pictures shown, slots a and b (-1 none), mixed by mix (0 a to 1 b), over the dome's colours by strength */
-void vanacore_gfx_sky_show(int a, int b, float mix, float strength);
+/* Each frame: the weather shown (0x057's id: the server's, or a Weather preview's; -1 not known), for the sky's clouds */
+void vanacore_gfx_sky_weather(int weather);
 /* The light on the grass, each frame: its brightness times k (0.05 to 1; 1 as set), for the time of day
  * ([graphics] grass.brightness.auto); with grass.match only the share the match leaves (none at 1: the ground's own light dims the
  * tufts then), the flowers all of it. Nothing is made again for it. */

@@ -12,10 +12,10 @@
  * pass over the viewport, nothing below the lowest ring or over the highest, as the dome drew nothing there. The world covers it
  * as it covered the dome. A frame the back end can't draw it (Direct3D 11, its shader still building) keeps the game's dome.
  *
- * The pictures ([graphics] sky.images): panoramas the core picks for the weather and the hour (core/skyimages.cpp) laid over the
- * dome's colours, two crossfaded as the pick changes, each graded band by band to the dome's colour (so the hour's and the
- * weather's light carries into them) and turned so its sun lies at the game's. With them the whole view is drawn, not the dome's
- * bands alone: the horizon's colour carries on below it, so no edge shows where the game's dome stopped. */
+ * VanaCore's clouds ([graphics] sky.clouds): a layer of them drawn in the same pass, over the dome's colours - noise on a sheet
+ * high over the camera, carried by the wind, as much of the sky covered and as dark as the weather makes it (eased as it
+ * changes), lit by the game's sun or moon. With them the whole view is drawn, not the dome's bands alone (the horizon's colour
+ * carries on below it), and the game's own cloud layers, mostly opaque over the whole sky, are left out (sky_hides). */
 #include "sky.h"
 
 #include <math.h>
@@ -31,23 +31,15 @@
 #define SKY_SAMPLES 48     /* a ring's vertices kept, by bearing (the dome's have 10) */
 #define SKY_RING_GAP 0.002f /* vertices this close in height (the sine of their elevation) are one ring's */
 #define SKY_FAR 1000.0f    /* the dome's vertices are farther than this (about 52,000): not an effect's round the camera */
-#define SKY_PICS 2         /* the pictures' slots (sky_picture): the one shown and the one fading in */
-#define SKY_FMT_ARGB 21    /* D3DFMT_A8R8G8B8 */
+#define SKY_WIND 0.012f    /* the layer's units a second the wind carries the clouds at sky.clouds.speed 1 */
+#define SKY_WIND_WRAP 4096.0 /* ... wrapped at this, as floats lose the noise's detail far out (hours of wind at 1) */
+#define SKY_EASE 8.0f      /* seconds the clouds take to follow a change of weather (most of the way) */
 
-/* A picture's slot: its pixels till they go to the GPU, its texture, and its turn, set the first frame it's drawn (the sun's
- * bearing then: the pictures change with the hour, the sun crosses the sky over hours) */
-typedef struct SkyPic
-{
-    uint32_t* px;
-    uint32_t w, h;
-    int drop; /* let the texture go at the next sky drawn */
-    GfxTex* tex;
-    uint32_t tw, th;
-    float sun_u;
-    float mean[GFX_SKY_MEANS][3];
-    int turned;
-    float turn;
-} SkyPic;
+/* Each weather's clouds (0x057's id): how much of the sky they cover (0 none to 1 all) and how dark they are (0 white to 1 storm) */
+static const float k_cover[20] = { 0.30f, 0.12f, 0.68f, 0.80f, 0.15f, 0.10f, 0.86f, 0.95f, 0.50f, 0.70f,
+                                   0.45f, 0.60f, 0.80f, 0.95f, 0.90f, 1.00f, 0.20f, 0.15f, 0.75f, 0.90f };
+static const float k_dark[20] = { 0.00f, 0.00f, 0.15f, 0.25f, 0.00f, 0.00f, 0.50f, 0.65f, 0.20f, 0.30f,
+                                  0.05f, 0.15f, 0.20f, 0.35f, 0.70f, 0.85f, 0.00f, 0.00f, 0.60f, 0.80f };
 
 typedef struct SkyRing
 {
@@ -70,88 +62,43 @@ static struct
     int said;
     uint32_t said_strips, said_rings;
     float look[8][3], look_el[8], look_k; /* a borrowed weather's sky (sky_set_look) */
-    SkyPic pic[SKY_PICS];
-    int show[2];             /* the slots shown (sky_show), -1 none */
-    float mix, strength;
-    int pics_drawn;          /* this frame's sky was drawn with its pictures, mostly faded in: the game's clouds left out */
-} g = { .show = { -1, -1 } };
+    int weather;               /* the weather shown (sky_weather), -1 not known */
+    float cover, dark;         /* the clouds' now, eased toward the weather's */
+    double wind[2];            /* how far the wind has carried them */
+    uint64_t last_ns;          /* the last sky built */
+    int clouds_drawn;          /* this frame's sky was drawn with its clouds: the game's left out */
+} g = { .weather = -1 };
 
-void sky_picture(unsigned slot, const uint32_t* argb, uint32_t w, uint32_t h, float sun_u, const float mean[GFX_SKY_MEANS][3])
+void sky_weather(int weather) { g.weather = weather >= 0 && weather < 20 ? weather : -1; }
+
+/* the clouds into the sky (sky_build): eased toward the weather's, moved on by the wind, lit by the game's sun or moon */
+static void clouds_build(void)
 {
-    if (slot >= SKY_PICS)
-        return;
-    SkyPic* p = &g.pic[slot];
-    free(p->px);
-    p->px = NULL, p->turned = 0;
-    if (!argb || !w || !h || w > 16384 || h > 16384 || !(p->px = (uint32_t*)malloc((size_t)w * h * 4)))
+    const uint64_t now = gfx_now_ns();
+    const float dt = g.last_ns && now > g.last_ns ? fminf((float)((double)(now - g.last_ns) * 1e-9), 0.25f) : 0.0f;
+    const int fresh = !g.last_ns;
+    g.last_ns = now;
+    const int w = g.weather >= 0 ? g.weather : 0;
+    const float want_cover = fminf(k_cover[w] * g.set.amount, 1.0f), want_dark = k_dark[w];
+    const float k = fresh ? 1.0f : 1.0f - expf(-dt / SKY_EASE);
+    g.cover += (want_cover - g.cover) * k, g.dark += (want_dark - g.dark) * k;
+    /* the wind: from the north-east, wandering some 25 degrees either side over minutes */
+    const float heading = 0.7f + 0.45f * sinf((float)fmod((double)now * 1e-9 / 97.0, (double)SKY_TAU));
+    for (int a = 0; a < 2; ++a)
+        g.wind[a] = fmod(g.wind[a] + (double)(dt * SKY_WIND * g.set.speed * (a ? sinf(heading) : cosf(heading))), SKY_WIND_WRAP);
+    g.sky.clouds = g.set.clouds;
+    g.sky.cloud_cover = g.cover, g.sky.cloud_dark = g.dark;
+    g.sky.cloud_size = g.set.size, g.sky.cloud_bright = g.set.brightness;
+    g.sky.cloud_wind[0] = (float)g.wind[0], g.sky.cloud_wind[1] = (float)g.wind[1];
+    float dir[3] = { 0.0f, -1.0f, 0.0f }, col[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    if (d3d8_sun_world(dir, col))
     {
-        p->drop = 1;
-        return;
+        const float len = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+        for (int a = 0; a < 3; ++a)
+            dir[a] = len > 0.0f ? dir[a] / len : (a == 1 ? -1.0f : 0.0f);
     }
-    memcpy(p->px, argb, (size_t)w * h * 4);
-    p->w = w, p->h = h, p->sun_u = sun_u, p->drop = 0;
-    memcpy(p->mean, mean, sizeof p->mean);
-}
-
-void sky_show(int a, int b, float mix, float strength)
-{
-    g.show[0] = a >= 0 && a < SKY_PICS ? a : -1;
-    g.show[1] = b >= 0 && b < SKY_PICS ? b : -1;
-    g.mix = mix < 0.0f ? 0.0f : mix > 1.0f ? 1.0f : mix;
-    g.strength = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
-}
-
-/* a slot's pixels to the GPU (into its texture, made again for a new size), or its texture let go */
-static void pic_upload(SkyPic* p)
-{
-    if (p->drop && p->tex)
-        gfx_tex_destroy(p->tex), p->tex = NULL;
-    p->drop = 0;
-    if (!p->px)
-        return;
-    if (p->tex && (p->tw != p->w || p->th != p->h))
-        gfx_tex_destroy(p->tex), p->tex = NULL;
-    if (!p->tex && (p->tex = gfx_tex_create(GFX_TEX_2D, SKY_FMT_ARGB, p->w, p->h, 1, GFX_USE_SAMPLE)) != NULL)
-        p->tw = p->w, p->th = p->h;
-    if (p->tex)
-        gfx_tex_upload(p->tex, 0, 0, p->px, p->w * 4);
-    free(p->px);
-    p->px = NULL;
-}
-
-/* a picture's turn, so its sun (sun_u across it) lies at the bearing of the game's sun or moon; 0 without one */
-static float sun_turn(float sun_u)
-{
-    float dir[3], col[4];
-    if (!g.set.sun || sun_u < 0.0f || !d3d8_sun_world(dir, col) || dir[0] * dir[0] + dir[2] * dir[2] < 1e-6f)
-        return 0.0f;
-    const float t = sun_u - atan2f(dir[0], dir[2]) / SKY_TAU;
-    return t - floorf(t);
-}
-
-/* the pictures shown into the sky (sky_build), none when they're off or faded out */
-static void pics_build(void)
-{
-    g.sky.pic[0] = g.sky.pic[1] = NULL;
-    for (int k = 0; k < SKY_PICS; ++k)
-        pic_upload(&g.pic[k]);
-    if (!g.set.images || !(g.strength > 0.0f))
-        return;
-    int n = 0;
-    for (int k = 0; k < 2; ++k) /* one missing: the other alone */
-    {
-        SkyPic* p = g.show[k] >= 0 ? &g.pic[g.show[k]] : NULL;
-        if (!p || !p->tex)
-            continue;
-        if (!p->turned)
-            p->turn = sun_turn(p->sun_u), p->turned = 1;
-        g.sky.pic[n] = p->tex, g.sky.pic_turn[n] = p->turn;
-        memcpy(g.sky.pic_mean[n], p->mean, sizeof g.sky.pic_mean[n]);
-        n++;
-    }
-    g.sky.pic_mix = n == 2 ? g.mix : 0.0f;
-    g.sky.pic_strength = g.strength;
-    g.sky.pic_match = g.set.match, g.sky.pic_bright = g.set.brightness, g.sky.pic_horizon = g.set.horizon;
+    for (int a = 0; a < 3; ++a)
+        g.sky.sun_dir[a] = dir[a], g.sky.sun_col[a] = fminf(fmaxf(col[a], 0.0f), 2.0f);
 }
 
 void sky_set_look(const float slice[8][3], const float elev[8], float k)
@@ -380,7 +327,7 @@ static void sky_build(void)
                     g.sky.color[r][b][k] += (c[k] - g.sky.color[r][b][k]) * g.look_k;
         }
     }
-    pics_build();
+    clouds_build();
 }
 
 /* sky.log: a line as what the sky does changes */
@@ -401,7 +348,7 @@ static void say(int what)
 int sky_scene_draw(const GfxDraw* d, uint32_t prim, uint32_t nverts, uint32_t number, int round_camera)
 {
     if (number == 1)
-        g.taken = 0, g.over = !g.set.enabled && !(g.look_k > 0.0f), g.pics_drawn = 0;
+        g.taken = 0, g.over = !g.set.enabled && !(g.look_k > 0.0f), g.clouds_drawn = 0;
     if (g.over || number != g.taken + 1)
         return 0;
     if (!is_dome(d, prim, nverts, round_camera))
@@ -431,7 +378,7 @@ void sky_flush(void)
         drawn = gfx_sky(&g.sky);
     }
     say(drawn ? 1 : 3);
-    g.pics_drawn = drawn && g.sky.pic[0] && g.strength >= 0.5f;
+    g.clouds_drawn = drawn && g.set.clouds;
     g.taken = 0;
 }
 
@@ -471,5 +418,5 @@ static int is_cloud_dish(const GfxDraw* d, uint32_t nverts, const float* V, cons
 
 int sky_hides(const GfxDraw* d, uint32_t nverts, const float* view, const float* world)
 {
-    return g.pics_drawn && !g.set.clouds && is_cloud_dish(d, nverts, view, world);
+    return g.clouds_drawn && !g.set.gameclouds && is_cloud_dish(d, nverts, view, world);
 }
