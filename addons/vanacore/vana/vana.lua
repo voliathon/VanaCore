@@ -187,7 +187,7 @@ do
             -- Options' Loading Screen, moved
             -- here (MOVED_PANELS, MOVED_OPTIONS); a tab in the header
             local mods = { id = 'mods', name = 'Mods', icon = 'wand', tab = M.tab_named('graphics'), virtual = true,
-                           aliases = { 'grass', 'snow', 'weather', 'water', 'loadscreen', 'zonelines', 'zones', 'zone', 'zonename' }, buttons = {}, preset_pick = true }
+                           aliases = { 'grass', 'snow', 'weather', 'water', 'sky', 'loadscreen', 'zonelines', 'zones', 'zone', 'zonename' }, buttons = {}, preset_pick = true }
             PAGES[#PAGES + 1] = mods
             pages[#pages + 1] = mods
         end
@@ -200,7 +200,8 @@ end
 local MOVED_PANELS = { ['Snow Trails'] = { 'mods', 2 }, ['Mass Grass'] = { 'mods', 1 },
                        ['Weather Effects'] = { 'mods', 3 }, -- (Graphics' till 2026-11-27)
                        ['Water Shader'] = { 'mods', 4 }, -- (the Experimental page's till 2026-11-27)
-                       ['Stone Relief (WIP)'] = { 'mods', 5 } }
+                       ['Stone Relief (WIP)'] = { 'mods', 5 },
+                       ['True Sky'] = { 'mods', 6 } } -- (2026-11-29)
 -- the Game Options tab's sections shown on the Mods page instead, by their heading (after the Graphics tab's)
 local MOVED_OPTIONS = { ['Zones'] = true, ['Loading Screen'] = true, ['Sparkles'] = true }
 -- the pages showing them, which a Graphics preset reads too (preset_keys)

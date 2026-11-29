@@ -10,19 +10,44 @@
  * height (the sine of their elevation; the game's y points down) and each ring's colours by bearing; and the draw is skipped. At
  * the first draw after them (the world's own), the sky is drawn from the rings into the world's target before it (gfx_sky): one
  * pass over the viewport, nothing below the lowest ring or over the highest, as the dome drew nothing there. The world covers it
- * as it covered the dome. A frame the back end can't draw it (Direct3D 11, its shader still building) keeps the game's dome. */
+ * as it covered the dome. A frame the back end can't draw it (Direct3D 11, its shader still building) keeps the game's dome.
+ *
+ * The pictures ([graphics] sky.images): panoramas the core picks for the weather and the hour (core/skyimages.cpp) laid over the
+ * dome's colours, two crossfaded as the pick changes, each graded band by band to the dome's colour (so the hour's and the
+ * weather's light carries into them) and turned so its sun lies at the game's. With them the whole view is drawn, not the dome's
+ * bands alone: the horizon's colour carries on below it, so no edge shows where the game's dome stopped. */
 #include "sky.h"
 
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
 
+#include <stdlib.h>
+
+#include "d3d8_sun.h"
 #include "runtime.h"
 
 #define SKY_TAU 6.28318531f
 #define SKY_SAMPLES 48     /* a ring's vertices kept, by bearing (the dome's have 10) */
 #define SKY_RING_GAP 0.002f /* vertices this close in height (the sine of their elevation) are one ring's */
 #define SKY_FAR 1000.0f    /* the dome's vertices are farther than this (about 52,000): not an effect's round the camera */
+#define SKY_PICS 2         /* the pictures' slots (sky_picture): the one shown and the one fading in */
+#define SKY_FMT_ARGB 21    /* D3DFMT_A8R8G8B8 */
+
+/* A picture's slot: its pixels till they go to the GPU, its texture, and its turn, set the first frame it's drawn (the sun's
+ * bearing then: the pictures change with the hour, the sun crosses the sky over hours) */
+typedef struct SkyPic
+{
+    uint32_t* px;
+    uint32_t w, h;
+    int drop; /* let the texture go at the next sky drawn */
+    GfxTex* tex;
+    uint32_t tw, th;
+    float sun_u;
+    float mean[GFX_SKY_MEANS][3];
+    int turned;
+    float turn;
+} SkyPic;
 
 typedef struct SkyRing
 {
@@ -45,7 +70,89 @@ static struct
     int said;
     uint32_t said_strips, said_rings;
     float look[8][3], look_el[8], look_k; /* a borrowed weather's sky (sky_set_look) */
-} g;
+    SkyPic pic[SKY_PICS];
+    int show[2];             /* the slots shown (sky_show), -1 none */
+    float mix, strength;
+    int pics_drawn;          /* this frame's sky was drawn with its pictures, mostly faded in: the game's clouds left out */
+} g = { .show = { -1, -1 } };
+
+void sky_picture(unsigned slot, const uint32_t* argb, uint32_t w, uint32_t h, float sun_u, const float mean[GFX_SKY_MEANS][3])
+{
+    if (slot >= SKY_PICS)
+        return;
+    SkyPic* p = &g.pic[slot];
+    free(p->px);
+    p->px = NULL, p->turned = 0;
+    if (!argb || !w || !h || w > 16384 || h > 16384 || !(p->px = (uint32_t*)malloc((size_t)w * h * 4)))
+    {
+        p->drop = 1;
+        return;
+    }
+    memcpy(p->px, argb, (size_t)w * h * 4);
+    p->w = w, p->h = h, p->sun_u = sun_u, p->drop = 0;
+    memcpy(p->mean, mean, sizeof p->mean);
+}
+
+void sky_show(int a, int b, float mix, float strength)
+{
+    g.show[0] = a >= 0 && a < SKY_PICS ? a : -1;
+    g.show[1] = b >= 0 && b < SKY_PICS ? b : -1;
+    g.mix = mix < 0.0f ? 0.0f : mix > 1.0f ? 1.0f : mix;
+    g.strength = strength < 0.0f ? 0.0f : strength > 1.0f ? 1.0f : strength;
+}
+
+/* a slot's pixels to the GPU (into its texture, made again for a new size), or its texture let go */
+static void pic_upload(SkyPic* p)
+{
+    if (p->drop && p->tex)
+        gfx_tex_destroy(p->tex), p->tex = NULL;
+    p->drop = 0;
+    if (!p->px)
+        return;
+    if (p->tex && (p->tw != p->w || p->th != p->h))
+        gfx_tex_destroy(p->tex), p->tex = NULL;
+    if (!p->tex && (p->tex = gfx_tex_create(GFX_TEX_2D, SKY_FMT_ARGB, p->w, p->h, 1, GFX_USE_SAMPLE)) != NULL)
+        p->tw = p->w, p->th = p->h;
+    if (p->tex)
+        gfx_tex_upload(p->tex, 0, 0, p->px, p->w * 4);
+    free(p->px);
+    p->px = NULL;
+}
+
+/* a picture's turn, so its sun (sun_u across it) lies at the bearing of the game's sun or moon; 0 without one */
+static float sun_turn(float sun_u)
+{
+    float dir[3], col[4];
+    if (!g.set.sun || sun_u < 0.0f || !d3d8_sun_world(dir, col) || dir[0] * dir[0] + dir[2] * dir[2] < 1e-6f)
+        return 0.0f;
+    const float t = sun_u - atan2f(dir[0], dir[2]) / SKY_TAU;
+    return t - floorf(t);
+}
+
+/* the pictures shown into the sky (sky_build), none when they're off or faded out */
+static void pics_build(void)
+{
+    g.sky.pic[0] = g.sky.pic[1] = NULL;
+    for (int k = 0; k < SKY_PICS; ++k)
+        pic_upload(&g.pic[k]);
+    if (!g.set.images || !(g.strength > 0.0f))
+        return;
+    int n = 0;
+    for (int k = 0; k < 2; ++k) /* one missing: the other alone */
+    {
+        SkyPic* p = g.show[k] >= 0 ? &g.pic[g.show[k]] : NULL;
+        if (!p || !p->tex)
+            continue;
+        if (!p->turned)
+            p->turn = sun_turn(p->sun_u), p->turned = 1;
+        g.sky.pic[n] = p->tex, g.sky.pic_turn[n] = p->turn;
+        memcpy(g.sky.pic_mean[n], p->mean, sizeof g.sky.pic_mean[n]);
+        n++;
+    }
+    g.sky.pic_mix = n == 2 ? g.mix : 0.0f;
+    g.sky.pic_strength = g.strength;
+    g.sky.pic_match = g.set.match, g.sky.pic_bright = g.set.brightness, g.sky.pic_horizon = g.set.horizon;
+}
 
 void sky_set_look(const float slice[8][3], const float elev[8], float k)
 {
@@ -273,6 +380,7 @@ static void sky_build(void)
                     g.sky.color[r][b][k] += (c[k] - g.sky.color[r][b][k]) * g.look_k;
         }
     }
+    pics_build();
 }
 
 /* sky.log: a line as what the sky does changes */
@@ -293,7 +401,7 @@ static void say(int what)
 int sky_scene_draw(const GfxDraw* d, uint32_t prim, uint32_t nverts, uint32_t number, int round_camera)
 {
     if (number == 1)
-        g.taken = 0, g.over = !g.set.enabled && !(g.look_k > 0.0f);
+        g.taken = 0, g.over = !g.set.enabled && !(g.look_k > 0.0f), g.pics_drawn = 0;
     if (g.over || number != g.taken + 1)
         return 0;
     if (!is_dome(d, prim, nverts, round_camera))
@@ -323,5 +431,45 @@ void sky_flush(void)
         drawn = gfx_sky(&g.sky);
     }
     say(drawn ? 1 : 3);
+    g.pics_drawn = drawn && g.sky.pic[0] && g.strength >= 0.5f;
     g.taken = 0;
+}
+
+#define SKY_DISH_WIDE 100.0f /* the game's cloud layers are dishes some 220 yalms across round the camera; its effects are narrower */
+
+/* One of the game's cloud layers (Bastok Markets' 2026-11-29 draw log: three or four a frame after the world, round the camera,
+ * blended, no depth written, 130 to 320 triangles; a lit and fogged one under them): drawn in a view with no translation, its
+ * model a dish - centred on its origin, flat, all of it above (the game's y points down: -1.61 to 0 across 12.5) - and through
+ * the world matrix's axes wider than SKY_DISH_WIDE (as fx_wide measures it). The sun and moon are quads, an effect narrower */
+static int is_cloud_dish(const GfxDraw* d, uint32_t nverts, const float* V, const float* W)
+{
+    if (V[12] != 0.0f || V[13] != 0.0f || V[14] != 0.0f || d->vs.rhw || d->vs.prog || !d->pipe.blend || d->depth.zwrite ||
+        nverts < 24 || d->vs.el[GFX_R_POSITION].type != GFX_FLOAT3)
+        return 0;
+    float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f }; /* the model's */
+    float wlo[3] = { 1e30f, 1e30f, 1e30f }, whi[3] = { -1e30f, -1e30f, -1e30f }; /* ... through the world's axes */
+    const uint32_t step = nverts > 64 ? nverts / 64 : 1;
+    for (uint32_t i = 0; i < nverts; i += step)
+    {
+        const uint8_t* pv = vertex_elem(d, GFX_R_POSITION, i, nverts, 12);
+        if (!pv)
+            return 0;
+        float v[3];
+        memcpy(v, pv, sizeof v);
+        for (int j = 0; j < 3; ++j)
+        {
+            const float w = v[0] * W[j] + v[1] * W[4 + j] + v[2] * W[8 + j];
+            lo[j] = fminf(lo[j], v[j]), hi[j] = fmaxf(hi[j], v[j]);
+            wlo[j] = fminf(wlo[j], w), whi[j] = fmaxf(whi[j], w);
+        }
+    }
+    const float span = fmaxf(hi[0] - lo[0], hi[2] - lo[2]);
+    const float wide = fmaxf(fmaxf(whi[0] - wlo[0], whi[1] - wlo[1]), whi[2] - wlo[2]);
+    return span > 0.0f && wide > SKY_DISH_WIDE && fabsf(lo[0] + hi[0]) < 0.2f * span && fabsf(lo[2] + hi[2]) < 0.2f * span &&
+        hi[1] - lo[1] < 0.4f * span && hi[1] <= 0.02f * span;
+}
+
+int sky_hides(const GfxDraw* d, uint32_t nverts, const float* view, const float* world)
+{
+    return g.pics_drawn && !g.set.clouds && is_cloud_dish(d, nverts, view, world);
 }

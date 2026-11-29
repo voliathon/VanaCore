@@ -3212,6 +3212,7 @@ TIPS.panels = {
     ['Water Shader'] = 'VanaCore\'s own moving water, with the bed showing through where it is shallow.',
     ['Mass Grass'] = 'Adds lots of grass and flowers on the ground. West Ronfaure so far.',
     ['Snow Trails'] = 'Footprints in the snow where characters walk. Shading only: the ground is not dug.',
+    ['True Sky'] = 'Sky pictures in place of the game\'s sky, picked for the weather and the time of day. DirectX 12.',
     ['Stone Relief (WIP)'] = 'Real depth in paved streets, kerbs where paving changes, and no seams between floor pieces. Its textures are a download from VanaStore; they show after a restart.',
     ['Colour grade'] = 'Changes the picture\'s colours and light, like a photo filter. On DirectX 12 it is applied last, over every other effect and after DLSS or FSR.',
     ['Ink Lines'] = 'Cartoon-style outlines round things.',
@@ -5032,6 +5033,20 @@ local TABS = {
                 needs_dx(toggle('Depth', FX, 'pom', false)),
                 needs_dx(slider('How deep', FX, 'pom_depth', 0.02, 0.005, 0.05, 0.005, '%.3f')),
                 needs_dx(toggle('Stones shade each other', FX, 'pom_shadow', true)),
+                -- True Sky (src/gfx/sky.c, core/skyimages.cpp): VanaCore's sky in place of the game's dome, with sky pictures picked
+                -- for the weather and the hour (addons\vanacore\vana\sky\skies.json); Direct3D 12 alone. Shown on the Mods page
+                -- (vana.lua MOVED_PANELS). The defaults are graphics.cpp's
+                needs_dx12({ kind = 'header', text = 'True Sky', section = 'graphics', key = 'sky',
+                             switch = { get = function () return tonumber(vana.config.get('graphics', 'sky') or '') == 1 end,
+                                        set = function (on) vana.config.set('graphics', 'sky', on and '1' or '0') end } }),
+                callout('Experimental', 'Still being worked on. Expect it to change.', 'warning'),
+                needs_dx12(toggle('Sky pictures', 'graphics', 'sky.images', true)),
+                needs_dx12(slider('Match game colours', 'graphics', 'sky.match', 0.7, 0, 1, 0.05)),
+                needs_dx12(slider('Brightness', 'graphics', 'sky.brightness', 1, 0, 2, 0.05)),
+                needs_dx12(slider('Horizon', 'graphics', 'sky.horizon', 0, -20, 20, 1, '%d\194\176')),
+                needs_dx12(toggle('Line up the sun', 'graphics', 'sky.sun', true)),
+                needs_dx12(toggle("Game's clouds", 'graphics', 'sky.clouds', false)),
+                needs_dx12(free(slider('Fade time', 'graphics', 'sky.fade', 20, 0, 120, 5, '%d s'), 0, 600)),
                 -- (a Graphics panel since 2026-11-04: it was the Experimental page's Glow Effects Lighting)
                 needs_dx12(effect('Glow Effects', 'elight', 2.5, 2.5)),
                 needs_dx12(slider('Strength', FX, 'elight', 2.5, 0, 10, 0.05)),

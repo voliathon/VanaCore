@@ -146,6 +146,7 @@ exit /b 0</Command>
     <ClCompile Include="menuhover.cpp" />
     <ClCompile Include="singlemenu.cpp" />
     <ClCompile Include="sliders.cpp" />
+    <ClCompile Include="skyimages.cpp" />
     <ClCompile Include="equipfirst.cpp" />
     <ClCompile Include="namechars.cpp" />
     <ClCompile Include="menulog.cpp" />
@@ -439,6 +440,7 @@ exit /b 0</Command>
     <ClInclude Include="menuhover.hpp" />
     <ClInclude Include="singlemenu.hpp" />
     <ClInclude Include="sliders.hpp" />
+    <ClInclude Include="skyimages.hpp" />
     <ClInclude Include="equipfirst.hpp" />
     <ClInclude Include="namechars.hpp" />
     <ClInclude Include="menulog.hpp" />

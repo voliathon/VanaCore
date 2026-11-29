@@ -16,7 +16,8 @@
  *   - on the floor the sky it reflects toward the camera (lit from straight above, a level floor only took it looked down
  *     on), stronger the lower it's seen from; the cracks and joints, tilted away, stay dark. Over its reflection.
  * The sky's light the fog's colour, never under a cool grey: on a cloudy night the fog is near black, and the gloss was gone.
- * Softly capped (o / (1 + o)): stacked gloss went white.
+ * Softly capped (o / (1 + o)): stacked gloss went white. The floor's and walls' faded out from 25 to 35 yalms (fx_ssr's wet
+ * patches too): out there the low detail made the shine blotches.
  *
  * fx_ssr hands over, for a character's or a wall's texel, only what fx_refl can't work out (WET_FACTORS_HLSL): red the
  * strength times the openness and the occlusion, green the sun's shadows, blue -1, a mark (the layer is half floats); fx_refl
@@ -80,6 +81,7 @@
     "      if (wfl) o = sky * (pow(saturate(dot(Nb, u.up.xyz)), 12.0) * (0.15 + 0.6 * pow(1.0 - saturate(dot(N, V)), 3.0)));\n" \
     "      if (wzr) o += sky * (pow(1.0 - saturate(dot(Nb, V)), 4.0) * 0.1);\n" \
     "      o = o / (1.0 + o);\n" \
+    "      if (!wchr) o *= 1.0 - smoothstep(25.0, 35.0, dist);\n" \
     "      if (wfl) L.rgb += o * (rfl.r * saturate(u.rain.x * 1.15) * u.rain.y);\n" \
     "      else L = float4(o * max(L.r * fk, 0.0), 0.0);\n" \
     "    }\n"

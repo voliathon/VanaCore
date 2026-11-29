@@ -612,6 +612,7 @@ void gfx_glow_over_grass(GfxTex* color, GfxTex* depth);
  * it as it covered the dome. Below the lowest ring and above the highest nothing is drawn, as the dome drew nothing there. */
 #define GFX_SKY_RINGS 16
 #define GFX_SKY_BEARINGS 16
+#define GFX_SKY_MEANS 16
 typedef struct GfxSky
 {
     float inv[16];  /* clip space to the dome's own: its world-view-projection inverted (D3D's row vectors, v * M) */
@@ -621,6 +622,17 @@ typedef struct GfxSky
     float ring[GFX_SKY_RINGS];                    /* each ring's height, the sine of its elevation, from the lowest up */
     float color[GFX_SKY_RINGS][GFX_SKY_BEARINGS][4]; /* ... and its colour (rgba, 0..1) at each bearing: the first toward +z, then
                                                       * on toward +x (atan2(x, z)), in the dome's own space */
+    /* The sky's pictures ([graphics] sky.images, sky.c): pic[0] and pic[1] (NULL none; pic[0] first) each an equirectangular
+     * panorama's upper half, its top row the zenith and its bottom row the horizon, u = bearing / 2 pi + its turn. With one, the
+     * whole view is drawn (below the horizon its horizon's row and the dome's lowest ring), not the dome's bands alone */
+    GfxTex* pic[2];
+    float pic_turn[2];                      /* each one's turn round the zenith (turns, 0 to 1) */
+    float pic_mean[2][GFX_SKY_MEANS][3];    /* ... its mean colour in GFX_SKY_MEANS bands, the horizon's to the zenith's (equal angles) */
+    float pic_mix;      /* 0 pic[0] alone to 1 pic[1] alone */
+    float pic_strength; /* 0 the dome's colours alone to 1 the pictures' */
+    float pic_match;    /* 0 the pictures' own colours to 1 each band graded to the dome's colour there (the hour's, the weather's) */
+    float pic_bright;   /* the pictures times this */
+    float pic_horizon;  /* their horizon this many radians up (negative: down) */
 } GfxSky;
 /* 1 when drawn; 0 when it can't be (a back end without it: Direct3D 11; its shader not built yet). NULL: whether it could be now, the
  * shader's build started if it hasn't been - asked before the dome's first draw is skipped */

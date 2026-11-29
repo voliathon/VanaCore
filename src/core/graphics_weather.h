@@ -68,6 +68,7 @@ static void track_weather_look(unsigned zone)
     const int shown = g_weather_preview >= 0 ? g_weather_preview : server != 0 ? static_cast<int>(weather) : -1;
     double minute = vanaclock::server_minute(server);
     vanaclock::held_minute(minute);
+    skyimages::on_frame(shown, minute, zone); // the sky's pictures for this weather and hour ([graphics] sky.images)
     zoneweather::Look look;
     VanaWeatherLook out{};
     if (g_weather_borrow && shown >= 0 && zoneweather::look(static_cast<int>(zone), shown, minute, look)) {

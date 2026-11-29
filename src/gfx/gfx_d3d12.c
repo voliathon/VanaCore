@@ -6807,7 +6807,9 @@ static const char FX_HLSL_2[] =
     "  if (u.rain.w > 0.0) {\n"
     "    float4 rnm = RAIN_AT(px);\n"
     "    float cut = 0.78 - 0.24 * u.rain.z;\n"
-    "    rwet = smoothstep(cut - 0.08, cut + 0.08, rnm.g) * saturate(rnm.r * 1.5) * saturate(u.rain.x * 1.15);\n"
+    /* faded out from 25 to 35 yalms: out there the ground's low detail made the shine blotches on the hills */
+    "    rwet = smoothstep(cut - 0.08, cut + 0.08, rnm.g) * saturate(rnm.r * 1.5) * saturate(u.rain.x * 1.15)\n"
+    "         * (1.0 - smoothstep(25.0, 35.0, dist));\n"
     "    float wamt = u.refl.x * flat_ * saturate(0.3 + 1.5 * F) * saturate(1.4 - luma) * u.rain.y;\n"
     "    amt = lerp(amt, max(amt, saturate(wamt)), rwet);\n"
     "    wet = max(wet, rwet);\n"
