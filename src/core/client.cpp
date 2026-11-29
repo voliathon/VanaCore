@@ -11,6 +11,7 @@
 #include <string>
 
 #include "log.hpp"
+#include "polviewer.hpp"
 
 namespace vanacore::client {
 namespace {
@@ -90,6 +91,7 @@ void install(const wchar_t* ini, bool forced)
         return;
     log::write(L"Retail: PlayOnline and FFXI run as installed ([client] retail=1 or --retail): their registry keys and folders are "
                L"the machine's own, and only the settings [ffxi] and [ffxi.registry] name are VanaCore's");
+    polviewer::install(ini); // [client] retail.accounts, .fastlogin, .background: before PlayOnline's DLLs load
     // [client] retail.title=0 leaves PlayOnline's window titles as they are
     if (!has_ini || GetPrivateProfileIntW(L"client", L"retail.title", 1, ini) != 0) {
         if (HANDLE thread = CreateThread(nullptr, 0, &watch_titles, nullptr, 0, nullptr))

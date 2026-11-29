@@ -204,6 +204,7 @@ exit /b 0</Command>
     <ClCompile Include="image.cpp" />
     <ClCompile Include="imports.cpp" />
     <ClCompile Include="client.cpp" />
+    <ClCompile Include="polviewer.cpp" />
     <ClCompile Include="clients.cpp" />
     <ClCompile Include="ini.cpp" />
     <ClCompile Include="inicache.cpp" />
@@ -528,6 +529,7 @@ exit /b 0</Command>
     <ClInclude Include="resource.hpp" />
     <ClInclude Include="session.hpp" />
     <ClInclude Include="client.hpp" />
+    <ClInclude Include="polviewer.hpp" />
     <ClInclude Include="clients.hpp" />
     <ClInclude Include="settings.hpp" />
     <ClInclude Include="text.hpp" />
