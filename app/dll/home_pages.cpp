@@ -354,8 +354,7 @@ void Home::page_overview(const D2D1_RECT_F& r)
     const bool found = !install_.ffxi.empty();
     // the welcome: a word on VanaCore (amber, what's missing, while something keeps START from working)
     std::wstring title = L"Welcome to VanaCore",
-                 next = L"Vana'diel as you remember it, made to look and run the way it always should have: modern graphics, smooth "
-                        L"frame rates, sharp text, and the addons you already love.";
+                 next = L"Modern graphics, addons and a few comforts for FINAL FANTASY XI.";
     bool ready = true;
     if (!found)
         title = L"FINAL FANTASY XI not found", ready = false,
