@@ -398,7 +398,11 @@ BOOL WINAPI set_file_attributes_w(LPCWSTR path, DWORD attributes)
 using Fopen = FILE*(__cdecl*)(const char* path, const char* mode);
 using FopenS = errno_t(__cdecl*)(FILE** file, const char* path, const char* mode);
 using StreamOpen = void(__thiscall*)(void* stream, const char* path, int mode, int protection);
-using StreamMake = void*(__thiscall*)(void* stream, const char* path, int mode, int protection);
+// The constructors take one more: the stream classes have a virtual base (basic_ios), so Visual C++ passes a hidden
+// "most derived" flag after the others (1 from a plain `std::ofstream f(path)`: it builds the basic_ios too). Left out,
+// the runtime read a stray word for it and the stream's basic_ios wasn't built, and the callee popped 4 bytes more
+// than the wrapper took: AutoExec making its AutoExec.xml crashed the game (0xC00001A5, then 0xC0000005 at +0x516D).
+using StreamMake = void*(__thiscall*)(void* stream, const char* path, int mode, int protection, int most_derived);
 void* g_fopen = nullptr;
 void* g_fopen_s = nullptr;
 void* g_ifstream_open = nullptr;
@@ -429,17 +433,17 @@ void __fastcall fstream_open(void* stream, void*, const char* path, int mode, in
 {
     reinterpret_cast<StreamOpen>(g_fstream_open)(stream, NarrowPath(path).get(), mode, protection);
 }
-void* __fastcall ifstream_make(void* stream, void*, const char* path, int mode, int protection)
+void* __fastcall ifstream_make(void* stream, void*, const char* path, int mode, int protection, int most_derived)
 {
-    return reinterpret_cast<StreamMake>(g_ifstream_make)(stream, NarrowPath(path).get(), mode, protection);
+    return reinterpret_cast<StreamMake>(g_ifstream_make)(stream, NarrowPath(path).get(), mode, protection, most_derived);
 }
-void* __fastcall ofstream_make(void* stream, void*, const char* path, int mode, int protection)
+void* __fastcall ofstream_make(void* stream, void*, const char* path, int mode, int protection, int most_derived)
 {
-    return reinterpret_cast<StreamMake>(g_ofstream_make)(stream, NarrowPath(path).get(), mode, protection);
+    return reinterpret_cast<StreamMake>(g_ofstream_make)(stream, NarrowPath(path).get(), mode, protection, most_derived);
 }
-void* __fastcall fstream_make(void* stream, void*, const char* path, int mode, int protection)
+void* __fastcall fstream_make(void* stream, void*, const char* path, int mode, int protection, int most_derived)
 {
-    return reinterpret_cast<StreamMake>(g_fstream_make)(stream, NarrowPath(path).get(), mode, protection);
+    return reinterpret_cast<StreamMake>(g_fstream_make)(stream, NarrowPath(path).get(), mode, protection, most_derived);
 }
 
 // A DLL loading from plugins\windower: its file access redirected before its code runs.

@@ -552,8 +552,13 @@ void read_settings(const wchar_t* ini)
                    registry_first ? L"[ffxi.registry] 0034" : L"[ffxi] mode", registry_first ? 1 : 0);
     }
 
-    // retail: a setting [ffxi] doesn't name is the game's own, not the launcher's default
-    const size_t defaults = g_retail ? 0 : add_defaults(own);
+    // retail: a setting [ffxi] doesn't name is the game's own, not the launcher's default, but the hardware mouse: off, the
+    // game draws its own cursor into the picture and VanaCore's windows cover it (private servers' stand-in has it on)
+    size_t defaults = g_retail ? 0 : add_defaults(own);
+    if (g_retail && find(Key::Settings, "0021") == nullptr && own.count("0021") == 0) {
+        g_values.push_back(dword_value("0021", 1, L"1", L"[ffxi] hardware_mouse's default on retail"));
+        ++defaults;
+    }
     fit_window();
 
     log::write(L"Game settings from %ls: %zu values from [ffxi], %zu from [ffxi.registry]%ls, %zu defaults", ini,

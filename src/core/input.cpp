@@ -1097,12 +1097,46 @@ bool mask_release(const KBDLLHOOKSTRUCT& key)
     return SendInput(3, keys, sizeof(INPUT)) == 3; // not all of it: the real release goes on, so the key isn't left down
 }
 
+// keyboard.windowskeyenabled=0: a Windows key pressed with the game in front is kept from Windows and the game in any window
+// mode (the game's hook swallows them only in its full screen: MasiRole's Start menu opened, 2026-11-29), and goes to binds
+// alone (/bind lwin). Its release is kept too, whatever is in front by then: Windows never saw it go down.
+unsigned g_win_blocked = 0; // 1 the left Windows key, 2 the right, as g_win_held (that hook's thread's)
+
+bool block_win(const KBDLLHOOKSTRUCT& key, unsigned bit, bool down)
+{
+    const unsigned code = binds::message_key(key.vkCode, key.scanCode, (key.flags & LLKHF_EXTENDED) != 0);
+    if (down) {
+        const bool repeat = (g_win_blocked & bit) != 0;
+        if (!repeat) {
+            const HWND game = window::handle();
+            if (g_settings.windows_key || game == nullptr || GetForegroundWindow() != game)
+                return false;
+            once(g_logged_windows_key, L"the Windows keys are kept from Windows (keyboard.windowskeyenabled=0)");
+        }
+        const unsigned modifiers = held_modifiers() & ~(g_win_held == 0 ? binds::kWin : 0u); // the key itself isn't one
+        g_win_blocked |= bit;
+        g_win_held |= bit;
+        binds::take_win_key(code, true, repeat, modifiers);
+        return true;
+    }
+    if ((g_win_blocked & bit) == 0)
+        return false;
+    g_win_blocked &= ~bit;
+    g_win_held &= ~bit;
+    if (g_win_held == 0)
+        g_win_bound = false; // nothing to mask: Windows never saw it
+    binds::take_win_key(code, false, false, held_modifiers());
+    return true;
+}
+
 // True: the hook keeps the key from everyone (a bind took it, or it's a Windows key's release mask_release sent again).
 bool win_bind(const KBDLLHOOKSTRUCT& key, bool down)
 {
     const DWORD vk = key.vkCode;
     if (vk == VK_LWIN || vk == VK_RWIN) {
         const unsigned bit = vk == VK_LWIN ? 1u : 2u;
+        if (block_win(key, bit, down))
+            return true;
         if (down) {
             g_win_held |= bit;
             return false;

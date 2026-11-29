@@ -911,14 +911,15 @@ function windower.ffxi.turn(angle)
 end
 
 -- A packet the game sends, `size` bytes long as the server expects it: its 4-byte header (VanaCore fills it), then
--- these bytes, then zeros.
+-- these bytes, then zeros. `size` is the whole packet in bytes, as the game sends it (Windower's fields.lua; a server's
+-- PacketSize table counts 2-byte units: 0x050's 0x04 is 8 bytes, 0x029's 0x06 is 12).
 local function send(id, size, body)
     vana.packets.inject(false, id, ('\0\0\0\0' .. body .. string.rep('\0', size)):sub(1, size))
 end
 
 -- set_equip(index, slot, bag): the item at that index of the bag (the inventory by default) into the equipment slot.
 function windower.ffxi.set_equip(index, slot, bag)
-    send(0x50, 16, string.char(tonumber(index) % 256, tonumber(slot) % 256, (bag_id(bag or 0) or 0) % 256, 0))
+    send(0x50, 8, string.char(tonumber(index) % 256, tonumber(slot) % 256, (bag_id(bag or 0) or 0) % 256, 0))
 end
 
 -- cancel_buff(id): takes that buff off the player, as clicking it off does (the status cancel packet, 0x0F1: the id at
@@ -939,7 +940,7 @@ local function move_item(from, to, slot, count)
         return
     end
     count = math.floor(tonumber(count) or 1)
-    send(0x29, 24, string.char(count % 256, math.floor(count / 256) % 256, math.floor(count / 65536) % 256, 0,
+    send(0x29, 12, string.char(count % 256, math.floor(count / 256) % 256, math.floor(count / 65536) % 256, 0,
                            from, to, slot % 256, 0x52))
 end
 

@@ -8,7 +8,8 @@ namespace vanacore::input {
 // Reads [input] from `ini` and hooks the game's input handling to match:
 //   gamepad.disableenumeration=1  controllers aren't looked for at all (fixes the stutter of the
 //                                 game's periodic device search; no controller works while on)
-//   keyboard.windowskeyenabled=1  the Windows keys work normally instead of being swallowed (the default)
+//   keyboard.windowskeyenabled=1  the Windows keys work normally (the default); 0 keeps them from Windows while the
+//                                 game is in front, in any window mode (binds still get them)
 //   keyboard.hookthread=1         the game's low-level keyboard hook runs on a thread of its own (the default; 0 under
 //                                 Wine); 0 keeps it on the game's thread, as the game sets it
 //   mouse.unhook=1 (default)      the game can't move the mouse cursor (menus jumping it around)
