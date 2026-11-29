@@ -5045,10 +5045,7 @@ static const char FX_HLSL_1[] =
     "SamplerState smp[] : register(s0);\n"
     /* the zone's curved surfaces at px (zn_draw's target, by its heap slot + 1 in u.aoc2.w; 0: none drawn). Here, in the part
      * Direct3D 11 swaps for its own registers (fx_source's BIND has its LIFT_AT, t21) */
-    "#define LIFT_AT(px) (u.aoc2.w > 0.0 ? tx2[(uint)u.aoc2.w - 1].Load(int3(int2(px), 0)).rgb : float3(0.0, 0.0, 0.0))\n"
-    /* the rain's wet ground's mask at px (d3d8_rain.h rain_mask_draw, by its heap slot + 1 in u.rain.w; 0: none), here for the
-     * same reason (Direct3D 11's BIND: none) */
-    "#define RAIN_AT(px) (u.rain.w > 0.0 ? tx2[(uint)u.rain.w - 1].Load(int3(int2(px), 0)) : float4(0.0, 0.0, 0.0, 0.0))\n"
+    SLOT_READS_HLSL /* (gfx_d3d12_wet_hlsl.h: LIFT_AT, and RAIN_AT, the rain's mask; Direct3D 11's BIND: none) */
     "SamplerComparisonState smpc[] : register(s0, space1);\n"
     "struct FO { float4 pos : SV_Position; float2 uv : TEXCOORD0; };\n"
     "FO fx_vs(uint vid : SV_VertexID) {\n"

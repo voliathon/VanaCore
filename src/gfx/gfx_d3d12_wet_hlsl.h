@@ -25,6 +25,22 @@
  * go, else they were laid on as a colour, red seams along the ledges' and pillars' edges. */
 #pragma once
 
+/* targets read by a heap slot + 1 in the uniforms (0: none): the zone's curved surfaces (LIFT_AT, u.aoc2.w) and the rain's wet
+ * ground's mask (RAIN_AT, u.rain.w; d3d8_rain.h rain_mask_draw). Behind a real branch, never `?:`, which reads both its sides:
+ * with no mask that read heap slot 0 - 1, outside the heap, at every pixel of fx_refl in 0.9.14; the likely cause of an
+ * RX 7900 XTX hanging on Direct3D 12 with reflections on, 2026-11-29 */
+#define SLOT_READS_HLSL \
+    "float3 lift_at(int2 px) {\n" \
+    "  [branch] if (u.aoc2.w > 0.5) return tx2[(uint)u.aoc2.w - 1].Load(int3(px, 0)).rgb;\n" \
+    "  return float3(0.0, 0.0, 0.0);\n" \
+    "}\n" \
+    "#define LIFT_AT(px) lift_at(int2(px))\n" \
+    "float4 rain_at(int2 px) {\n" \
+    "  [branch] if (u.rain.w > 0.5) return tx2[(uint)u.rain.w - 1].Load(int3(px, 0));\n" \
+    "  return float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "}\n" \
+    "#define RAIN_AT(px) rain_at(int2(px))\n"
+
 /* fx_ssr, after the character test (chr, flat_ the occlusion's openness): a wall wet in the rain (wz: the rain's mask is on,
  * the pixel doesn't face up; how open, its blue; dry under a roof), and either's factors, out */
 #define WET_FACTORS_HLSL \
