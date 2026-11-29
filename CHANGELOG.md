@@ -1,6 +1,36 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.14
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.15
+
+### Changed
+- /vana stats <seconds>: a stats recording that stops by itself
+- Stone Relief: its own normal maps, depth on by default and live (#15)
+- VanaCore App 0.1.6
+- Addon packets log: every packet an addon or plugin sends, under its name
+- VanaCore App: a shorter welcome on Overview
+- Direct3D 12: the rain's mask and the curved surfaces read behind a real branch
+- VanaCore App: an Updates tab with the newest releases' notes
+- True Sky clouds and water's sky copy, effects can be switched off from any renderer, fight watch for Absolute Virtue
+- Login 2.2: PlayOnline's profile server through a relay, install checks and the region picked as xiloader does
+- Retail: PlayOnline takes 20 accounts, goes straight to the game after login, and keeps its speed in the background
+- Resizable window: on by default and under Resolution
+- Fight watch removed: it took real screenshots at Al'Taieu zone-ins
+- True Sky: VanaCore's own moving clouds in place of the sky pictures
+- VanaCore App 0.1.5
+- True Sky: sky pictures over VanaCore's sky ([graphics] sky=1, Direct3D 12, experimental), picked for the weather and the hour and crossfaded as they change
+- [addons] boot= names the boot script in place of boot.txt (a file name under scripts\ ending .txt), so each of the VanaCore App's servers loads its own addons from the one addons folder
+- VanaCore App: servers first. A rail down the left picks the server (Retail, then each private server, its icon or initials; + adds one; the gear is VanaCore's own Settings and Logs), and the tabs are that server's: Overview, Accounts (Retail: Profiles), Addons, Pivot, Graphics, Config
+- VanaCore App: a Servers tab (Retail and private servers), and --loginversion for VanaCore.exe
+- DLSS and FSR: Compare taken out
+- Reflect Effects: no cover from effects that add light, nothing wide in the layer, a ray meets an effect only where it crosses it
+
+### Fixed
+- Windows key kept from Windows in any window mode, retail's hardware mouse on, Windower compat fixes
+- GearSwap: job abilities and blue magic get their precast again
+- Login: XI Loader's one-time passwords, menu, server key, hairpin fix and --diagnose
+- Whitegate's gate floor: the sky's sheets don't end the world's scene, and the sun's glint goes whole into the maps' shadow
+
+## 0.9.14
 
 ### Changed
 - Notice banners: tighter text, lines 13 px apart (17 till now) and the title a line plus a 3 px margin above the text (16 px, 15 till now)
