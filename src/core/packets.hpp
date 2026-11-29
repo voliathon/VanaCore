@@ -11,12 +11,13 @@
 // and can add packets of their own. Game thread only, except inject().
 namespace vanacore::packets {
 
-// `ini` (vanacore.ini): [client] packets.keepactions read now, and again whenever it changes. An action from the server
+// `ini` (vanacore.ini): [client] packets.keepactions and [logging] packets.addons (packets_log.h: the packets addons and
+// plugins add, in logs\packets-<date>-<time>.log) read now, and again whenever it changes; `install_dir`: VanaCore's folder. An action from the server
 // (0x028) that an addon blocks still goes to the game, without its chat lines, so its animation plays: an addon that blocks
 // one by mistake (SimpleLog's resend check) took the cast, the weapon skill or the spell's effect away. A buffer the
 // server sends again keeps the addons' blocks (its actions came the first time), and so does a plugin's block. On unless
 // the settings file turns it off.
-void configure(const wchar_t* ini);
+void configure(const wchar_t* ini, const wchar_t* install_dir);
 
 // Once per frame, from Present: the first time, hooks the game's packet decryption and
 // encryption in FFXiMain.dll (its code is decrypted by then). The setting is read again when its file changes.
@@ -33,7 +34,14 @@ std::uint32_t buffer_number(bool incoming);
 // its own packet inside its Add...Packet call, where plugins like LegacyAC (which re-add the cast packet
 // after changing gear) have a guard that ignores it; VanaCore adds the packet to the next buffer, so the
 // plugin is left out when the packet goes through the plugins, or its own packet would start its swap again.
-void inject(bool incoming, std::uint16_t id, std::uint32_t size, const std::uint8_t* data, std::string_view from = {});
+// `sender`: the addon or plugin adding it (an Ashita addon's "addon <name>" too), for [logging] packets.addons; empty for
+// VanaCore's own.
+void inject(bool incoming, std::uint16_t id, std::uint32_t size, const std::uint8_t* data, std::string_view from = {},
+            std::string_view sender = {});
+
+// A packet `sender` put in the game's own outgoing queue (Ashita's QueuePacket), `size` bytes as filled: in the
+// [logging] packets.addons file. Any thread.
+void log_queued(std::string_view sender, const std::uint8_t* packet, std::uint32_t size);
 
 // True once the hooks are in.
 bool ready();

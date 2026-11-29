@@ -4159,6 +4159,9 @@ local TABS = {
                 note("The game's cursor and window calls and its mouse messages, for mouse bugs. Stops after 3000 lines."),
                 logged(toggle('Pivot files served', 'pivot', 'log', false)),
                 note('Every file Pivot serves from an overlay, in the log. Off: the first 20 only. Needs Pivot on ([pivot] enabled in vanacore.ini).'),
+                logged(toggle('Addon packets', 'logging', 'packets.addons', false)),
+                note('Every packet an addon or plugin sends or adds, in its own file (logs\\packets-<time>.log), each line '
+                     .. 'starting with who sent it.'),
                 logged(toggle('Zone loading', 'logging', 'zoneload', false)),
                 note('A timeline of each zone change in its own file (logs\\zoneload-<time>.log): the packets in and out while it '
                      .. 'waits for the server, the files the zone reads, the frames. From the next zone change.'),

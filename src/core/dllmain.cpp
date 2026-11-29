@@ -271,7 +271,7 @@ extern "C" DWORD WINAPI VanaCoreInstall(LPVOID param)
     vanacore::framepacing::install(g_boot.settings_ini); // [client] framepacing: 60 FPS timing kept to the clock
     vanacore::packetflow::install(g_boot.settings_ini); // [client] packetflow: the game sends sooner once the server answers
     vanacore::packetwatch::install(g_boot.settings_ini); // [client] packets.watch: the server's packets logged as they come
-    vanacore::packets::configure(g_boot.settings_ini); // [client] packets.keepactions: an action an addon blocked still plays
+    vanacore::packets::configure(g_boot.settings_ini, g_boot.install_dir); // [client] packets.keepactions: an action an addon blocked still plays
     vanacore::mcp::install(g_boot.install_dir, g_boot.settings_ini); // [mcp] enabled: the MCP server
     vanacore::discord::install(g_boot.settings_ini); // [discord] enabled: the character and zone on Discord
     g_installed = true;

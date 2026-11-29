@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <deque>
 #include <iterator>
@@ -68,6 +69,7 @@ struct Waiting {
     std::uint16_t id;
     std::vector<std::uint8_t> data;
     std::vector<std::string> from; // the Ashita plugins and addons that added it, and the packets it came from (see inject())
+    std::string sender;            // the addon or plugin that added it, for [logging] packets.addons (packets_log.h)
 };
 
 // Packets waiting to go, each way, past which something is adding them without end (a plugin and its own packets
@@ -126,6 +128,8 @@ void forget_counters(std::uint16_t counter)
     g_counter_next = 1;
 }
 
+#include "packets_log.h"
+
 FILETIME ini_time()
 {
     WIN32_FILE_ATTRIBUTE_DATA data{};
@@ -135,6 +139,7 @@ FILETIME ini_time()
 
 void read_settings(bool first)
 {
+    read_addon_log_setting();
     const bool keep = GetPrivateProfileIntW(L"client", L"packets.keepactions", 1, g_ini.c_str()) != 0;
     if (!first && keep == g_keep_actions.load())
         return;
@@ -439,10 +444,12 @@ size_t process(bool incoming, const std::uint8_t* buffer, size_t size, std::uint
         if (!blocked && !keep(modified, length)) {
             // No room in this buffer: it goes in the next. (Already seen by the plugins: they see it again then, but
             // not the one that added it.)
+            addon_log(next.sender, incoming, modified, length, "no room in this buffer: held for the next");
             const std::lock_guard lock(g_waiting_lock);
-            g_waiting[incoming].push_front({next.id, std::vector<std::uint8_t>(modified, modified + length), next.from});
+            g_waiting[incoming].push_front({next.id, std::vector<std::uint8_t>(modified, modified + length), next.from, next.sender});
             break;
         }
+        addon_log(next.sender, incoming, modified, length, blocked ? "blocked by an addon or plugin" : nullptr);
         if (!blocked)
             remember(incoming, modified, length);
     }
@@ -522,8 +529,14 @@ void install()
 
 } // namespace
 
-void configure(const wchar_t* ini)
+void configure(const wchar_t* ini, const wchar_t* install_dir)
 {
+    if (install_dir != nullptr && install_dir[0] != L'\0') {
+        g_logs = install_dir;
+        if (g_logs.back() != L'\\')
+            g_logs += L'\\';
+        g_logs += L"logs\\";
+    }
     g_ini = ini != nullptr ? ini : L"";
     if (g_ini.empty())
         return;
@@ -555,7 +568,8 @@ std::uint32_t buffer_number(bool incoming)
     return g_buffer_number[incoming].load(std::memory_order_relaxed);
 }
 
-void inject(bool incoming, std::uint16_t id, std::uint32_t size, const std::uint8_t* data, std::string_view from)
+void inject(bool incoming, std::uint16_t id, std::uint32_t size, const std::uint8_t* data, std::string_view from,
+            std::string_view sender)
 {
     if (data == nullptr || size < 4 || size > kMaxPacket)
         return;
@@ -578,9 +592,15 @@ void inject(bool incoming, std::uint16_t id, std::uint32_t size, const std::uint
             log::write(L"Packets: %hs keeps adding %ls packets (%zu waiting, last 0x%03X); the rest are dropped",
                        from.empty() ? "something" : std::string(from).c_str(), incoming ? L"received" : L"sent", waiting.size(), id);
         }
+        addon_log(sender_name(sender), incoming, data, size, "dropped: too many packets waiting");
         return;
     }
-    waiting.push_back({id, std::vector<std::uint8_t>(data, data + size), std::move(chain)});
+    waiting.push_back({id, std::vector<std::uint8_t>(data, data + size), std::move(chain), sender_name(sender)});
+}
+
+void log_queued(std::string_view sender, const std::uint8_t* packet, std::uint32_t size)
+{
+    addon_log(sender_name(sender), false, packet, size, "in the game's own queue: the game sends it, its sequence written then");
 }
 
 bool ready()

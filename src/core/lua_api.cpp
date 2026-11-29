@@ -3165,7 +3165,8 @@ int packets_inject(lua_State* L)
         return luaL_error(L, "vana.packets.inject: a packet is at least its 4-byte header (%d bytes given)",
                           static_cast<int>(size));
     // An Ashita addon's packet isn't shown to the addon itself (packets::inject); empty for any other kind
-    packets::inject(incoming, id, static_cast<std::uint32_t>(size), reinterpret_cast<const std::uint8_t*>(data), ashita::calling());
+    packets::inject(incoming, id, static_cast<std::uint32_t>(size), reinterpret_cast<const std::uint8_t*>(data), ashita::calling(),
+                   context(L).name);
     return 0;
 }
 

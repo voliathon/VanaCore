@@ -580,7 +580,7 @@ private:
         const std::uint16_t size = packet_size(packet);
         if (size < 4)
             return;
-        packets::inject(incoming, static_cast<std::uint16_t>((packet[0] | packet[1] << 8) & 0x1FF), size, packet);
+        packets::inject(incoming, static_cast<std::uint16_t>((packet[0] | packet[1] << 8) & 0x1FF), size, packet, {}, calling());
     }
     static const std::uint8_t* last(bool incoming, std::uint16_t id, std::uint64_t* time)
     {

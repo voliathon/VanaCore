@@ -993,6 +993,7 @@ bool queue_outgoing(uint16_t id, uint16_t length, uint16_t align, uint32_t p1, u
         return false;
     fill(packet);
     seal(packet, length, align);
+    packets::log_queued(calling(), packet, static_cast<std::uint32_t>((packet[0] | packet[1] << 8) >> 9) * 4); // [logging] packets.addons
     return true;
 }
 
@@ -1002,8 +1003,8 @@ struct PacketImpl {
     {
         return calling();
     }
-    static void AddIncomingPacket(void*, uint16_t id, uint32_t size, uint8_t* data) { packets::inject(true, id, size, data, injector()); }
-    static void AddOutgoingPacket(void*, uint16_t id, uint32_t size, uint8_t* data) { packets::inject(false, id, size, data, injector()); }
+    static void AddIncomingPacket(void*, uint16_t id, uint32_t size, uint8_t* data) { packets::inject(true, id, size, data, injector(), injector()); }
+    static void AddOutgoingPacket(void*, uint16_t id, uint32_t size, uint8_t* data) { packets::inject(false, id, size, data, injector(), injector()); }
     static bool QueueOutgoingPacket(void*, uint16_t id, uint16_t length, uint16_t align, uint32_t p1, uint32_t p2,
                                     std::function<void(uint8_t*)> callback)
     {
