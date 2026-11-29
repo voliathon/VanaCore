@@ -248,6 +248,9 @@ Profile g_profile; // the last one stopped
 bool g_open = false;
 bool g_hold = false; // Pause: the numbers stay as they are
 bool g_sample = false; // Record Stats Report: the recording runs
+bool g_hidden = false; // /vana stats <seconds> with the window closed: it collects as if open, not drawn, and closes at the end
+int g_timed = 0; // /vana stats <seconds>: how long the recording runs (0: until it's stopped)
+constexpr int kMostSeconds = 600;
 bool g_saved_now = false; // the stop has just written the recording's report: the button reads Saved for a moment
 bool save_report();
 void shadows_start(); // (stats_shadows.hpp)
@@ -288,6 +291,7 @@ void watch(const frametime::Parts& p)
 // and the settings in it), whether the press that stops it ended it or the window's close
 void stop_recording()
 {
+    g_timed = 0;
     if (!sampler::running())
         return;
     sampler::stop();
@@ -318,6 +322,7 @@ void set_open(bool open)
     if (open == g_open)
         return;
     g_open = open;
+    g_hidden = false;
     g_collecting = open;
     drop_window();
     g_last_frame = {};
@@ -1992,6 +1997,11 @@ void on_frame()
 {
     if (!g_open)
         return;
+    if (g_hidden && !g_sample && !sampler::running()) { // the timed recording it was open for is over
+        set_open(false);
+        g_saved_now = false;
+        return;
+    }
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
     if (g_last_frame.QuadPart != 0) {
@@ -2020,7 +2030,11 @@ void on_frame()
             g_window_start = now;
             return;
         }
+        g_timed = 0;
+        chat::echo("stats: the recording couldn't start");
     }
+    if (g_timed > 0 && sampler::running() && recording_seconds(g_recording) >= g_timed) // /vana stats <seconds>: its time is up
+        g_sample = false;
     const bool stopping = !g_sample && sampler::running();
     if (g_window_start.QuadPart == 0) {
         g_window_start = now;
@@ -2041,7 +2055,7 @@ void on_frame()
 
 void draw()
 {
-    if (!g_open || !gui::in_frame())
+    if (!g_open || g_hidden || !gui::in_frame())
         return;
     draw_addon_detail(g_frame_ms);
     draw_plugin_detail(g_frame_ms);
@@ -2162,6 +2176,27 @@ void draw()
         set_open(false);
 }
 
+// /vana stats <seconds>: a recording that stops by itself, as Record Stats Report's otherwise; without the window if it's closed
+void record_timed(const std::string& option)
+{
+    const int seconds = std::min(std::atoi(option.substr(0, 6).c_str()), kMostSeconds);
+    if (seconds <= 0) {
+        chat::echo("stats: a timed recording is 1 to 600 seconds: /vana stats <seconds>");
+        return;
+    }
+    if (g_sample || sampler::running()) {
+        chat::echo("stats: recording already (Stop Recording in /vana stats, or /vana stats off, ends it)");
+        return;
+    }
+    if (!g_open) {
+        set_open(true);
+        g_hidden = true;
+    }
+    g_timed = seconds;
+    g_sample = true;
+    chat::echo("stats: recording for " + std::to_string(seconds) + " s; the report goes in logs\\ at the end (/vana stats off ends it now)");
+}
+
 bool command(const std::vector<std::string>& parts)
 {
     const std::string option = parts.size() > 1 ? parts[1] : "";
@@ -2169,11 +2204,19 @@ bool command(const std::vector<std::string>& parts)
         save_report();
         return true;
     }
-    if (option != "" && option != "on" && option != "off") {
-        chat::echo("/vana stats [on|off|save]: where a frame's time goes, as a tree (CPU, Direct3D calls, VanaCore, addons, GPU)");
+    const std::string digits = option.substr(0, option.find_last_not_of('s') + 1); // "30" or "30s"
+    if (!digits.empty() && digits.find_first_not_of("0123456789") == std::string::npos) {
+        record_timed(digits);
         return true;
     }
-    set_open(option == "on" ? true : option == "off" ? false : !g_open);
+    if (option != "" && option != "on" && option != "off") {
+        chat::echo("/vana stats [on|off|save|<seconds>]: where a frame's time goes, as a tree (CPU, Direct3D calls, VanaCore, addons, GPU)");
+        return true;
+    }
+    const bool open = option == "on" ? true : option == "off" ? false : !g_open || g_hidden;
+    if (open)
+        g_hidden = false; // a timed recording's: shown from here on
+    set_open(open);
     return true;
 }
 

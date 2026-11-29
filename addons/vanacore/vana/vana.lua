@@ -6150,7 +6150,7 @@ local function print_commands(command, unknown)
         { ' reload', 'reload the window\'s addon and open it again' },
         { ' scale <size>', 'the window\'s size: 2 twice as big, 1 the usual' },
         { ' help <addon>', 'an addon\'s or plugin\'s read me and details' },
-        { ' stats [on|off|save]', 'where each frame\'s time goes' },
+        { ' stats [on|off|save|<seconds>]', 'where each frame\'s time goes; seconds: record that long' },
         { ' graph [on|off|save]', 'FPS and frame time, last minute' },
         { ' fps [<1-60>|capped|uncapped]', 'the most FPS the game draws' },
         { ' fps cutscene [<1-60>|uncapped|off]', 'the FPS in cutscenes' },
