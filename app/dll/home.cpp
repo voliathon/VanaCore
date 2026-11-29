@@ -22,6 +22,7 @@ namespace {
 constexpr float kW = 640, kH = 480, kRailW = 68, kHead = 64, kBar = 86, kPlayW = 140, kPlayH = 42;
 constexpr float kRailTop = 60, kRailRow = 44, kRailBottom = kH - 54; // the rail's servers, a row each, the gear under them
 constexpr std::uint32_t kVersionColour = 0xF3DE9C; // the head's version: a light yellow
+constexpr std::uint32_t kNewColour = 0xFFD84A;     // a tab's NEW: a bright yellow
 constexpr wchar_t kClass[] = L"VanaCoreApp.Home";
 constexpr UINT_PTR kTipTimer = 1;
 constexpr UINT kTipDelay = 450; // ms the mouse rests on a control before its tooltip shows
@@ -422,11 +423,11 @@ void Home::draw_tabs(float x, float y)
     struct Item {
         int hit;
         std::wstring name;
-        bool picked, rose;
+        bool picked, rose, fresh = false; // (fresh: NEW in yellow, stuck on its corner)
     };
     std::vector<Item> items;
     if (view_ == kServerView) {
-        static const wchar_t* const kNames[kTabs] = {L"OVERVIEW", L"ACCOUNTS", L"ADDONS", L"PIVOT", L"GRAPHICS", L"CONFIG", L"ERRORS"};
+        static const wchar_t* const kNames[kTabs] = {L"OVERVIEW", L"UPDATES", L"ACCOUNTS", L"ADDONS", L"PIVOT", L"GRAPHICS", L"CONFIG", L"ERRORS"};
         const std::size_t wrong = errors().size();
         for (int t = 0; t < kTabs; ++t) {
             if ((t == kErrors && wrong == 0) || (t == kConfig && current().retail())) // (Retail's isn't one to change)
@@ -434,7 +435,7 @@ void Home::draw_tabs(float x, float y)
             const std::wstring name = t == kErrors ? std::wstring(kNames[t]) + L"  " + std::to_wstring(wrong)
                                       : t == kAccounts && current().retail() ? L"PROFILES" // (Retail's: PlayOnline does the login)
                                                                              : kNames[t];
-            items.push_back({kTab + t, name, tab_ == t, t == kErrors});
+            items.push_back({kTab + t, name, tab_ == t, t == kErrors, t == kUpdates && news_today()});
         }
     } else if (view_ == kAddView) {
         static const wchar_t* const kNames[] = {L"DIRECTORY", L"FROM AN INSTALL", L"BY HAND"};
@@ -445,10 +446,22 @@ void Home::draw_tabs(float x, float y)
         for (int t = 0; t < 2; ++t)
             items.push_back({kAppTab + t, kNames[t], app_tab_ == t, false});
     }
-    constexpr float kTabH = 26, kGap = 6, kPadX = 14;
+    // each tab's name 14 in from its pill's ends, less when they'd run past the card's edge: to 6, then the gaps between them
+    // narrower, then the pills
+    constexpr float kTabH = 26;
+    float names = 0;
+    const int n = static_cast<int>(items.size());
+    for (const Item& item : items)
+        names += canvas_.text_width(item.name, ui::Font::Label);
+    const float room = kW - 12 - x;
+    float gap = 6, pad = std::min(14.0f, (room - names - gap * (n - 1)) / (2.0f * n));
+    if (pad < 6 && n > 1) {
+        gap = std::max(2.0f, std::min(6.0f, (room - names - 12.0f * n) / (n - 1)));
+        pad = std::max(3.0f, std::min(6.0f, (room - names - gap * (n - 1)) / (2.0f * n)));
+    }
     for (const Item& item : items) {
         const std::uint32_t edge = item.rose ? ui::pal::rose : ui::pal::accent;
-        const float w = canvas_.text_width(item.name, ui::Font::Label) + kPadX * 2;
+        const float w = canvas_.text_width(item.name, ui::Font::Label) + pad * 2;
         const bool over = hover_ == item.hit;
         if (item.picked) {
             canvas_.fill(x, y, w, kTabH, kTabH / 2, ui::rgb(edge, 0.22f));
@@ -460,8 +473,10 @@ void Home::draw_tabs(float x, float y)
         }
         const std::uint32_t colour = item.rose ? (item.picked ? ui::pal::white : ui::pal::rose) : item.picked ? ui::pal::white : over ? ui::pal::text : ui::pal::text2;
         canvas_.text_centred(item.name, ui::Font::Label, x + w / 2, y + kTabH / 2, ui::rgb(colour));
+        if (item.fresh) // NEW, small and yellow, stuck on its top right corner (over its edge)
+            canvas_.text_centred(L"NEW", ui::Font::Tiny, x + w - 7, y + 2, ui::rgb(kNewColour), 12.0f); // (a smidge askew)
         hits_.add(item.hit, D2D1::RectF(x, y, x + w, y + kTabH));
-        x += w + kGap;
+        x += w + gap;
     }
 }
 
@@ -551,7 +566,7 @@ void Home::press(int hit)
         app_tab_ = hit - kAppTab;
         if (app_tab_ == 1)
             load_logs();
-    } else if (!press_servers(hit) && !press_settings(hit) && !press_addons(hit) && !press_logs(hit)) {
+    } else if (!press_news(hit) && !press_servers(hit) && !press_settings(hit) && !press_addons(hit) && !press_logs(hit)) {
         press_page(hit);
     }
     render();
@@ -618,6 +633,8 @@ void Home::wheel(WPARAM wparam, LPARAM lparam)
         logs_scroll_ = std::max(0, std::min(logs_scroll_ + dir * 3, static_cast<int>(logs_.size())));
     else if (view_ == kAddView && add_tab_ == kDirectory)
         dir_scroll_ = std::max(0, dir_scroll_ + dir);
+    else if (view_ == kServerView && tab_ == kUpdates)
+        news_scroll_ = std::max(0, news_scroll_ + dir * 48);
     else if (view_ == kServerView && tab_ == kPivot)
         pivot_scroll_ = std::max(0, std::min(pivot_scroll_ + dir, static_cast<int>(overlays_.size())));
     else if (view_ == kServerView && tab_ == kAccounts)
@@ -734,6 +751,7 @@ int Home::run()
     window_ = window;
     canvas_.attach(window, kW, kH);
     check_update(); // (before the first frame: a VanaCore being installed here isn't shown as missing first)
+    fetch_news();   // (the Updates tab's notes, and NEW on it)
     render();
     ShowWindow(window, SW_SHOW);
     // over every other window (where the splash was), as the .vcaddon card comes up, without staying on top of them after:

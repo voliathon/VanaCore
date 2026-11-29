@@ -317,6 +317,9 @@ void Home::draw_page(const D2D1_RECT_F& r)
     case kOverview:
         page_overview(in);
         break;
+    case kUpdates:
+        page_updates(in);
+        break;
     case kAccounts:
         page_accounts(in);
         break;
@@ -349,21 +352,21 @@ void Home::page_overview(const D2D1_RECT_F& r)
     const Server& s = current();
     const float w = r.right - r.left, row = 46;
     const bool found = !install_.ffxi.empty();
-    // the welcome: what to do next (amber while something's missing)
-    std::wstring title = L"Welcome to VanaCore", next;
-    bool ready = false;
+    // the welcome: a word on VanaCore (amber, what's missing, while something keeps START from working)
+    std::wstring title = L"Welcome to VanaCore",
+                 next = L"Vana'diel as you remember it, made to look and run the way it always should have: modern graphics, smooth "
+                        L"frame rates, sharp text, and the addons you already love.";
+    bool ready = true;
     if (!found)
+        title = L"FINAL FANTASY XI not found", ready = false,
         next = s.own ? s.name + L"'s client isn't where it was: choose its folder again on the Config tab."
-                     : L"Show VanaCore where FINAL FANTASY XI is with Locate, then press START to play.";
+                     : L"Show VanaCore where FINAL FANTASY XI is with Locate.";
     else if (game_.empty())
+        title = updating() ? L"Installing VanaCore" : L"VanaCore not found", ready = false,
         next = updating() ? L"VanaCore is being installed in the App's folder: START works once it's done."
                           : L"VanaCore isn't in the App's folder yet: the Errors tab says why.";
-    else if (s.retail())
-        next = L"Pick a profile beside START and press it: PlayOnline logs you in. Each profile has its own settings in the tabs above.", ready = true;
-    else if (s.accounts.empty())
-        title = L"Add an account", next = s.name + L" needs the account you log in with: add it on the Accounts tab.";
-    else
-        title = L"Ready to play", next = L"Logs in to " + s.name + L" as " + s.accounts[s.account].user + L": pick another account beside START.", ready = true;
+    else if (!s.retail() && s.accounts.empty())
+        title = L"Add an account", ready = false, next = s.name + L" needs the account you log in with: add it on the Accounts tab.";
     float cy = r.top + canvas_.callout(r.left, r.top, w, title, next, ready ? ui::pal::accent : ui::pal::amber) + 30;
     // the game files: a tick and their folder, or a cross and Locate (the retail install's)
     const float bw = canvas_.button_width(L"Locate\x2026", ui::icon::folder);

@@ -43,8 +43,8 @@ private:
         kRailAdd,    // the rail's +
         kRailApp,    // the rail's VanaCore settings
         kTab = 10,   // + the server's Tab
-        kAddTab = 17, // + the Add a server tab (kDirectory, kInstall, kByHand)
-        kAppTab = 20, // + VanaCore's tab (0 Settings, 1 Logs)
+        kAddTab = 18, // + the Add a server tab (kDirectory, kInstall, kByHand)
+        kAppTab = 21, // + VanaCore's tab (0 Settings, 1 Logs)
         kLocate = 24,
         kPad,
         kFfxiFolder,
@@ -63,6 +63,8 @@ private:
         kScanChoose, // From an install: Choose, Use These
         kScanUse,
         kIconChoose, // the server form's icon
+        kNewsRetry,  // the Updates tab: ask GitHub again, every release on GitHub
+        kNewsAll,
         kNewAccount = 70,
         kFormSave,
         kFormCancel,
@@ -95,7 +97,7 @@ private:
     };
     // What's right of the rail: a server, Add a server (or Edit), VanaCore's own settings
     enum View { kServerView, kAddView, kAppView };
-    enum Tab { kOverview, kAccounts, kAddons, kPivot, kGraphics, kConfig, kErrors, kTabs }; // (Config: a private server's own)
+    enum Tab { kOverview, kUpdates, kAccounts, kAddons, kPivot, kGraphics, kConfig, kErrors, kTabs }; // (Config: a private server's own)
     enum AddTab { kDirectory, kInstall, kByHand };
     // The text fields: the server form's, then the account form's
     enum Field { kFieldName, kFieldHost, kFieldLink, kFieldUser, kFieldPassword, kFields };
@@ -132,6 +134,24 @@ private:
         int account = 0;
         std::uint32_t colour = 0x3E5CB3, ink = 0xFFFFFF; // its initials' tile (no icon)
         bool retail() const { return id.empty(); }
+    };
+    // A line of a release's notes: a section's heading, a bullet (its label, its text) or a line of text
+    struct NewsLine {
+        enum Kind { kHeading, kBullet, kText } kind = kText;
+        std::wstring label, text;
+    };
+    // A release of VanaCore or the App on GitHub: its version, the day it was published (this PC's time), its notes
+    struct Release {
+        std::wstring product, version, date;
+        SYSTEMTIME published{};
+        std::vector<NewsLine> lines;
+    };
+    // The releases the Updates tab shows, asked of GitHub as the app opens (shared with its thread)
+    struct News {
+        enum Stage { kNotAsked, kAsking, kGot, kFailed };
+        std::mutex mutex;
+        Stage stage = kNotAsked;
+        std::vector<Release> releases;
     };
     // Something wrong, on the Errors tab: a line, more about it, and what fixes it (a hit, kNone: nothing to press)
     struct Error {
@@ -244,6 +264,12 @@ private:
     bool press_servers(int hit);
     bool server_args(std::wstring& args);
 
+    // home_news.cpp: the Updates tab, the newest VanaCore and VanaCore App releases' notes (GitHub's releases), scrolled
+    void fetch_news();
+    bool news_today() const; // a release shown is today's: NEW on the tab
+    void page_updates(const D2D1_RECT_F& r);
+    bool press_news(int hit);
+
     // home_addons.cpp: the Addons tab (the collection, a switch each for the server's boot script), Ashita's or Windower's
     // addons, plugins and boot script brought over (migrate.h)
     struct Migration {
@@ -283,6 +309,9 @@ private:
     std::wstring vanacore_;            // its version (VanaCore.Core.dll's ProductVersion), "" when it has none
     std::wstring error_;               // what went wrong starting it (the Errors tab says)
     std::shared_ptr<Update> update_ = std::make_shared<Update>(); // (shared with its threads, which may outlive the window)
+    std::shared_ptr<News> news_ = std::make_shared<News>();
+    int news_scroll_ = 0;     // the Updates tab scrolled this many DIPs (clamped when drawn), its content's height
+    float news_height_ = 0;
     Install install_;
     std::wstring ffxi_date_; // FFXiMain.dll's date, "" without it
     std::wstring pivot_root_;

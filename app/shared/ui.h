@@ -27,7 +27,7 @@ D2D1_COLOR_F rgb(std::uint32_t c, float a = 1.0f);
 D2D1_COLOR_F mix(std::uint32_t a, std::uint32_t b, float t, float alpha = 1.0f);
 
 // Segoe UI's, then the icons' (Material Symbols Outlined, res\symbols.ttf; none on Windows before 10 1703: no icons drawn)
-enum class Font { Title, Big, Body, Small, Label, Button, Play, Status, Icon, IconBig, Count }; // (Status: START's font, smaller)
+enum class Font { Title, Big, Body, Small, Label, Tiny, Button, Play, Status, Icon, IconBig, Count }; // (Status: START's font, smaller; Tiny: a tab's NEW)
 
 // Material Symbols' codepoints, the icons in res\symbols.ttf (res\make_symbols.py's ICONS: add one there, then here)
 namespace icon {
@@ -105,7 +105,8 @@ public:
     float text_width(const std::wstring& text, Font font) const;
     // A line of text from `x`, its middle at `cy`; and one centred on `cx`
     void text(const std::wstring& text, Font font, float x, float cy, D2D1_COLOR_F colour);
-    void text_centred(const std::wstring& text, Font font, float cx, float cy, D2D1_COLOR_F colour);
+    // (`tilt`: turned that many degrees clockwise round its middle)
+    void text_centred(const std::wstring& text, Font font, float cx, float cy, D2D1_COLOR_F colour, float tilt = 0);
     // A line of text from `x`, its middle at `cy`, `top` at its top fading to `bottom` at its foot
     void text_shaded(const std::wstring& text, Font font, float x, float cy, D2D1_COLOR_F top, D2D1_COLOR_F bottom);
     // `text` cut to `room` with an ellipsis: at its end, or at its start (a path: its file's name shows)
@@ -119,8 +120,10 @@ public:
                 Font font = Font::Button);
     // A button's width for `label` and `icon` (0: none): the two and kButtonPad either side
     float button_width(const std::wstring& label, wchar_t icon = 0) const;
-    // Text from (x, y) wrapped to `width`: the height it took
-    float paragraph(const std::wstring& text, Font font, float x, float y, float width, D2D1_COLOR_F colour);
+    // Text from (x, y) wrapped to `width`: the height it took. `lead` (0: none) of its first characters semi-bold in
+    // `lead_colour` (a note's label).
+    float paragraph(const std::wstring& text, Font font, float x, float y, float width, D2D1_COLOR_F colour, std::size_t lead = 0,
+                    D2D1_COLOR_F lead_colour = {});
     // A notice `w` wide from (x, y), the /vana panel's banner: `tone` (pal::accent, teal, amber, rose, dim) fading across it,
     // its title in capitals, `text` wrapped under it. The height it took.
     float callout(float x, float y, float w, const std::wstring& title, const std::wstring& text, std::uint32_t tone);

@@ -40,6 +40,7 @@ constexpr FontSpec kFonts[] = {
     {Font::Body, 14.5f, DWRITE_FONT_WEIGHT_NORMAL},     {Font::Small, 13.5f, DWRITE_FONT_WEIGHT_NORMAL},
     {Font::Label, 11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD}, {Font::Button, 14.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD},
     {Font::Play, 21.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD}, {Font::Status, 18.0f, DWRITE_FONT_WEIGHT_SEMI_BOLD},
+    {Font::Tiny, 9.0f, DWRITE_FONT_WEIGHT_BOLD},
 };
 constexpr FontSpec kSerifPlay = {Font::Play, 24.0f, DWRITE_FONT_WEIGHT_BOLD}, kSerifStatus = {Font::Status, 20.0f, DWRITE_FONT_WEIGHT_BOLD}; // (PT Serif Bold, res\ptserif_bold.ttf)
 constexpr FontSpec kIconFonts[] ={{Font::Icon, 18.0f, DWRITE_FONT_WEIGHT_NORMAL}, {Font::IconBig, 24.0f, DWRITE_FONT_WEIGHT_NORMAL}};
@@ -491,9 +492,15 @@ void Canvas::text_shaded(const std::wstring& text, Font font, float x, float cy,
     l->Release();
 }
 
-void Canvas::text_centred(const std::wstring& text, Font font, float cx, float cy, D2D1_COLOR_F colour)
+void Canvas::text_centred(const std::wstring& text, Font font, float cx, float cy, D2D1_COLOR_F colour, float tilt)
 {
+    D2D1::Matrix3x2F was;
+    rt_->GetTransform(&was);
+    if (tilt != 0)
+        rt_->SetTransform(D2D1::Matrix3x2F::Rotation(tilt, {cx, cy}) * was);
     this->text(text, font, cx - text_width(text, font) / 2, cy, colour);
+    if (tilt != 0)
+        rt_->SetTransform(was);
 }
 
 std::wstring Canvas::fit(const std::wstring& text, Font font, float room, bool from_start) const
@@ -776,17 +783,26 @@ void Canvas::play_face(const D2D1_RECT_F& at, float t, float alpha)
                               brush_, 1.0f);
 }
 
-float Canvas::paragraph(const std::wstring& text, Font font, float x, float y, float width, D2D1_COLOR_F colour)
+float Canvas::paragraph(const std::wstring& text, Font font, float x, float y, float width, D2D1_COLOR_F colour, std::size_t lead,
+                         D2D1_COLOR_F lead_colour)
 {
     IDWriteTextLayout* l = nullptr;
     if (text.empty() || FAILED(dw_->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), fonts_[static_cast<int>(font)], width, 4096, &l)))
         return 0;
     l->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+    ID2D1SolidColorBrush* lead_brush = nullptr;
+    if (lead > 0) {
+        const DWRITE_TEXT_RANGE range{0, static_cast<UINT32>(std::min(lead, text.size()))};
+        l->SetFontWeight(DWRITE_FONT_WEIGHT_SEMI_BOLD, range);
+        if (SUCCEEDED(rt_->CreateSolidColorBrush(lead_colour, &lead_brush)))
+            l->SetDrawingEffect(lead_brush, range);
+    }
     DWRITE_TEXT_METRICS m{};
     l->GetMetrics(&m);
     brush_->SetColor(colour);
     rt_->DrawTextLayout({x, y}, l, brush_);
     l->Release();
+    release(lead_brush);
     return m.height;
 }
 
