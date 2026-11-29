@@ -980,7 +980,8 @@ Layout read_layout(const wchar_t* ini)
     if (!registry::registry_overrides("0001") && registry::parse_resolution(size, handle(), width, height) && width >= 320 &&
         height >= 240 && width <= 16384 && height <= 16384)
         layout.width = static_cast<int>(width), layout.height = static_cast<int>(height);
-    layout.resizable = GetPrivateProfileIntW(L"window", L"resizable", 0, ini) != 0;
+    // on unless set to 0: a window can be dragged to any size and maximized (2026-11-29)
+    layout.resizable = GetPrivateProfileIntW(L"window", L"resizable", 1, ini) != 0;
     // auto-taskbar is the monitor's work area: with a title bar and borders (windowed) the window's inside is that less
     // them, so the whole window fills it (frame_for's frame for it is the work area, kept there)
     std::wstring compact;

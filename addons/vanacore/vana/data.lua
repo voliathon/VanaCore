@@ -801,7 +801,7 @@ function M.dlss5_seen()
     return tostring(info.dlss5) .. '|' .. tostring(info.dlss5_why)
 end
 -- The Client page's Resolution: in a windowed mode, the window's inside while it's maximized (not kept: restored, it's
--- its size again), else the size its edges were dragged to ([window] lastsize, with Resizable edges on: window.cpp's
+-- its size again), else the size its edges were dragged to ([window] lastsize, with Resizable window on: window.cpp's
 -- resized_client); else [ffxi] resolution.game. Then 'maximized' or 'resized' when it's one of those, else nil. The page
 -- is built again when it changes (vana.lua's tick).
 function M.resolution_shown()
@@ -815,7 +815,7 @@ function M.resolution_shown()
     if place and place.maximized and not place.minimized and (place.client_width or 0) > 0 and (place.client_height or 0) > 0 then
         return place.client_width .. 'x' .. place.client_height, 'maximized'
     end
-    if kept ~= '' and windowed and (tonumber(vana.config.get('window', 'resizable') or '') or 0) ~= 0 then
+    if kept ~= '' and windowed and (tonumber(vana.config.get('window', 'resizable') or '') or 1) ~= 0 then
         return kept, 'resized'
     end
     -- unset is the screen's resolution (auto)
@@ -1966,7 +1966,7 @@ TIPS.rows = {
         .. 'Fill the window: stretched to the window\'s shape.\n'
         .. '5:4 to 48:9: always that shape, centred.\n'
         .. 'Works with UI resolution on Fit the game window (or a size of that shape).',
-    ['window.resizable'] = 'Lets you drag the window edges to resize it.',
+    ['window.resizable'] = 'Lets you drag the window edges to resize it, and maximize it.',
     ['window.position'] = 'Where the game window sits on your screen.\nDefault: where the game puts it.\nRemembered: where you last left it.\nCentered: the middle of the screen.',
     ['window.monitor'] = 'Moves the game window to another monitor.\nScreen-sized resolutions change to fit it.',
     ['ffxi.gamepad.guid'] = 'Which controller the game uses.\n'
@@ -3618,6 +3618,9 @@ local TABS = {
                                end
                                return row
                            end)(dropdown('Resolution', 'ffxi', 'resolution.game', 'auto', resolutions('resolution.game'))),
+                           -- drag the edges / maximize, in a window (under Resolution and on by default, 2026-11-29)
+                           (function (row) row.show_if = function () return not full end return row end)(
+                               toggle('Resizable window', 'window', 'resizable', true)),
                            -- the 3D world's size right under the game's (below UI aspect ratio till asked for here, 2026-11-10)
                            needs_dx((function (row)
                                row.lock_if = dlss_sized
@@ -3640,9 +3643,6 @@ local TABS = {
                            toggle('V-Sync', 'graphics', 'vsync', false),
                            needs_dx(choice('Cutscene V-Sync', 'graphics', 'vsync.cutscene', '', { { '', 'Same' }, { '0', 'Off' } })),
                            subheader(full and 'Monitor' or 'Window') }
-            if not full then
-                rows[#rows + 1] = toggle('Resizable edges', 'window', 'resizable', false)
-            end
             -- where the window is ([window] position): it moves there at once, and the game starts it there. A window:
             -- Default (VanaCore leaves it where the game puts it), Remembered (last: where it was left) or Centered.
             -- Full screen covers a monitor: which one, by its top-left (the list is made again each time it opens).
