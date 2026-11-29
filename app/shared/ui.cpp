@@ -236,8 +236,32 @@ void Canvas::load_image(HMODULE module, const wchar_t* name, Image& out)
     const HRSRC found = FindResourceW(module, name, MAKEINTRESOURCEW(10)); // RT_RCDATA
     const HGLOBAL loaded = found != nullptr ? LoadResource(module, found) : nullptr;
     const void* bytes = loaded != nullptr ? LockResource(loaded) : nullptr;
-    if (bytes == nullptr)
+    if (bytes != nullptr)
+        decode(bytes, SizeofResource(module, found), out);
+}
+
+// An image file (PNG, JPEG, BMP, ICO, GIF: WIC's), decoded as load_image does
+void Canvas::load_image_file(const std::wstring& path, Image& out)
+{
+    const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
         return;
+    LARGE_INTEGER size{};
+    std::vector<BYTE> bytes;
+    DWORD got = 0;
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart < 16 * 1024 * 1024) {
+        bytes.resize(static_cast<std::size_t>(size.QuadPart));
+        if (!ReadFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &got, nullptr) || got != bytes.size())
+            bytes.clear();
+    }
+    CloseHandle(file);
+    if (!bytes.empty())
+        decode(bytes.data(), static_cast<UINT>(bytes.size()), out);
+}
+
+// An image's bytes decoded to premultiplied BGRA
+void Canvas::decode(const void* bytes, UINT size, Image& out)
+{
     IWICImagingFactory* wic = nullptr;
     IWICStream* stream = nullptr;
     IWICBitmapDecoder* decoder = nullptr;
@@ -246,7 +270,7 @@ void Canvas::load_image(HMODULE module, const wchar_t* name, Image& out)
     const bool ok =
         SUCCEEDED(CoCreateInstance(kWicFactory, nullptr, CLSCTX_INPROC_SERVER, __uuidof(IWICImagingFactory), reinterpret_cast<void**>(&wic))) &&
         SUCCEEDED(wic->CreateStream(&stream)) &&
-        SUCCEEDED(stream->InitializeFromMemory(static_cast<BYTE*>(const_cast<void*>(bytes)), SizeofResource(module, found))) &&
+        SUCCEEDED(stream->InitializeFromMemory(static_cast<BYTE*>(const_cast<void*>(bytes)), size)) &&
         SUCCEEDED(wic->CreateDecoderFromStream(stream, nullptr, WICDecodeMetadataCacheOnDemand, &decoder)) &&
         SUCCEEDED(decoder->GetFrame(0, &frame)) && SUCCEEDED(wic->CreateFormatConverter(&converter)) &&
         SUCCEEDED(converter->Initialize(frame, kWicPbgra, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)) &&
@@ -626,6 +650,51 @@ bool Canvas::picture(const wchar_t* name, const D2D1_RECT_F& r, float t, bool on
         rt_->FillOpacityMask(bitmap, brush_, D2D1_OPACITY_MASK_CONTENT_GRAPHICS, &at, nullptr);
         rt_->SetAntialiasMode(was);
     }
+    return true;
+}
+
+bool Canvas::image(const std::wstring& key, const D2D1_RECT_F& r, float radius)
+{
+    Image* found = nullptr;
+    for (auto& [have, img] : pictures_)
+        if (have == key)
+            found = &img;
+    if (found == nullptr) {
+        pictures_.push_back({key, Image{}});
+        found = &pictures_.back().second;
+        if (key.rfind(L"res:", 0) == 0)
+            load_image(module_, key.c_str() + 4, *found);
+        else
+            load_image_file(key, *found);
+    }
+    if (found->pixels.empty() || bitmap_of(*found) == nullptr)
+        return false;
+    // a square one scaled by WIC to the pixels it's drawn at; another shape cut to a square round its middle (covering `r`)
+    const float iw = static_cast<float>(found->w), ih = static_cast<float>(found->h);
+    ID2D1Bitmap* bitmap = found->bitmap;
+    D2D1_RECT_F source = D2D1::RectF(0, 0, iw, ih);
+    if (std::fabs(iw - ih) <= std::max(iw, ih) * 0.02f) {
+        const UINT pw = static_cast<UINT>(std::lround((r.right - r.left) * scale_)), ph = static_cast<UINT>(std::lround((r.bottom - r.top) * scale_));
+        if (ID2D1Bitmap* sized = pw > 0 && ph > 0 ? sized_of(*found, pw, ph) : nullptr) {
+            bitmap = sized;
+            source = D2D1::RectF(0, 0, static_cast<float>(pw), static_cast<float>(ph));
+        }
+    } else if (iw > ih) {
+        source = D2D1::RectF((iw - ih) / 2, 0, (iw + ih) / 2, ih);
+    } else {
+        source = D2D1::RectF(0, (ih - iw) / 2, iw, (ih + iw) / 2);
+    }
+    ID2D1RoundedRectangleGeometry* shape = nullptr;
+    ID2D1Layer* layer = nullptr;
+    const bool rounded = radius > 0 && SUCCEEDED(d2d_->CreateRoundedRectangleGeometry(D2D1::RoundedRect(r, radius, radius), &shape)) &&
+                         SUCCEEDED(rt_->CreateLayer(&layer));
+    if (rounded)
+        rt_->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape), layer);
+    rt_->DrawBitmap(bitmap, r, 1.0f, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, source);
+    if (rounded)
+        rt_->PopLayer();
+    release(layer);
+    release(shape);
     return true;
 }
 

@@ -93,6 +93,9 @@ public:
     bool picture(const wchar_t* name, const D2D1_RECT_F& r, float t = 0, bool on = true);
     // Its size in pixels (0 x 0: none)
     D2D1_SIZE_U picture_size(const wchar_t* name);
+    // An image covering `r`, its corners rounded `radius`: `key` "res:NAME" (the module's RCDATA resource) or a file's full path
+    // (PNG, JPEG, BMP, ICO; read the first time it's drawn, so a changed file needs a new name). False: no such image.
+    bool image(const std::wstring& key, const D2D1_RECT_F& r, float radius);
     void fill(float x, float y, float w, float h, float r, D2D1_COLOR_F colour);
     void outline(float x, float y, float w, float h, float r, D2D1_COLOR_F colour);
     void line(float x1, float y1, float x2, float y2, D2D1_COLOR_F colour, float width = 1.0f);
@@ -143,6 +146,8 @@ private:
     void load_icons(HMODULE module);
     void load_images(HMODULE module);
     static void load_image(HMODULE module, const wchar_t* name, Image& out);
+    static void load_image_file(const std::wstring& path, Image& out);
+    static void decode(const void* bytes, UINT size, Image& out);
     ID2D1Bitmap* bitmap_of(Image& image);
     ID2D1Bitmap* sized_of(Image& image, UINT w, UINT h);
     Image* named(const wchar_t* name);

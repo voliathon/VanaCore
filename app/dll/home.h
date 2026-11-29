@@ -1,13 +1,15 @@
 #pragma once
-// The app's first view: VanaCore's card over the background picture, its head (the installed VanaCore's version, who made it),
-// tabs under it (FFXI, Graphics, Profiles, Servers, Pivot, Addons, Logs, Settings: home_pages.cpp, home_profiles.cpp,
-// home_servers.cpp, home_addons.cpp, home_settings.cpp; Errors, red, when something's wrong), and a glass bar at the bottom:
-// the profile, the server and START side by side in its middle (VanaCore.exe --retail, or a server's login, with the
-// profile's settings file).
+// The app's first view: VanaCore's card over the background picture. Down its left, the server rail: VanaCore's logo, Retail
+// and each private server the player added (its icon, else its initials), + to add one, and VanaCore's own settings at the
+// foot. Right of it, the server picked: its name and line, its tabs (Overview, Accounts, Addons, Pivot, Graphics; Errors,
+// red, when something's wrong) and their page, and a glass bar at the bottom: the account (a private server's) and START.
+// The pages: home_pages.cpp (Overview, Graphics, Pivot), home_servers.cpp (the servers, Accounts, Add a server: Directory,
+// From an install, By hand), home_addons.cpp, home_settings.cpp and home_profiles.cpp (VanaCore's Settings and Logs; Errors).
 
 #include <windows.h>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,6 +20,9 @@
 #include "ui.h"
 
 namespace vcapp {
+
+// `path`'s ProductVersion (its version resource's string), "" when it has none
+std::wstring product_version(const std::wstring& path);
 
 class Home {
 public:
@@ -34,10 +39,13 @@ private:
         kNone = 0,
         kClose,
         kPlay,
-        kProfile, // the footer's profile button
-        kServer,  // the footer's server button
-        kTab = 10, // + the tab
-        kLocate = 20,
+        kAccount,    // the glass bar's account button
+        kRailAdd,    // the rail's +
+        kRailApp,    // the rail's VanaCore settings
+        kTab = 10,   // + the server's Tab
+        kAddTab = 17, // + the Add a server tab (kDirectory, kInstall, kByHand)
+        kAppTab = 20, // + VanaCore's tab (0 Settings, 1 Logs)
+        kLocate = 24,
         kPad,
         kFfxiFolder,
         kFfxiConfig, // the Graphics tab's: the game's own settings tool
@@ -48,27 +56,33 @@ private:
         kPivotRoot,
         kPivotOpen,
         kGithub = 60,
-        kDiscord, // the FFXI tab's: VanaCore's Discord
-        kNewProfile = 70,
-        kNewServer,  // the Servers tab's: Add Server; the form's Save, Cancel, its text fields (+ the field)
+        kDiscord,     // the Overview's: the server's link (Retail: VanaCore's Discord)
+        kFilesRetail, // the server form's game files: the retail install, its own client, its folder
+        kFilesOwn,
+        kFilesChoose,
+        kScanChoose, // From an install: Choose, Use These
+        kScanUse,
+        kIconChoose, // the server form's icon
+        kNewAccount = 70,
         kFormSave,
         kFormCancel,
-        kFormField,
-        kMenu = 80, // the profile pick-list: + the profile; kMenuManage its last row
+        kFormDelete,
+        kFormField, // + the field (Field)
+        kMenu = 80, // the account pick-list: + the account; kMenuManage its last row
         kMenuManage = 99,
         kRow = 100,
-        kProfileRow = 1000, // the Profiles tab's rows: + row * 8 + part (0 pick, 1 rename, 2 delete, 3 the name's box, 4 shortcut)
-        kDrop = 5000,       // the Graphics tab's drop-downs: + the drop-down
+        kAccountRow = 1000, // the Accounts (Retail: Profiles) tab's rows: + row * 4 + part (0 pick, 1 edit, 2 delete, 3 shortcut)
+        kDrop = 5000,       // the drop-downs: + the drop-down
         kSetting = 5300,    // the Settings tab's rows: + the row
-        kServerMenu = 5400, // the server pick-list: + the server (0 Retail); kServerManage its last row
-        kServerManage = 5499,
-        kServerRow = 5500,  // the Servers tab's rows: + row * 4 + part (0 pick, 1 edit, 2 delete; row 0 Retail)
+        kDirRow = 5400,     // the Directory's Add buttons: + the listing
         kLogsFolder = 5900,
         kFromAshita = 5910, // the Addons tab's: From Ashita, From Windower, Open boot.txt, Open the addons folder
         kFromWindower,
         kOpenBoot,
         kOpenAddons,
         kLogRow = 6000,     // the Logs tab's rows: + the log
+        kRail = 8000,       // the rail's servers: + the server (0 Retail)
+        kAddonRow = 9000,   // the Addons tab's switches: + the addon
         kDropItem = 100000, // the open drop-down's list: + the choice (above them all: the font list has hundreds)
     };
     // the Graphics tab's six (kMode to kBackgroundFps), then the Settings tab's, then the server form's
@@ -79,14 +93,20 @@ private:
         bool sep = false;
         bool header = false; // a group's name over its choices (not one to pick)
     };
-    enum Tab { kFfxi, kGraphics, kProfiles, kServers, kPivot, kAddons, kLogs, kSettings, kErrors, kTabs };
+    // What's right of the rail: a server, Add a server (or Edit), VanaCore's own settings
+    enum View { kServerView, kAddView, kAppView };
+    enum Tab { kOverview, kAccounts, kAddons, kPivot, kGraphics, kConfig, kErrors, kTabs }; // (Config: a private server's own)
+    enum AddTab { kDirectory, kInstall, kByHand };
+    // The text fields: the server form's, then the account form's
+    enum Field { kFieldName, kFieldHost, kFieldLink, kFieldUser, kFieldPassword, kFields };
     // A log file (logs\, chatlogs\: .txt and .csv): its path from the app's folder, when it was last written, its size
     struct Log {
         std::wstring path;
         FILETIME written{};
         unsigned long long bytes = 0;
     };
-    // The FFXI install: its folder and PlayOnline's (the registry's, else what Locate picked), the region's tools
+    // The FFXI install: its folder and PlayOnline's (the registry's, else what Locate picked; a server's own client), the
+    // region's tools
     struct Install {
         std::wstring ffxi, pol, region, pad, config; // (pad: FFXiPadConfig.exe, config: FINAL FANTASY XI Config.exe; "" when there's none)
         bool registry = false;
@@ -96,14 +116,22 @@ private:
         std::wstring name;
         bool on = false;
     };
-    // A profile: its name, and its settings file in the app's folder (vanacore.ini, or vanacore.profile-<n>.ini)
-    struct Profile {
-        std::wstring name, file;
+    // A private server's account: its name, its password sealed for this Windows user (DPAPI, as hex). Retail's are its
+    // profiles (PlayOnline does the login): a name and a settings file of its own (`file`, in VanaCore's folder: vanacore.ini,
+    // vanacore.profile-<n>.ini)
+    struct Account {
+        std::wstring user, sealed, file;
     };
-    // A private server: its host, the account's name, its password (sealed for this Windows user: DPAPI, as hex), the XI Loader
-    // version its login reports ("": Auto, VanaCore's and then the one the server asks for)
+    // A server: Retail (always the first: id "", vanacore.ini, PlayOnline's login) or a private one, servers\<id>\ (its
+    // server.ini, its settings file vanacore.ini, its icon). `version`: the XI Loader version its login reports ("" Auto);
+    // `own`: its own client, `folder` its FINAL FANTASY XI folder (else the retail install); `icon`: "res:NAME", a full path, or "".
     struct Server {
-        std::wstring host, user, sealed, version;
+        std::wstring id, name, host, version, link, icon, folder;
+        bool own = false;
+        std::vector<Account> accounts;
+        int account = 0;
+        std::uint32_t colour = 0x3E5CB3, ink = 0xFFFFFF; // its initials' tile (no icon)
+        bool retail() const { return id.empty(); }
     };
     // Something wrong, on the Errors tab: a line, more about it, and what fixes it (a hit, kNone: nothing to press)
     struct Error {
@@ -111,14 +139,28 @@ private:
         int fix = kNone;
         std::wstring fix_label;
     };
+    // An addon or plugin of VanaCore's collection: its name (its folder's, its .dll's), its kind (ashita, windower, vanacore),
+    // and whether the server's boot script loads it
+    struct Addon {
+        std::wstring name, kind;
+        bool plugin = false, on = false;
+    };
+    // What From an install found in another launcher's folder
+    struct Scan {
+        std::wstring root, name, ffxi, host, version, xiloader, pivot_root;
+        std::vector<std::wstring> overlays;
+        std::vector<std::shared_ptr<migrate::Found>> installs; // its Ashita and Windower, their addons copied after Save
+        int addons = 0, plugins = 0;
+    };
 
+    void draw_rail();
+    void draw_head();
     void draw_tabs(float x, float y);
     void draw_footer();
     D2D1_RECT_F draw_picker(float left, float w, float mid, std::wstring name, int hit, bool open);
     void draw_menu();
-    void draw_list(int anchor, const std::vector<std::wstring>& names, const std::vector<std::wstring>& details, int picked, int first,
-                   int manage, const wchar_t* manage_label);
     void draw_tip();
+    void server_tile(const Server& s, const D2D1_RECT_F& r, float radius); // its icon, else its initials on its colour
     void tip(int hit, const std::wstring& text) { tips_.push_back({hit, text}); }
     void render();
     void press(int hit);
@@ -127,8 +169,9 @@ private:
     static LRESULT CALLBACK proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
     LRESULT handle(UINT message, WPARAM wparam, LPARAM lparam);
     void mouse(UINT message, LPARAM lparam);
+    void wheel(WPARAM wparam, LPARAM lparam);
 
-    // home_pages.cpp: what's installed, the settings files, and the FFXI, Graphics and Pivot pages
+    // home_pages.cpp: what's installed, the settings files, and the Overview, Graphics and Pivot pages
     void detect();
     void load_pivot();
     void save_pivot();
@@ -139,7 +182,7 @@ private:
     void locate();
     void open(const std::wstring& what, const wchar_t* args = nullptr);
     void draw_page(const D2D1_RECT_F& r);
-    void page_ffxi(const D2D1_RECT_F& r);
+    void page_overview(const D2D1_RECT_F& r);
     void page_graphics(const D2D1_RECT_F& r);
     void page_pivot(const D2D1_RECT_F& r);
     void fact(float x, float cy, bool ok, const std::wstring& title, const std::wstring& detail, float room);
@@ -163,49 +206,46 @@ private:
         bool applied = false; // (kDone: the head's version read again)
     };
     void check_update();
-    bool draw_update(float w, float h, float mid);
+    bool draw_update(float x, float w, float h, float mid);
     bool updating() const;
     bool up_to_date() const;
     void updated();
     void reload_version();
 
-    // home_profiles.cpp: the profiles, the Profiles and Errors pages
-    void load_profiles();
-    void save_profiles();
-    void use_profile(int index);
-    void new_profile();
-    void delete_profile(int index);
-    void start_rename(int index);
-    void make_shortcut(int index);
-    void end_rename(bool keep);
-    bool rename_key(UINT message, WPARAM wparam);
-    std::wstring unique_name(const std::wstring& name, int except) const;
-    std::vector<Error> errors() const;
-    void page_profiles(const D2D1_RECT_F& r);
-    void page_errors(const D2D1_RECT_F& r);
-    bool press_profiles(int hit);
-    void load_logs();
-    void page_logs(const D2D1_RECT_F& r);
-
-    // home_servers.cpp: the servers ([app.servers]: Retail first, always, then the private ones), the Servers tab and its form,
-    // and START's arguments for the one picked
+    // home_servers.cpp: the servers ([app.servers]: their folders in order, [app] server the one picked), their accounts,
+    // the Accounts page, Add a server (the directory, another launcher's install, by hand) and Edit, and START's arguments
     void load_servers();
     void save_servers();
+    void save_server(const Server& s);
     void use_server(int index);
-    std::wstring server_name(int index) const;
-    void delete_server(int index);
-    void open_form(int index);
+    void use_account(int index);
+    std::vector<std::wstring> settings_files(bool retail_install) const; // every server's (and Retail profile's) file
+    void make_shortcut(int index);
+    Server& current() { return servers_[server_]; }
+    const Server& current() const { return servers_[server_]; }
+    std::wstring server_ini(const Server& s) const; // its settings file, full path
+    std::wstring server_dir(const Server& s) const;
+    void open_add();
+    void open_config();
     void close_form(bool save);
+    void delete_server();
     bool form_key(UINT message, WPARAM wparam);
     bool form_ready() const;
     std::vector<Choice> version_choices() const;
-    void draw_text_field(int field, const D2D1_RECT_F& box, const std::wstring& text, const wchar_t* hint, bool secret);
-    void page_servers(const D2D1_RECT_F& r);
+    std::wstring& field_text(int field);
+    void draw_text_field(int field, const D2D1_RECT_F& box, const wchar_t* hint, bool secret);
+    void page_accounts(const D2D1_RECT_F& r);
+    void page_directory(const D2D1_RECT_F& r);
+    void page_install(const D2D1_RECT_F& r);
     void page_server_form(const D2D1_RECT_F& r);
+    void scan_install(const std::wstring& root);
+    void choose_icon();
+    void choose_client();
     bool press_servers(int hit);
     bool server_args(std::wstring& args);
 
-    // home_addons.cpp: the Addons tab, Ashita's or Windower's addons, plugins and boot script brought over (migrate.h)
+    // home_addons.cpp: the Addons tab (the collection, a switch each for the server's boot script), Ashita's or Windower's
+    // addons, plugins and boot script brought over (migrate.h)
     struct Migration {
         std::mutex mutex;
         std::atomic<bool> running{false};
@@ -215,18 +255,30 @@ private:
         std::atomic<float> progress{0};
         migrate::Result result;
     };
-    void count_addons();
+    std::wstring boot_name(const Server& s) const;
+    void ensure_boot(const Server& s, bool fresh);
+    void load_addons();
+    void toggle_addon(int index);
     void start_migrate(migrate::Kind kind);
+    void run_migrate(std::vector<std::shared_ptr<migrate::Found>> found, const std::wstring& boot);
     void page_addons(const D2D1_RECT_F& r);
     bool press_addons(int hit);
 
-    // home_settings.cpp: the Settings tab, VanaCore's settings in sections and what's installed, scrolled by the wheel
+    // home_settings.cpp: VanaCore's Settings tab, its settings in sections and what's installed, scrolled by the wheel (the
+    // view's ini_get reads vanacore.ini, its ini_set writes every server's file)
     void page_settings(const D2D1_RECT_F& r);
     bool press_settings(int hit);
     std::vector<Choice> font_choices() const;
 
+    // home_profiles.cpp: the Errors and Logs pages
+    std::vector<Error> errors() const;
+    void page_errors(const D2D1_RECT_F& r);
+    bool press_logs(int hit);
+    void load_logs();
+    void page_logs(const D2D1_RECT_F& r);
+
     const VanaCoreAppHost& host_;
-    std::wstring dir_, app_ini_, ini_; // the app's folder, its vanacore.ini (the app's own [app] keys), the profile's file
+    std::wstring dir_, app_ini_, ini_; // the app's folder, its vanacore.ini (Retail's, and the app's own [app] keys), the server's file
     std::wstring game_;                // VanaCore.exe beside the app, "" when it isn't there
     std::wstring vanacore_;            // its version (VanaCore.Core.dll's ProductVersion), "" when it has none
     std::wstring error_;               // what went wrong starting it (the Errors tab says)
@@ -237,28 +289,31 @@ private:
     bool pivot_on_ = false;
     std::vector<Overlay> overlays_;
     int pivot_scroll_ = 0;
-    std::vector<Profile> profiles_;
-    int profile_ = 0, profile_scroll_ = 0;
-    std::vector<Server> servers_;
-    int server_ = 0, server_scroll_ = 0; // the one START uses (0 Retail, then servers_[n - 1]), the tab's list scrolled
-    bool server_menu_ = false;           // the footer's server pick-list is open
-    int editing_ = -2;                   // the form: -2 shut, -1 a new server, else the server (servers_[editing_])
-    Server form_;                        // what the form has (its password in form_password_, plain, till it's saved)
-    std::wstring form_password_;
-    int field_ = 0;                      // the form's field being typed in: 0 host, 1 user, 2 password; -1 none
+    std::vector<Server> servers_; // Retail first
+    int server_ = 0, rail_scroll_ = 0, account_scroll_ = 0, dir_scroll_ = 0;
+    View view_ = kServerView;
+    Tab tab_ = kOverview;
+    int add_tab_ = kDirectory, app_tab_ = 0;
+    // the server form (Add a server, the Config tab): what it has, which server it edits (-1 a new one), where it was filled from
+    Server form_;
+    int editing_ = -1;
+    std::wstring source_;
+    std::shared_ptr<Scan> scan_, import_; // From an install: what was found; what Use These brought to the form
+    // the account form: -2 shut, -1 a new account, else the account being edited; its name and password (plain, till saved)
+    int account_form_ = -2;
+    std::wstring account_user_, account_password_;
+    int field_ = -1; // the field being typed in (Field), -1 none
+    std::wstring note_; // the Profiles tab's line after something was done (a shortcut made), till the tab's left
     std::vector<Log> logs_; // newest first, read again each time the tab opens
     int logs_scroll_ = 0;
     int settings_scroll_ = 0; // the Settings tab scrolled this many DIPs (clamped when drawn)
     mutable std::vector<Choice> fonts_; // the addon windows' font's choices, read from the font folders once
     std::shared_ptr<Migration> migration_ = std::make_shared<Migration>(); // (shared with its thread)
-    int have_addons_[2] = {}, have_plugins_[2] = {}, boot_loads_ = 0; // the Addons tab's counts (ashita, windower), read as it opens
-    int renaming_ = -1; // the profile whose name is being typed, -1: none
-    std::wstring typed_;
-    std::wstring note_; // the Profiles tab's line after something was done (a shortcut made), till the tab's left
-    bool menu_ = false; // the footer's pick-list is open
-    int drop_ = -1, drop_scroll_ = 0; // the Graphics tab's open drop-down (-1: none), its list scrolled this many rows
+    std::vector<Addon> addons_; // the Addons tab's list, read as it opens and as the server changes
+    int addons_scroll_ = 0;
+    bool menu_ = false; // the glass bar's account pick-list is open
+    int drop_ = -1, drop_scroll_ = 0; // the open drop-down (-1: none), its list scrolled this many rows
     D2D1_RECT_F drop_at_[kDrops] = {};
-    Tab tab_ = kFfxi;
     HWND window_ = nullptr;
     ui::Canvas canvas_;
     ui::Hits<int> hits_;

@@ -1,4 +1,4 @@
-// The Settings tab: what's installed (About), then VanaCore's settings in the profile's file, a section each (its heading,
+// VanaCore's Settings tab (the rail's gear): what's installed (About), then VanaCore's settings (read from vanacore.ini, written to every server's file), a section each (its heading,
 // then its rows: switches two a row, the name and the switch at the column's right; a drop-down across). Scrolled by the
 // wheel when it's taller than the page.
 #include "home.h"

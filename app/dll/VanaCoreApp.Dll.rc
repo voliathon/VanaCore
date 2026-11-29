@@ -9,6 +9,8 @@ BACKDROP RCDATA "..\\res\\background.jpg"
 SYMBOLS RCDATA "..\\res\\symbols.ttf"
 // the Play button's: PT Serif Bold (OFL, res\ptserif_OFL.txt) cut to Latin-1 and punctuation (fontTools' pyftsubset)
 SERIF RCDATA "..\\res\\ptserif_bold.ttf"
+// the server directory's icons (home_servers.cpp's kListings): CatsEyeXI's gem, from its logo
+SERVER_CATSEYEXI RCDATA "..\\res\\server_catseyexi.png"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION VCAPP_DLL_VERSION_NUM

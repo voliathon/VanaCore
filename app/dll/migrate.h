@@ -56,9 +56,10 @@ struct Result {
     bool boot_failed = false;                              // boot.txt couldn't be written
 };
 
-// Copies what `found` has into `vanacore`'s folders and adds its lines to scripts\boot.txt. `step` is told each part as it
-// starts (its name, how many parts are done, of how many). Runs on any thread.
-Result run(const Found& found, const std::wstring& vanacore, const std::function<void(const std::wstring&, int, int)>& step);
+// Copies what `found` has into `vanacore`'s folders and adds its lines to the boot script scripts\<boot> (a server's own:
+// [addons] boot=). `step` is told each part as it starts (its name, how many parts are done, of how many). Runs on any thread.
+Result run(const Found& found, const std::wstring& vanacore, const std::function<void(const std::wstring&, int, int)>& step,
+           const std::wstring& boot = L"boot.txt");
 
 const wchar_t* name_of(Kind kind);
 

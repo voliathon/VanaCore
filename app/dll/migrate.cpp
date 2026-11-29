@@ -425,10 +425,11 @@ bool is_wait(const std::string& line)
     return c == "/wait" || c == "/sleep" || c == "/pause" || c == "//wait";
 }
 
-// found's lines added to scripts\boot.txt (those it doesn't have: a load of the same addon or plugin, the same line)
-void add_to_boot(const Found& found, const std::wstring& vanacore, Result& r)
+// found's lines added to the boot script scripts\<boot_name> (those it doesn't have: a load of the same addon or plugin, the
+// same line)
+void add_to_boot(const Found& found, const std::wstring& vanacore, const std::wstring& boot_name, Result& r)
 {
-    const std::wstring scripts = vanacore + L"\\scripts", boot = scripts + L"\\boot.txt";
+    const std::wstring scripts = vanacore + L"\\scripts", boot = scripts + L"\\" + boot_name;
     std::string text;
     const bool had = read_file(boot, text);
     std::set<std::string> keys, seen;
@@ -552,7 +553,8 @@ bool find(Kind kind, const std::wstring& picked, const std::wstring& vanacore, F
     return true;
 }
 
-Result run(const Found& found, const std::wstring& vanacore, const std::function<void(const std::wstring&, int, int)>& step)
+Result run(const Found& found, const std::wstring& vanacore, const std::function<void(const std::wstring&, int, int)>& step,
+           const std::wstring& boot)
 {
     Result r;
     const std::wstring kind = found.kind == Kind::Ashita ? L"ashita" : L"windower";
@@ -577,8 +579,8 @@ Result run(const Found& found, const std::wstring& vanacore, const std::function
     for (const std::wstring& s : found.scripts)
         if (!same(s, L"boot.txt") && copy_file(found.root + L"\\scripts\\" + s, vanacore + L"\\scripts\\" + s, r))
             ++r.scripts;
-    step(L"boot.txt", done++, total);
-    add_to_boot(found, vanacore, r);
+    step(boot, done++, total);
+    add_to_boot(found, vanacore, boot, r);
     step(L"", done, total);
     return r;
 }

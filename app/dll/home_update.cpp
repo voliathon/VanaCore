@@ -224,10 +224,11 @@ void Home::check_update()
     }).detach();
 }
 
-// The update's line and bar in the glass bar while it runs (true: the footer's profile and START hidden); after it, a line
+// The update's line and bar in the glass bar while it runs (true: the footer's account and START hidden); after it, a line
 // under them only when it failed (done: the head's UP TO DATE pill)
-bool Home::draw_update(float w, float h, float mid)
+bool Home::draw_update(float x, float w, float h, float mid)
 {
+    const float cx = x + w / 2; // (the glass bar's middle: right of the server rail)
     std::wstring line;
     Update::Stage stage;
     {
@@ -242,13 +243,13 @@ bool Home::draw_update(float w, float h, float mid)
     if (busy) {
         constexpr float bw = 300;
         const bool bar = stage != Update::kChecking; // (the download's share; full while it installs)
-        canvas_.text_centred(line, ui::Font::Body, w / 2, bar ? mid - 10 : mid, ui::rgb(ui::pal::white));
+        canvas_.text_centred(line, ui::Font::Body, cx, bar ? mid - 10 : mid, ui::rgb(ui::pal::white));
         if (bar)
-            canvas_.bar(w / 2 - bw / 2, mid + 10, bw, stage == Update::kDownloading ? update_->progress.load() : 1.0f);
+            canvas_.bar(cx - bw / 2, mid + 10, bw, stage == Update::kDownloading ? update_->progress.load() : 1.0f);
         return true;
     }
     if (!line.empty())
-        canvas_.text_centred(line, ui::Font::Small, w / 2, h - 12,
+        canvas_.text_centred(line, ui::Font::Small, cx, h - 12,
                              ui::rgb(stage == Update::kFailed ? ui::pal::rose : kUpdateColour));
     return false;
 }

@@ -46,17 +46,40 @@ The exe stays the same signed file while `VCAPP_EXE_VERSION` is the last publish
 exe again and only the DLL is new. Raise `VCAPP_EXE_VERSION` when the exe has to change, and always with
 `VANACOREAPP_API` (the workflow stops if the API changed and the exe's version didn't).
 
-## Servers tab
+## Servers
 
-Retail first, always (PlayOnline as installed, with its own login: `VanaCore.exe --retail`), then the private servers the
-player adds: Host, Username, Password and the XI Loader version (Auto, or 3.0.0 down to 2.0.0). A private server is VanaCore's
-own login, as XI Loader does it: `VanaCore.exe --server <host> --user <user> --password <password>`, `--loginversion` for a
-version picked (Auto: VanaCore's, then the one the server asks for), `--lang JP` or `EU` for such an install, with the
-profile's `--ini`. The footer picks one between the profile and START.
+The rail down the left picks the server, and everything right of it is that server's: its Overview, Accounts, Addons, Pivot
+and Graphics, and START. Retail is always first (PlayOnline as installed, with its own login: `VanaCore.exe --retail`).
+PlayOnline does Retail's login, so in place of accounts it has profiles, picked beside START the same way: a name and a
+settings file each (`vanacore.ini`, always there, then `vanacore.profile-<n>.ini`, each made as a copy of the one in use),
+listed in `[app.profiles]` as `<n>=<name>|<file>`, `[app] profile` the one picked; START passes `--ini <file>`, and each can
+have a desktop shortcut. The gear at the rail's foot is VanaCore's own Settings (written to every server's and profile's
+settings file) and Logs.
 
-They're kept in the App's `vanacore.ini` as `[app.servers]` `<n>=<host>|<user>|<version>|<password>`, the password sealed
-for the Windows user (DPAPI, as hex: another user or PC can't open it, and the form asks for it again), and `[app] server`
-the one in use (0 Retail). Pivot is its own tab, the same for each server.
+A private server lives in `servers\<id>\`:
+
+- `server.ini`: `[server]` name, host, version (the XI Loader version its login reports; empty: Auto), link, icon, files
+  (`own` or `retail`), folder (its own client's FINAL FANTASY XI folder) and account (the one picked); `[accounts]`
+  `<n>=<user>|<password>`, the password sealed for the Windows user (DPAPI, as hex: another user or PC can't open it, and
+  the account asks for it again).
+- `vanacore.ini`: its settings file, a copy of Retail's when it's made, without the App's `[app]` sections. Its own client's
+  `[client] pol=` and `ffxi=` are set in it; on the retail install they're taken out (the registry's).
+- its icon, copied in (`icon-<n>.png`).
+
+The App's `vanacore.ini` lists them in order in `[app.servers]` (`<n>=<id>`), and `[app] server` is the one picked (empty:
+Retail). START logs in as XI Loader does: `VanaCore.exe --server <host> --user <user> --password <password>`,
+`--loginversion` for a version picked, `--lang JP` or `EU` for such an install, `--ini servers\<id>\vanacore.ini`.
+
+Add a server (the rail's +) fills the form from the directory (`kListings` in `dll\home_servers.cpp`, icons as
+`SERVER_*` resources), from another launcher's folder (its FINAL FANTASY XI, `xiloader.exe`'s version, its Ashita boot
+configs' `--server`, `polplugins\DATs` overlays for Pivot, and its Ashita and Windower addons, copied over by
+`migrate.h` when it's saved), or by hand.
+
+Addons: one collection for every server (`addons\ashita`, `addons\windower`, `addons\vanacore`, `plugins\...`), and each
+server picks what loads at its start. Its settings file's `[addons] boot=boot.<id>.txt` names its own boot script
+(`scripts\boot.<id>.txt`, made as a copy of Retail's `boot.txt`), which VanaCore runs in place of `boot.txt`. The Addons
+tab's switches add or take out its `/addon load <name> <kind>` (`/plugin load`) lines; From Ashita / From Windower add to
+the collection and put the loads in the server's script.
 
 ## Addons tab
 

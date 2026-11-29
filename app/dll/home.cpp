@@ -17,8 +17,10 @@ namespace vcapp {
 
 namespace {
 
-// the head at the top, the tabs and their page under it, the glass bar (kBar tall) the card's width at the bottom
-constexpr float kW = 640, kH = 480, kPad = 26, kLogo = 56, kBar = 86, kPlayW = 140, kPlayH = 42;
+// the rail down the left (kRail wide), the head right of it, the tabs and their page under it, the glass bar (kBar tall)
+// at the bottom right of the rail
+constexpr float kW = 640, kH = 480, kRailW = 68, kHead = 64, kBar = 86, kPlayW = 140, kPlayH = 42;
+constexpr float kRailTop = 60, kRailRow = 44, kRailBottom = kH - 54; // the rail's servers, a row each, the gear under them
 constexpr std::uint32_t kVersionColour = 0xF3DE9C; // the head's version: a light yellow
 constexpr wchar_t kClass[] = L"VanaCoreApp.Home";
 constexpr UINT_PTR kTipTimer = 1;
@@ -32,7 +34,34 @@ HMODULE self()
     return module;
 }
 
-// `path`'s ProductVersion (its version resource's string), "" when it has none
+std::wstring upper(std::wstring s)
+{
+    for (wchar_t& c : s)
+        c = static_cast<wchar_t>(towupper(c));
+    return s;
+}
+
+// A name's initials: two words' first letters, else its first two letters
+std::wstring initials_of(const std::wstring& name)
+{
+    std::vector<std::wstring> words;
+    std::wstring word;
+    for (const wchar_t c : name + L" ") {
+        if (iswspace(c)) {
+            if (!word.empty())
+                words.push_back(word);
+            word.clear();
+        } else {
+            word += c;
+        }
+    }
+    if (words.empty())
+        return L"?";
+    return upper(words.size() > 1 ? std::wstring{words[0][0], words[1][0]} : words[0].substr(0, 2));
+}
+
+} // namespace
+
 std::wstring product_version(const std::wstring& path)
 {
     DWORD ignored = 0;
@@ -57,8 +86,6 @@ std::wstring product_version(const std::wstring& path)
     return text;
 }
 
-} // namespace
-
 Home::Home(const VanaCoreAppHost& host) : host_(host), dir_(host.dir), app_ini_(dir_ + L"\\vanacore.ini"), ini_(app_ini_)
 {
     if (GetFileAttributesW((dir_ + L"\\VanaCore.exe").c_str()) != INVALID_FILE_ATTRIBUTES)
@@ -66,8 +93,7 @@ Home::Home(const VanaCoreAppHost& host) : host_(host), dir_(host.dir), app_ini_(
     reload_version();
     if (!game_.empty()) // VanaCore's addon and plugin folders, each with its README, where they aren't there
         vanacore::folders::make(dir_, [](const std::wstring&) {});
-    load_profiles(); // (its file: ini_)
-    load_servers();
+    load_servers(); // (the one picked: its file is ini_)
     detect();
     load_pivot();
     if (!errors().empty())
@@ -81,20 +107,24 @@ void Home::reload_version()
 
 bool Home::can_play() const
 {
-    return !game_.empty() && !install_.pol.empty() &&
-           (_wcsicmp(profiles_[profile_].file.c_str(), L"vanacore.ini") == 0 || GetFileAttributesW(ini_.c_str()) != INVALID_FILE_ATTRIBUTES);
+    const Server& s = current();
+    const bool settings = GetFileAttributesW(server_ini(s).c_str()) != INVALID_FILE_ATTRIBUTES ||
+                          (s.retail() && _wcsicmp(server_ini(s).c_str(), app_ini_.c_str()) == 0); // (no vanacore.ini: VanaCore's defaults, fine)
+    return !game_.empty() && !install_.pol.empty() && !s.accounts.empty() && settings;
 }
 
-// VanaCore.exe --retail (PlayOnline as installed), or a private server's login (home_servers.cpp), with the profile's settings
-// file (--ini; none for vanacore.ini); Windows asks for administrator rights as its manifest says
+// VanaCore.exe --retail (PlayOnline as installed), or a private server's login (home_servers.cpp), with the server's settings
+// file (--ini; none for Retail's vanacore.ini); Windows asks for administrator rights as its manifest says
 bool Home::play()
 {
-    const std::wstring& file = profiles_[profile_].file;
+    const Server& s = current();
     std::wstring args = L"--retail";
-    if (server_ > 0 && !server_args(args))
+    if (!s.retail() && !server_args(args))
         return false;
-    if (_wcsicmp(file.c_str(), L"vanacore.ini") != 0)
-        args += L" --ini \"" + file + L"\"";
+    if (!s.retail())
+        args += L" --ini \"servers\\" + s.id + L"\\vanacore.ini\"";
+    else if (!s.accounts.empty() && _wcsicmp(s.accounts[s.account].file.c_str(), L"vanacore.ini") != 0)
+        args += L" --ini \"" + s.accounts[s.account].file + L"\""; // (Retail's profile)
     struct Wipe { // (the password's in it)
         std::wstring& s;
         ~Wipe() { SecureZeroMemory(s.data(), s.size() * sizeof(wchar_t)); }
@@ -109,7 +139,7 @@ bool Home::play()
     if (ShellExecuteExW(&info))
         return true;
     const DWORD error = GetLastError();
-    error_ = error == ERROR_CANCELLED ? L"Windows asked for administrator rights and they weren't given. VanaCore needs them to start PlayOnline: press START again and choose Yes."
+    error_ = error == ERROR_CANCELLED ? L"Windows asked for administrator rights and they weren't given. VanaCore needs them to start the game: press START again and choose Yes."
                                      : L"Windows couldn't start " + game_ + L" (error " + std::to_wstring(error) + L"). Check it's there and that nothing (an antivirus) is holding it.";
     return false;
 }
@@ -121,42 +151,21 @@ void Home::render()
     hits_.clear();
     tips_.clear();
     canvas_.card(0);
-    const D2D1_RECT_F glass = D2D1::RectF(0, kH - kBar, kW, kH);
+    const D2D1_RECT_F glass = D2D1::RectF(kRailW, kH - kBar, kW, kH);
     canvas_.backdrop(&glass);
-    const float x = kPad, right = kW - kPad;
-    // the head: the logo, the name, and under it the installed VanaCore's version (light yellow) and who made it
-    canvas_.logo(x - 4, kPad + 25 - kLogo / 2, kLogo);
-    const float tx = x - 4 + kLogo + 14, sy = kPad + 37;
-    canvas_.text(L"VanaCore", ui::Font::Title, tx, kPad + 13, ui::rgb(ui::pal::white));
-    float bx = tx;
-    if (!vanacore_.empty()) {
-        const std::wstring version = L"v" + vanacore_, dash = L"  -  ";
-        canvas_.text(version, ui::Font::Small, bx, sy, ui::rgb(kVersionColour));
-        bx += canvas_.text_width(version, ui::Font::Small);
-        if (up_to_date()) { // (home_update.cpp found nothing newer, or just updated it): a green pill beside the version
-            const std::wstring pill = L"UP TO DATE";
-            const float pw = canvas_.text_width(pill, ui::Font::Label) + 16, ph = 18, px = bx + 8;
-            canvas_.fill(px, sy - ph / 2, pw, ph, ph / 2, ui::rgb(ui::pal::teal, 0.18f));
-            canvas_.outline(px, sy - ph / 2, pw, ph, ph / 2, ui::rgb(ui::pal::teal, 0.6f));
-            canvas_.text_centred(pill, ui::Font::Label, px + pw / 2, sy, ui::rgb(ui::pal::teal));
-            bx = px + pw - 4;
-        }
-        canvas_.text(dash, ui::Font::Small, bx, sy, ui::rgb(ui::pal::dim));
-        bx += canvas_.text_width(dash, ui::Font::Small);
-    }
-    canvas_.text(L"by: Vekien & Carver", ui::Font::Small, bx, sy, ui::rgb(ui::pal::text2));
-    const float cx = right - 4, cy = kPad + 12;
-    canvas_.close_x(cx, cy, hover_ == kClose);
-    hits_.add(kClose, D2D1::RectF(cx - 13, cy - 13, cx + 13, cy + 13));
-    // the tabs under the logo, their page under them
     if (tab_ == kErrors && errors().empty())
-        tab_ = kFfxi;
-    draw_tabs(x - 4, kPad + kLogo + 16);
-    draw_page(D2D1::RectF(x - 8, kPad + kLogo + 50, right + 8, kH - kBar - 14));
+        tab_ = kOverview;
+    draw_rail();
+    draw_head();
+    // the tabs under the head, their page under them
+    draw_tabs(kRailW + 16, kHead);
+    draw_page(D2D1::RectF(kRailW + 12, kHead + 36, kW - 12, kH - kBar - 12));
     draw_footer();
-    if (menu_ || server_menu_)
+    if (menu_)
         draw_menu();
-    if (drop_ >= 0 && (tab_ == kGraphics || tab_ == kSettings || (tab_ == kServers && editing_ >= -1)))
+    const bool drops = (view_ == kServerView && tab_ == kGraphics) || (view_ == kAppView && app_tab_ == 0) ||
+                       (view_ == kAddView && add_tab_ == kByHand) || (view_ == kServerView && tab_ == kConfig);
+    if (drop_ >= 0 && drops)
         draw_drop();
     else
         drop_ = -1;
@@ -164,26 +173,146 @@ void Home::render()
     canvas_.end();
 }
 
-// The glass bar: the profile, the server and START side by side in its middle
+// A server's tile: its icon, else its initials on its colour
+void Home::server_tile(const Server& s, const D2D1_RECT_F& r, float radius)
+{
+    if (!s.icon.empty() && canvas_.image(s.icon, r, radius))
+        return;
+    const float w = r.right - r.left;
+    canvas_.fill(r.left, r.top, w, r.bottom - r.top, radius, ui::rgb(s.colour));
+    canvas_.text_centred(s.retail() ? L"R" : initials_of(s.name), w > 44 ? ui::Font::Big : ui::Font::Button, (r.left + r.right) / 2,
+                         (r.top + r.bottom) / 2, ui::rgb(s.ink));
+}
+
+// The rail: VanaCore's logo, each server (the picked one square-ish with a bar and a ring, the rest round), + to add one, and
+// VanaCore's own settings at the foot; the wheel scrolls the servers when there are more than fit
+void Home::draw_rail()
+{
+    canvas_.clip(D2D1::RectF(0, 0, kRailW, kH)); // (a round rectangle cut at the rail's edge: the card's corners kept)
+    canvas_.fill(0, 0, kRailW + 20, kH, ui::kRadius, ui::rgb(0x060810, 0.55f));
+    canvas_.unclip();
+    canvas_.line(kRailW - 0.5f, 0, kRailW - 0.5f, kH, ui::rgb(ui::pal::white, 0.06f));
+    const float mx = kRailW / 2;
+    canvas_.logo(mx - 17, 12, 34);
+    canvas_.line(mx - 15, 54.5f, mx + 15, 54.5f, ui::rgb(ui::pal::white, 0.1f));
+    const int count = static_cast<int>(servers_.size()) + 1, rows = static_cast<int>((kRailBottom - kRailTop) / kRailRow);
+    rail_scroll_ = std::max(0, std::min(rail_scroll_, count - rows));
+    canvas_.clip(D2D1::RectF(0, kRailTop, kRailW, kRailBottom));
+    for (int k = 0; k < rows && rail_scroll_ + k < count; ++k) {
+        const int i = rail_scroll_ + k;
+        const float cy = kRailTop + k * kRailRow + kRailRow / 2;
+        const D2D1_RECT_F t = D2D1::RectF(mx - 19, cy - 19, mx + 19, cy + 19);
+        if (i == static_cast<int>(servers_.size())) { // +: Add a server
+            const bool on = view_ == kAddView, over = hover_ == kRailAdd;
+            if (on)
+                canvas_.fill(0, cy - 13, 4, 26, 2, ui::rgb(ui::pal::white));
+            canvas_.fill(t.left, t.top, 38, 38, 19, ui::rgb(ui::pal::teal, on ? 0.2f : over ? 0.12f : 0.04f));
+            canvas_.outline(t.left + 0.5f, t.top + 0.5f, 37, 37, 18.5f, ui::rgb(ui::pal::white, on || over ? 0.4f : 0.22f));
+            canvas_.glyph(ui::icon::add, ui::Font::IconBig, mx, cy, ui::rgb(ui::pal::teal));
+            hits_.add(kRailAdd, t);
+            tip(kRailAdd, L"Add a server");
+            continue;
+        }
+        const Server& s = servers_[i];
+        const bool on = view_ == kServerView && i == server_, over = hover_ == kRail + i;
+        if (on)
+            canvas_.fill(0, cy - 13, 4, 26, 2, ui::rgb(ui::pal::white));
+        else if (over)
+            canvas_.fill(0, cy - 5, 4, 10, 2, ui::rgb(ui::pal::white, 0.6f));
+        server_tile(s, t, on || over ? 11.0f : 19.0f);
+        if (on)
+            canvas_.outline(t.left - 2, t.top - 2, 42, 42, 13, ui::rgb(0x5FF0FF, 0.85f));
+        if (s.own && GetFileAttributesW((s.folder + L"\\FFXiMain.dll").c_str()) == INVALID_FILE_ATTRIBUTES) { // (its game files are gone)
+            canvas_.disc(t.right - 2, t.top + 2, 6.5f, ui::rgb(ui::pal::ink));
+            canvas_.disc(t.right - 2, t.top + 2, 4.5f, ui::rgb(ui::pal::rose));
+        }
+        hits_.add(kRail + i, t);
+        tip(kRail + i, s.name);
+    }
+    canvas_.unclip();
+    if (count > rows) { // where in the list
+        const float h = kRailBottom - kRailTop;
+        canvas_.fill(kRailW - 4, kRailTop + h * rail_scroll_ / count, 2, std::max(12.0f, h * rows / count), 1, ui::rgb(ui::pal::white, 0.25f));
+    }
+    // VanaCore's own settings and logs
+    const float gy = kH - 32;
+    const bool on = view_ == kAppView, over = hover_ == kRailApp;
+    const D2D1_RECT_F g = D2D1::RectF(mx - 19, gy - 19, mx + 19, gy + 19);
+    if (on)
+        canvas_.fill(0, gy - 12, 4, 24, 2, ui::rgb(ui::pal::white));
+    if (on || over)
+        canvas_.fill(g.left, g.top, 38, 38, 10, ui::rgb(ui::pal::white, on ? 0.12f : 0.07f));
+    canvas_.glyph(ui::icon::settings, ui::Font::IconBig, mx, gy, ui::rgb(on || over ? ui::pal::white : ui::pal::dim));
+    hits_.add(kRailApp, g);
+    tip(kRailApp, L"VanaCore settings and logs");
+}
+
+// The head right of the rail: the server's tile, name and line; Add a server's, or VanaCore's own
+void Home::draw_head()
+{
+    const float x = kRailW + 20, right = kW - 14;
+    float tx = x;
+    std::wstring title, line;
+    const Server& s = current();
+    if (view_ == kServerView) {
+        server_tile(s, D2D1::RectF(x, 15, x + 34, 49), 9);
+        tx = x + 46;
+    }
+    if (view_ == kServerView) {
+        title = s.name;
+        line = s.retail() ? L"PlayOnline as installed, with its own login"
+                          : s.host + L"  \x00B7  XI Loader " + (s.version.empty() ? L"Auto" : s.version) + L"  \x00B7  " +
+                                (s.own ? L"its own client" : L"the retail install");
+    } else if (view_ == kAddView) {
+        title = L"Add a server";
+        line = L"From the directory, another launcher\x2019s install, or by hand";
+    } else {
+        title = L"VanaCore";
+    }
+    const float room = right - 30 - tx;
+    canvas_.text(canvas_.fit(title, ui::Font::Title, room, false), ui::Font::Title, tx, 25, ui::rgb(ui::pal::white));
+    if (view_ == kAppView) { // the installed VanaCore's version (light yellow), UP TO DATE, who made it
+        float bx = tx;
+        const float sy = 46;
+        if (!vanacore_.empty()) {
+            const std::wstring version = L"v" + vanacore_, dash = L"  -  ";
+            canvas_.text(version, ui::Font::Small, bx, sy, ui::rgb(kVersionColour));
+            bx += canvas_.text_width(version, ui::Font::Small);
+            if (up_to_date()) {
+                const std::wstring pill = L"UP TO DATE";
+                const float pw = canvas_.text_width(pill, ui::Font::Label) + 16, ph = 18, px = bx + 8;
+                canvas_.fill(px, sy - ph / 2, pw, ph, ph / 2, ui::rgb(ui::pal::teal, 0.18f));
+                canvas_.outline(px, sy - ph / 2, pw, ph, ph / 2, ui::rgb(ui::pal::teal, 0.6f));
+                canvas_.text_centred(pill, ui::Font::Label, px + pw / 2, sy, ui::rgb(ui::pal::teal));
+                bx = px + pw - 4;
+            }
+            canvas_.text(dash, ui::Font::Small, bx, sy, ui::rgb(ui::pal::dim));
+            bx += canvas_.text_width(dash, ui::Font::Small);
+        }
+        canvas_.text(L"by: Vekien & Carver", ui::Font::Small, bx, sy, ui::rgb(ui::pal::text2));
+    } else {
+        canvas_.text(canvas_.fit(line, ui::Font::Small, room, false), ui::Font::Small, tx, 46, ui::rgb(ui::pal::text2));
+    }
+    const float cx = right - 8, cy = 22;
+    canvas_.close_x(cx, cy, hover_ == kClose);
+    hits_.add(kClose, D2D1::RectF(cx - 13, cy - 13, cx + 13, cy + 13));
+}
+
+// The glass bar right of the rail: the server's account (Retail's profile) and START side by side in its middle
 void Home::draw_footer()
 {
-    const float mid = kH - kBar / 2;
-    if (draw_update(kW, kH, mid)) // (VanaCore being updated: its line and bar in their place, home_update.cpp)
+    const float mid = kH - kBar / 2, left = kRailW, w = kW - kRailW;
+    if (draw_update(left, w, kH, mid)) // (VanaCore being updated: its line and bar in their place, home_update.cpp)
         return;
-    auto upper = [](std::wstring s) {
-        for (wchar_t& c : s)
-            c = static_cast<wchar_t>(towupper(c));
-        return s;
-    };
-    const std::wstring profile = upper(profiles_[profile_].name), server = upper(server_name(server_));
-    auto width_of = [&](const std::wstring& name) { return std::min(210.0f, std::max(130.0f, canvas_.text_width(name, ui::Font::Status) + 64)); };
-    const float pw = width_of(profile), sw = width_of(server), gap = 10;
-    const float left = (kW - pw - sw - gap * 2 - kPlayW) / 2;
-    const D2D1_RECT_F p = draw_picker(left, pw, mid, profile, kProfile, menu_);
-    tip(kProfile, L"Pick a profile");
-    const D2D1_RECT_F s = draw_picker(p.right + gap, sw, mid, server, kServer, server_menu_);
-    tip(kServer, L"Pick a server");
-    const D2D1_RECT_F play = D2D1::RectF(s.right + gap, mid - kPlayH / 2, s.right + gap + kPlayW, mid + kPlayH / 2);
+    const Server& s = current();
+    const float gap = 10;
+    const std::wstring name = s.accounts.empty() ? L"NO ACCOUNT" : upper(s.accounts[s.account].user);
+    const float pw = std::min(220.0f, std::max(150.0f, canvas_.text_width(name, ui::Font::Status) + 64));
+    float x = left + (w - pw - gap - kPlayW) / 2;
+    const D2D1_RECT_F p = draw_picker(x, pw, mid, name, kAccount, menu_);
+    tip(kAccount, s.retail() ? L"Pick a profile" : s.accounts.empty() ? L"Add the account you log in with" : L"Pick an account");
+    x = p.right + gap;
+    const D2D1_RECT_F play = D2D1::RectF(x, mid - kPlayH / 2, x + kPlayW, mid + kPlayH / 2);
     const bool on = can_play();
     const float t = !on || hover_ != kPlay ? 0.0f : pressed_ == kPlay ? 1.0f : 0.6f;
     canvas_.button(play, L"START", ui::Button::Play, t, on, 0, ui::Font::Play);
@@ -191,7 +320,7 @@ void Home::draw_footer()
         hits_.add(kPlay, play);
 }
 
-// A footer pick-list's button `w` wide from `left`: dark glass, its choice in START's lettering (cut to fit), a caret; its
+// The glass bar's account button `w` wide from `left`: dark glass, the account in START's lettering (cut to fit), a caret; its
 // list opens above it
 D2D1_RECT_F Home::draw_picker(float left, float w, float mid, std::wstring name, int hit, bool open)
 {
@@ -211,37 +340,19 @@ D2D1_RECT_F Home::draw_picker(float left, float w, float mid, std::wstring name,
     return r;
 }
 
-// The open pick-list: the profiles, or Retail and the servers (each with its account, dimmer)
+// The account pick-list above the account button: the server's accounts (six at most, the one in use ticked), then Manage
+// accounts
 void Home::draw_menu()
 {
-    std::vector<std::wstring> names, details;
-    if (menu_) {
-        for (const Profile& p : profiles_)
-            names.push_back(p.name);
-        draw_list(kProfile, names, details, profile_, kMenu, kMenuManage, L"Manage profiles\x2026");
-    } else if (server_menu_) {
-        for (int i = 0; i <= static_cast<int>(servers_.size()); ++i) {
-            names.push_back(i == 0 ? L"Retail" : servers_[i - 1].host);
-            details.push_back(i == 0 ? L"PlayOnline" : servers_[i - 1].user);
-        }
-        draw_list(kServer, names, details, server_, kServerMenu, kServerManage, L"Manage servers\x2026");
-    }
-}
-
-// A pick-list above the footer's button `anchor`: six of `names` at most (the one in use ticked; `details` dim at the right,
-// when there are any), then `manage_label`; their hits from `first`, `manage` the last row's
-void Home::draw_list(int anchor, const std::vector<std::wstring>& names, const std::vector<std::wstring>& details, int picked, int first,
-                     int manage, const wchar_t* manage_label)
-{
+    const Server& s = current();
     const float row = 32;
     D2D1_RECT_F button{};
     for (const auto& [id, r] : hits_.list)
-        if (id == anchor)
+        if (id == kAccount)
             button = r;
-    const int shown = std::min<int>(static_cast<int>(names.size()), 6);
-    const float w = std::max(button.right - button.left, details.empty() ? 220.0f : 260.0f), h = row * (shown + 1) + 10;
-    const float left = std::min(button.left, kW - 8 - w);
-    const D2D1_RECT_F m = D2D1::RectF(left, button.top - 8 - h, left + w, button.top - 8);
+    const int shown = std::min<int>(static_cast<int>(s.accounts.size()), 6);
+    const float w = std::max(button.right - button.left, 220.0f), h = row * (shown + 1) + 10;
+    const D2D1_RECT_F m = D2D1::RectF(button.left, button.top - 8 - h, button.left + w, button.top - 8);
     for (int i = 6; i >= 1; --i) {
         const float g = static_cast<float>(i);
         canvas_.fill(m.left - g, m.top - g + 4, w + 2 * g, h + 2 * g, 6 + g, ui::rgb(0x000000, 0.07f));
@@ -250,34 +361,29 @@ void Home::draw_list(int anchor, const std::vector<std::wstring>& names, const s
     canvas_.outline(m.left, m.top, w, h, 6, ui::rgb(ui::pal::white, 0.14f));
     float y = m.top + 5;
     for (int i = 0; i < shown; ++i, y += row) {
-        const bool over = hover_ == first + i, on = i == picked;
+        const bool over = hover_ == kMenu + i, picked = i == s.account;
         if (over)
             canvas_.fill(m.left + 4, y, w - 8, row, 4, ui::rgb(ui::pal::white, 0.08f));
-        canvas_.glyph(on ? ui::icon::check : ui::icon::circle, ui::Font::Icon, m.left + 22, y + row / 2, ui::rgb(on ? ui::pal::teal : ui::pal::faint));
-        float room = w - 56;
-        if (i < static_cast<int>(details.size()) && !details[i].empty()) {
-            const std::wstring d = canvas_.fit(details[i], ui::Font::Small, 90, false);
-            const float dw = canvas_.text_width(d, ui::Font::Small);
-            canvas_.text(d, ui::Font::Small, m.right - 14 - dw, y + row / 2, ui::rgb(ui::pal::faint));
-            room -= dw + 10;
-        }
-        canvas_.text(canvas_.fit(names[i], ui::Font::Body, room, false), ui::Font::Body, m.left + 40, y + row / 2 - 1,
-                     ui::rgb(on || over ? ui::pal::white : ui::pal::text2));
-        hits_.add(first + i, D2D1::RectF(m.left + 4, y, m.right - 4, y + row));
+        canvas_.glyph(picked ? ui::icon::check : ui::icon::circle, ui::Font::Icon, m.left + 22, y + row / 2,
+                      ui::rgb(picked ? ui::pal::teal : ui::pal::faint));
+        canvas_.text(canvas_.fit(s.accounts[i].user, ui::Font::Body, w - 56, false), ui::Font::Body, m.left + 40, y + row / 2 - 1,
+                     ui::rgb(picked || over ? ui::pal::white : ui::pal::text2));
+        hits_.add(kMenu + i, D2D1::RectF(m.left + 4, y, m.right - 4, y + row));
     }
     canvas_.line(m.left + 10, y + 0.5f, m.right - 10, y + 0.5f, ui::rgb(ui::pal::white, 0.08f));
-    const bool over = hover_ == manage;
+    const bool over = hover_ == kMenuManage;
     if (over)
         canvas_.fill(m.left + 4, y + 1, w - 8, row - 2, 4, ui::rgb(ui::pal::white, 0.08f));
     canvas_.glyph(ui::icon::settings, ui::Font::Icon, m.left + 22, y + row / 2, ui::rgb(over ? ui::pal::white : ui::pal::text2));
-    canvas_.text(manage_label, ui::Font::Body, m.left + 40, y + row / 2 - 1, ui::rgb(over ? ui::pal::white : ui::pal::text2));
-    hits_.add(manage, D2D1::RectF(m.left + 4, y, m.right - 4, y + row));
+    canvas_.text(s.retail() ? L"Manage profiles\x2026" : L"Manage accounts\x2026", ui::Font::Body, m.left + 40, y + row / 2 - 1,
+                 ui::rgb(over ? ui::pal::white : ui::pal::text2));
+    hits_.add(kMenuManage, D2D1::RectF(m.left + 4, y, m.right - 4, y + row));
     // (the list's rows first: Hits::at takes the first match, and the list lies over the page)
-    std::stable_partition(hits_.list.begin(), hits_.list.end(), [&](const auto& h) { return h.first >= first && h.first <= manage; });
+    std::stable_partition(hits_.list.begin(), hits_.list.end(), [](const auto& h) { return h.first >= kMenu && h.first <= kMenuManage; });
 }
 
 // The hovered control's tooltip, once the mouse has rested on it: under it (above when there's no room), its middle on the
-// control's, kept on the card
+// control's, kept on the card; a rail tile's at its right
 void Home::draw_tip()
 {
     if (!tip_up_ || pressed_ != kNone || hover_ == kNone)
@@ -295,7 +401,9 @@ void Home::draw_tip()
         return;
     const float w = canvas_.text_width(*text, ui::Font::Small) + 20, h = 24;
     float x = (at.left + at.right) / 2 - w / 2, y = at.bottom + 6;
-    if (y + h > kH - 6)
+    if (at.right <= kRailW) // (the rail's: beside it)
+        x = at.right + 12, y = (at.top + at.bottom) / 2 - h / 2;
+    else if (y + h > kH - 6)
         y = at.top - 6 - h;
     x = std::max(8.0f, std::min(x, kW - 8 - w));
     for (int i = 4; i >= 1; --i) {
@@ -307,52 +415,58 @@ void Home::draw_tip()
     canvas_.text(*text, ui::Font::Small, x + 10, y + h / 2, ui::rgb(ui::pal::text));
 }
 
-// The tab bar: each tab's name in a pill, the picked one lit with an accent edge; Errors (when something's wrong) in rose
+// The tab bar: the server's tabs (Errors, rose, when something's wrong), Add a server's ways, or VanaCore's own; each name in
+// a pill, the picked one lit with an accent edge
 void Home::draw_tabs(float x, float y)
 {
-    static const wchar_t* const kNames[kTabs] = {L"FFXI", L"GRAPHICS", L"PROFILES", L"SERVERS", L"PIVOT", L"ADDONS", L"LOGS", L"SETTINGS", L"ERRORS"};
-    constexpr float kTabH = 26, kGap = 6;
-    const std::size_t wrong = errors().size();
-    auto name_of = [&](int i) { return i == kErrors ? std::wstring(kNames[i]) + L"  " + std::to_wstring(wrong) : std::wstring(kNames[i]); };
-    // each tab's name 14 in from its edges, less when they'd run past the card's edge (Errors showing): to 6, then the gaps
-    // between them narrower, then the pills
-    float names = 0;
-    int shown = 0;
-    for (int i = 0; i < kTabs; ++i)
-        if (i != kErrors || wrong != 0)
-            names += canvas_.text_width(name_of(i), ui::Font::Label), ++shown;
-    const float room = kW - kPad + 4 - x;
-    float gap = kGap, pad = std::min(14.0f, (room - names - gap * (shown - 1)) / (2.0f * shown));
-    if (pad < 6) {
-        gap = std::max(2.0f, std::min(kGap, (room - names - 12.0f * shown) / (shown - 1)));
-        pad = std::max(3.0f, std::min(6.0f, (room - names - gap * (shown - 1)) / (2.0f * shown)));
+    struct Item {
+        int hit;
+        std::wstring name;
+        bool picked, rose;
+    };
+    std::vector<Item> items;
+    if (view_ == kServerView) {
+        static const wchar_t* const kNames[kTabs] = {L"OVERVIEW", L"ACCOUNTS", L"ADDONS", L"PIVOT", L"GRAPHICS", L"CONFIG", L"ERRORS"};
+        const std::size_t wrong = errors().size();
+        for (int t = 0; t < kTabs; ++t) {
+            if ((t == kErrors && wrong == 0) || (t == kConfig && current().retail())) // (Retail's isn't one to change)
+                continue;
+            const std::wstring name = t == kErrors ? std::wstring(kNames[t]) + L"  " + std::to_wstring(wrong)
+                                      : t == kAccounts && current().retail() ? L"PROFILES" // (Retail's: PlayOnline does the login)
+                                                                             : kNames[t];
+            items.push_back({kTab + t, name, tab_ == t, t == kErrors});
+        }
+    } else if (view_ == kAddView) {
+        static const wchar_t* const kNames[] = {L"DIRECTORY", L"FROM AN INSTALL", L"BY HAND"};
+        for (int t = 0; t < 3; ++t)
+            items.push_back({kAddTab + t, kNames[t], add_tab_ == t, false});
+    } else {
+        static const wchar_t* const kNames[] = {L"SETTINGS", L"LOGS"};
+        for (int t = 0; t < 2; ++t)
+            items.push_back({kAppTab + t, kNames[t], app_tab_ == t, false});
     }
-    for (int i = 0; i < kTabs; ++i) {
-        if (i == kErrors && wrong == 0)
-            continue;
-        const std::wstring name = name_of(i);
-        const std::uint32_t edge = i == kErrors ? ui::pal::rose : ui::pal::accent;
-        const float w = canvas_.text_width(name, ui::Font::Label) + pad * 2;
-        const bool picked = tab_ == i, over = hover_ == kTab + i;
-        if (picked) {
+    constexpr float kTabH = 26, kGap = 6, kPadX = 14;
+    for (const Item& item : items) {
+        const std::uint32_t edge = item.rose ? ui::pal::rose : ui::pal::accent;
+        const float w = canvas_.text_width(item.name, ui::Font::Label) + kPadX * 2;
+        const bool over = hover_ == item.hit;
+        if (item.picked) {
             canvas_.fill(x, y, w, kTabH, kTabH / 2, ui::rgb(edge, 0.22f));
             canvas_.outline(x, y, w, kTabH, kTabH / 2, ui::rgb(edge, 0.7f));
         } else if (over) {
-            canvas_.fill(x, y, w, kTabH, kTabH / 2, ui::rgb(i == kErrors ? ui::pal::rose : ui::pal::white, i == kErrors ? 0.14f : 0.08f));
-        } else if (i == kErrors) {
+            canvas_.fill(x, y, w, kTabH, kTabH / 2, ui::rgb(item.rose ? ui::pal::rose : ui::pal::white, item.rose ? 0.14f : 0.08f));
+        } else if (item.rose) {
             canvas_.fill(x, y, w, kTabH, kTabH / 2, ui::rgb(ui::pal::rose, 0.1f));
         }
-        const std::uint32_t colour = i == kErrors ? (picked ? ui::pal::white : ui::pal::rose) : picked ? ui::pal::white : over ? ui::pal::text : ui::pal::text2;
-        canvas_.text_centred(name, ui::Font::Label, x + w / 2, y + kTabH / 2, ui::rgb(colour));
-        hits_.add(kTab + i, D2D1::RectF(x, y, x + w, y + kTabH));
-        x += w + gap;
+        const std::uint32_t colour = item.rose ? (item.picked ? ui::pal::white : ui::pal::rose) : item.picked ? ui::pal::white : over ? ui::pal::text : ui::pal::text2;
+        canvas_.text_centred(item.name, ui::Font::Label, x + w / 2, y + kTabH / 2, ui::rgb(colour));
+        hits_.add(item.hit, D2D1::RectF(x, y, x + w, y + kTabH));
+        x += w + kGap;
     }
 }
 
 void Home::press(int hit)
 {
-    if (renaming_ >= 0 && hit != kProfileRow + renaming_ * 8 + 3) // (3: the name's box itself)
-        end_rename(true);
     if (drop_ >= 0) { // a click anywhere with a drop-down open: it shuts (a pick in its list kept)
         if (hit >= kDropItem)
             pick(hit - kDropItem);
@@ -368,22 +482,18 @@ void Home::press(int hit)
         for (int i = 0; i < static_cast<int>(list.size()); ++i)
             if (!list[i].sep && !list[i].header && _wcsicmp(list[i].value.c_str(), now.c_str()) == 0)
                 drop_scroll_ = std::max(0, i - 3);
-        menu_ = server_menu_ = false;
+        menu_ = false;
         render();
         return;
     }
-    if ((menu_ && hit != kProfile) || (server_menu_ && hit != kServer)) { // a click anywhere with a pick-list open: it shuts (and does what it was on)
-        menu_ = server_menu_ = false;
-        if (hit >= kMenu && hit < kMenuManage)
-            use_profile(hit - kMenu);
-        else if (hit == kMenuManage)
-            tab_ = kProfiles;
-        else if (hit >= kServerMenu && hit < kServerManage)
-            use_server(hit - kServerMenu);
-        else if (hit == kServerManage)
-            tab_ = kServers;
-        else if (hit == kProfile || hit == kServer) // (the other one's button: its list opens)
-            (hit == kProfile ? menu_ : server_menu_) = true;
+    if (menu_ && hit != kAccount) { // a click anywhere with the pick-list open: it shuts (and does what it was on)
+        menu_ = false;
+        if (hit >= kMenu && hit < kMenuManage) {
+            use_account(hit - kMenu);
+        } else if (hit == kMenuManage) {
+            view_ = kServerView;
+            tab_ = kAccounts;
+        }
         render();
         return;
     }
@@ -391,10 +501,9 @@ void Home::press(int hit)
         if (migration_->running) // (not while addons are being copied: the copy would stop half done)
             return;
         DestroyWindow(window_);
-    } else if (hit == kProfile || hit == kServer) {
-        (hit == kProfile ? menu_ : server_menu_) ^= true;
-        render();
-    } else if (hit == kPlay) {
+        return;
+    }
+    if (hit == kPlay) {
         if (!can_play() || updating() || migration_->running)
             return;
         error_.clear();
@@ -402,20 +511,50 @@ void Home::press(int hit)
             DestroyWindow(window_);
             return;
         }
+        view_ = kServerView;
         tab_ = kErrors;
-        render();
+    } else if (hit == kAccount) {
+        if (current().accounts.empty()) { // (none yet: the Accounts tab, its form open)
+            view_ = kServerView;
+            tab_ = kAccounts;
+            account_form_ = -1;
+            account_user_.clear();
+            account_password_.clear();
+            field_ = kFieldUser;
+        } else {
+            menu_ = !menu_;
+        }
+    } else if (hit >= kRail && hit < kRail + static_cast<int>(servers_.size())) {
+        if (view_ == kAddView) // (a form left: as Cancel)
+            close_form(false);
+        use_server(hit - kRail);
+        view_ = kServerView;
+    } else if (hit == kRailAdd) {
+        open_add();
+    } else if (hit == kRailApp) {
+        if (view_ == kAddView)
+            close_form(false);
+        view_ = kAppView;
+        field_ = -1;
+        if (app_tab_ == 1)
+            load_logs();
     } else if (hit >= kTab && hit < kTab + kTabs) {
         tab_ = static_cast<Tab>(hit - kTab);
-        if (tab_ == kLogs)
-            load_logs();
+        note_.clear();
+        if (tab_ == kConfig) // (the server as it's saved: what was typed and not saved is let go)
+            open_config(), field_ = -1;
         if (tab_ == kAddons)
-            count_addons();
-        render();
-    } else if (press_servers(hit) || press_settings(hit) || press_addons(hit) || press_profiles(hit) || press_page(hit)) {
-        render();
-    } else {
-        render();
+            load_addons();
+    } else if (hit >= kAddTab && hit < kAddTab + 3) {
+        add_tab_ = hit - kAddTab;
+    } else if (hit >= kAppTab && hit < kAppTab + 2) {
+        app_tab_ = hit - kAppTab;
+        if (app_tab_ == 1)
+            load_logs();
+    } else if (!press_servers(hit) && !press_settings(hit) && !press_addons(hit) && !press_logs(hit)) {
+        press_page(hit);
     }
+    render();
 }
 
 LRESULT CALLBACK Home::proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
@@ -453,13 +592,40 @@ void Home::mouse(UINT message, LPARAM lparam)
             press(at);
             return;
         }
-        if (at == kNone && (menu_ || server_menu_ || drop_ >= 0 || renaming_ >= 0)) { // a click on nothing: the lists shut, a name being typed is kept
-            menu_ = server_menu_ = false;
+        if (at == kNone && (menu_ || drop_ >= 0)) { // a click on nothing: the lists shut
+            menu_ = false;
             drop_ = -1;
-            if (renaming_ >= 0)
-                end_rename(true);
         }
     }
+    render();
+}
+
+// The wheel: over the rail its servers; else an open drop-down's list, or the page's list (or the Settings tab) scrolls
+// (clamped when drawn)
+void Home::wheel(WPARAM wparam, LPARAM lparam)
+{
+    POINT p{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+    ScreenToClient(window_, &p);
+    const D2D1_POINT_2F at = canvas_.to_card(p.x, p.y);
+    const int dir = GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -1 : 1;
+    if (at.x < kRailW)
+        rail_scroll_ = std::max(0, rail_scroll_ + dir);
+    else if (drop_ >= 0)
+        drop_scroll_ = std::max(0, drop_scroll_ + dir * 2);
+    else if (view_ == kAppView && app_tab_ == 0)
+        settings_scroll_ = std::max(0, settings_scroll_ + dir * 48);
+    else if (view_ == kAppView)
+        logs_scroll_ = std::max(0, std::min(logs_scroll_ + dir * 3, static_cast<int>(logs_.size())));
+    else if (view_ == kAddView && add_tab_ == kDirectory)
+        dir_scroll_ = std::max(0, dir_scroll_ + dir);
+    else if (view_ == kServerView && tab_ == kPivot)
+        pivot_scroll_ = std::max(0, std::min(pivot_scroll_ + dir, static_cast<int>(overlays_.size())));
+    else if (view_ == kServerView && tab_ == kAccounts)
+        account_scroll_ = std::max(0, account_scroll_ + dir);
+    else if (view_ == kServerView && tab_ == kAddons)
+        addons_scroll_ = std::max(0, addons_scroll_ + dir * 2);
+    else
+        return;
     render();
 }
 
@@ -469,11 +635,11 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
     case WM_NCHITTEST: { // the card drags the window anywhere but on its controls
         POINT p{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
         ScreenToClient(window_, &p);
-        // (with the pick-list open or a name being typed, a click anywhere is the card's: it shuts them)
-        return menu_ || server_menu_ || drop_ >= 0 || renaming_ >= 0 || hits_.at(canvas_.to_card(p.x, p.y), kNone) != kNone ? HTCLIENT : HTCAPTION;
+        // (with a list open, a click anywhere is the card's: it shuts it)
+        return menu_ || drop_ >= 0 || hits_.at(canvas_.to_card(p.x, p.y), kNone) != kNone ? HTCLIENT : HTCAPTION;
     }
     case WM_CHAR:
-        if (rename_key(message, wparam) || form_key(message, wparam))
+        if (form_key(message, wparam))
             render();
         return 0;
     case WM_MOUSEMOVE:
@@ -481,22 +647,8 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
     case WM_LBUTTONUP:
         mouse(message, lparam);
         return 0;
-    case WM_MOUSEWHEEL: // an open drop-down's list, the Pivot, Profiles and Logs lists and the Settings tab scroll (clamped when drawn)
-        if (drop_ >= 0) {
-            drop_scroll_ = std::max(0, drop_scroll_ + (GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -2 : 2));
-            render();
-        } else if (tab_ == kSettings) {
-            settings_scroll_ = std::max(0, settings_scroll_ + (GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -48 : 48));
-            render();
-        } else if (tab_ == kPivot || tab_ == kProfiles || tab_ == kLogs || (tab_ == kServers && editing_ < -1)) {
-            int& scroll = tab_ == kPivot ? pivot_scroll_ : tab_ == kLogs ? logs_scroll_ : tab_ == kServers ? server_scroll_ : profile_scroll_;
-            const int before = scroll,
-                      most = static_cast<int>(tab_ == kPivot ? overlays_.size() : tab_ == kLogs ? logs_.size() : tab_ == kServers ? servers_.size() + 1 : profiles_.size());
-            const int step = tab_ == kLogs ? 3 : 1;
-            scroll = std::max(0, std::min(scroll + (GET_WHEEL_DELTA_WPARAM(wparam) > 0 ? -step : step), most));
-            if (scroll != before)
-                render();
-        }
+    case WM_MOUSEWHEEL:
+        wheel(wparam, lparam);
         return 0;
     case WM_MOUSELEAVE:
     case WM_NCMOUSEMOVE:
@@ -506,18 +658,16 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
         return 0;
     case WM_SETCURSOR:
         if (LOWORD(lparam) == HTCLIENT && hover_ != kNone) {
-            SetCursor(LoadCursorW(nullptr, IDC_HAND));
+            SetCursor(LoadCursorW(nullptr, hover_ >= kFormField && hover_ < kFormField + kFields ? IDC_IBEAM : IDC_HAND));
             return TRUE;
         }
         break;
     case WM_KEYDOWN:
-        if (rename_key(message, wparam)) { // (a name being typed takes Enter and Esc)
-            render();
-        } else if ((menu_ || server_menu_ || drop_ >= 0) && wparam == VK_ESCAPE) {
-            menu_ = server_menu_ = false;
+        if ((menu_ || drop_ >= 0) && wparam == VK_ESCAPE) {
+            menu_ = false;
             drop_ = -1;
             render();
-        } else if (form_key(message, wparam)) { // (the server form takes Enter, Esc and Tab)
+        } else if (form_key(message, wparam)) { // (a form takes Enter, Esc and Tab)
             render();
         } else if (wparam == VK_RETURN) {
             press(kPlay);
