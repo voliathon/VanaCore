@@ -494,7 +494,7 @@ bool diagnose_login(const Options& options, Result& result)
 
 } // namespace
 
-int diagnose(const Options& options, std::uint16_t data_port, std::uint16_t view_port)
+int diagnose(const Options& options, std::uint16_t data_port, std::uint16_t view_port, std::uint16_t profile_port)
 {
     out::say(stdout, L"Looking at " + options.server.host + L" without logging in (--diagnose):", out::kGrey);
     WSADATA data{};
@@ -505,10 +505,14 @@ int diagnose(const Options& options, std::uint16_t data_port, std::uint16_t view
         const bool tls = login::lobby_tls(result.version);
         fine = lobby_port(options, data_port, tls, result.server_key, L"Lobby data port") && fine;
         fine = lobby_port(options, view_port, tls, result.server_key, L"Lobby view port") && fine;
+        // its own PlayOnline profile server, which PlayOnline's IRC (51240, always) and profile connections go to
+        if (login::profile_relay(result.version)) {
+            fine = lobby_port(options, 51240, true, result.server_key, L"PlayOnline IRC port") && fine;
+            fine = lobby_port(options, profile_port, true, result.server_key, L"PlayOnline profile port") && fine;
+        }
     }
     if (winsock)
         WSACleanup();
-    out::say(fine ? stdout : stderr, fine ? L"Nothing wrong found." : L"See the lines above.", fine ? out::kGreen : out::kRed);
     return fine ? 0 : kExitServerProblem;
 }
 

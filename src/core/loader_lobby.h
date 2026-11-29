@@ -158,22 +158,23 @@ bool view_relayed(const sockaddr_in& peer)
     return port != 0 && peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK) && ntohs(peer.sin_port) == port;
 }
 
-// Carries the game's view connection to the server and back until either closes
-void view_pump(SOCKET game, tls::Client& server)
+// Carries a connection on this machine (the game's view connection, PlayOnline's) to the server over TLS and back until
+// either closes. `what` names it in the log.
+void relay_pump(SOCKET local, tls::Client& server, const wchar_t* what)
 {
     char chunk[16384];
     std::string text;
     while (!g_lobby_closing) {
         fd_set readable;
         FD_ZERO(&readable);
-        FD_SET(game, &readable);
+        FD_SET(local, &readable);
         FD_SET(server.socket_handle(), &readable);
         timeval wait{0, 250000};
         const int ready = select(0, &readable, nullptr, nullptr, &wait);
         if (ready == SOCKET_ERROR)
             return;
-        if (FD_ISSET(game, &readable)) {
-            const int got = recv(game, chunk, sizeof(chunk), 0);
+        if (FD_ISSET(local, &readable)) {
+            const int got = recv(local, chunk, sizeof(chunk), 0);
             if (got <= 0 || !server.write(chunk, static_cast<size_t>(got)))
                 return;
         }
@@ -181,11 +182,11 @@ void view_pump(SOCKET game, tls::Client& server)
             text.clear();
             std::wstring error;
             if (!server.read_some(text, error)) {
-                if (!error.empty())
-                    log::write(L"Lobby: the view connection's TLS failed: %ls", error.c_str());
+                if (!error.empty() && !g_lobby_closing)
+                    log::write(L"%ls's TLS failed: %ls", what, error.c_str());
                 return;
             }
-            if (!text.empty() && !send_all(game, text.data(), static_cast<int>(text.size())))
+            if (!text.empty() && !send_all(local, text.data(), static_cast<int>(text.size())))
                 return;
         }
     }
@@ -206,7 +207,7 @@ DWORD WINAPI view_relay_client(void* parameter)
         static std::atomic<bool> logged{false};
         if (!logged.exchange(true))
             log::write(L"Lobby: the game's view connection goes to the server over TLS");
-        view_pump(game, *server);
+        relay_pump(game, *server, L"Lobby: the view connection");
     }
     ::shutdown(game, SD_SEND);
     closesocket(game);

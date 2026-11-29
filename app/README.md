@@ -73,10 +73,10 @@ Retail). START logs in as XI Loader does: `VanaCore.exe --server <host> --user <
 An account with a one-time password (two-factor) needs nothing from the App: VanaCore.exe asks for the code in its own
 console window (which it brings to the front) when the server wants it, and offers to trust the computer for 30 days.
 VanaCore.exe also takes XI Loader's `--otp <code>`, `--trust`, `--fingerprint SHA256:...` (the key the server must
-present; otherwise the first one seen is kept in `login\servers.ini`), `--authport`, `--dataport` and `--viewport` (a
-server's own ports) and `--hairpin`, which the App doesn't pass yet; a server with other ports, a key to hold it to or the
-hairpin fix can have them as `[server] authport=`, `dataport=`, `viewport=`, `fingerprint=` and `hairpin=1` in its
-`vanacore.ini` meanwhile. Started with no `--user` or `--password`, VanaCore.exe shows XI Loader's menu (make an
+present; otherwise the first one seen is kept in `login\servers.ini`), `--authport`, `--dataport`, `--viewport` and `--profileport` (a
+server's own ports; the last its PlayOnline profile server's, for 2.2 and up) and `--hairpin`, which the App doesn't pass
+yet; a server with other ports, a key to hold it to or the hairpin fix can have them as `[server] authport=`,
+`dataport=`, `viewport=`, `profileport=`, `fingerprint=` and `hairpin=1` in its `vanacore.ini` meanwhile. Started with no `--user` or `--password`, VanaCore.exe shows XI Loader's menu (make an
 account, change a password, set up a one-time password) in its console.
 
 Add a server (the rail's +) fills the form from the directory (`kListings` in `dll\home_servers.cpp`, icons as

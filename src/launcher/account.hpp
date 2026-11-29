@@ -37,6 +37,7 @@ enum class End {
 End log_in(Options& options, login::Result& result);
 
 // --diagnose: the login server and the lobby's ports looked at, without logging in. The exit code.
-int diagnose(const Options& options, std::uint16_t data_port, std::uint16_t view_port);
+int diagnose(const Options& options, std::uint16_t data_port, std::uint16_t view_port, std::uint16_t profile_port);
+// (it says nothing of the verdict: --diagnose's install check goes with it)
 
 } // namespace vanacore::account

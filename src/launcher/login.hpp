@@ -29,6 +29,13 @@ inline bool lobby_tls(const Version& version)
     return version[0] >= 3;
 }
 
+// True if the server has its own PlayOnline profile server (xi_profile) for this version (2.2 and up): PlayOnline's
+// connections go to it over TLS and PlayOnline logs in to it, else a stand-in on this machine answers them
+inline bool profile_relay(const Version& version)
+{
+    return version[0] > 2 || (version[0] == 2 && version[1] >= 2);
+}
+
 // "2.0.1" (or "2.0", its patch 0) as a version; false if it isn't one (each part 0-255).
 bool parse_version(const std::wstring& text, Version& version);
 

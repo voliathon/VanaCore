@@ -20,6 +20,7 @@
 
 #include "account.hpp"
 #include "inject.hpp"
+#include "install.hpp"
 #include "login.hpp"
 #include "playonline.hpp"
 #include "prompt.hpp"
@@ -31,6 +32,7 @@ namespace {
 // The lobby's ports: data and view (the game's own). The login's is login::kAuthPort.
 constexpr std::uint16_t kDataPort = 54230;
 constexpr std::uint16_t kViewPort = 54001;
+constexpr std::uint16_t kProfilePort = 51220;
 
 // log_in()'s return for the menu's Exit: nothing to start
 constexpr int kNothingToStart = -1;
@@ -274,12 +276,13 @@ bool apply_json_member(const std::string& name, const vanacore::login::Field& va
             return wrong();
         (name == "otp" ? settings.otp : settings.language) =
             text ? value.text : std::to_wstring(static_cast<long long>(value.number));
-    } else if (name == "authport" || name == "dataport" || name == "viewport") {
+    } else if (name == "authport" || name == "dataport" || name == "viewport" || name == "profileport") {
         if (!number || value.number < 1 || value.number > 65535)
             return wrong();
-        (name == "authport"   ? settings.auth_port
-         : name == "dataport" ? settings.data_port
-                              : settings.view_port) = static_cast<std::uint16_t>(value.number);
+        (name == "authport"    ? settings.auth_port
+         : name == "dataport"  ? settings.data_port
+         : name == "viewport"  ? settings.view_port
+                               : settings.profile_port) = static_cast<std::uint16_t>(value.number);
     } else if (name == "hairpin" || name == "trust_this_computer" || name == "hide" || name == "plain") {
         if (!flag)
             return wrong();
@@ -290,8 +293,6 @@ bool apply_json_member(const std::string& name, const vanacore::login::Field& va
             settings.trust = on;
         else if (name == "hide" && on)
             settings.attached = false; // xiloader hides its window while the game runs: attached=0 lets it go
-    } else if (name == "profileport") {
-        note(L"--json: \"profileport\" isn't used: VanaCore stands in for PlayOnline's profile server on this machine");
     }
     return true;
 }
@@ -361,8 +362,10 @@ std::wstring server_host(int argc, wchar_t** argv, const vanacore::Settings& set
 struct LoginArguments {
     vanacore::account::Options options;
     std::uint32_t language = 1; // PlayOnline's region (--lang)
+    bool language_chosen = false; // --lang, or --json's "language"
     std::uint16_t data_port = kDataPort;
     std::uint16_t view_port = kViewPort;
+    std::uint16_t profile_port = kProfilePort;
     bool hairpin = false;
 };
 
@@ -387,7 +390,7 @@ std::uint16_t port_of(const wchar_t* text, const wchar_t* name, std::uint16_t fa
 }
 
 // The command line's login arguments into `login` (xiloader's: --server, --user (--username), --password (--pass),
-// --otp (--otp-code), --trust, --fingerprint, --authport, --dataport, --viewport, --lang, --hairpin; --profileport,
+// --otp (--otp-code), --trust, --fingerprint, --authport, --dataport, --viewport, --profileport, --lang, --hairpin;
 // --email, --plain and --hide (apply_start_arguments') aren't the login's)
 void read_login_arguments(int argc, wchar_t** argv, LoginArguments& login)
 {
@@ -417,7 +420,7 @@ void read_login_arguments(int argc, wchar_t** argv, LoginArguments& login)
         else if (is({L"--viewport"}))
             login.view_port = port_of(argv[++i], L"--viewport", login.view_port);
         else if (is({L"--lang"}))
-            login.language = region(argv[++i]);
+            login.language = region(argv[++i]), login.language_chosen = true;
         else if (_wcsicmp(argument.c_str(), L"--trust") == 0)
             options.trust = true;
         else if (_wcsicmp(argument.c_str(), L"--hairpin") == 0)
@@ -425,8 +428,7 @@ void read_login_arguments(int argc, wchar_t** argv, LoginArguments& login)
         else if (is({L"--ini"}) || is({L"--loginversion"}) || is({L"--json"}) || is({L"--json-file"}) || is({L"--email"}))
             ++i; // wmain's, apply_start_arguments', or xiloader's that's left out (--email)
         else if (is({L"--profileport"}))
-            note(L"ignoring --profileport " + std::wstring(argv[++i]) +
-                 L": VanaCore stands in for PlayOnline's profile server on this machine");
+            login.profile_port = port_of(argv[++i], L"--profileport", login.profile_port);
         else if (argument.starts_with(L"--") && _wcsicmp(argument.c_str(), L"--plain") != 0 &&
                  _wcsicmp(argument.c_str(), L"--hide") != 0 && _wcsicmp(argument.c_str(), L"--diagnose") != 0)
             note(L"ignoring " + argument + L": VanaCore's login doesn't use it");
@@ -448,13 +450,18 @@ LoginArguments login_arguments(int argc, wchar_t** argv, const vanacore::Setting
     options.trust = settings.trust;
     options.pinned_key = narrow(settings.fingerprint);
     if (!settings.language.empty())
-        login.language = region(settings.language);
+        login.language = region(settings.language), login.language_chosen = true;
     if (settings.data_port != 0)
         login.data_port = settings.data_port;
     if (settings.view_port != 0)
         login.view_port = settings.view_port;
+    if (settings.profile_port != 0)
+        login.profile_port = settings.profile_port;
     login.hairpin = settings.hairpin;
     read_login_arguments(argc, argv, login);
+    // none asked for, and no PlayOnline of VanaCore's own (pol=): the region installed, if US isn't
+    if (!login.language_chosen && settings.pol.empty())
+        login.language = vanacore::install::installed_region(login.language);
     // [server] loginversion: the version the login reports, always (no other is tried); else VanaCore's, and the one a
     // server that refuses it asks for
     if (!settings.login_version.empty()) {
@@ -483,14 +490,19 @@ int prepare_login(int argc, wchar_t** argv, const vanacore::Settings& settings, 
     return 0;
 }
 
-// --diagnose: the server looked at, without logging in or starting anything. The exit code.
+// --diagnose: PlayOnline and FFXI on this computer, and the server, looked at without logging in or starting anything.
+// The exit code: the server's problem, else kExitGameStartFailed for the install's.
 int diagnose(int argc, wchar_t** argv, const vanacore::Settings& settings)
 {
     LoginArguments login = login_arguments(argc, argv, settings);
+    const bool installed = vanacore::install::check(settings, login.language);
     std::wstring error;
     if (!vanacore::login::resolve(login.options.server.host, login.options.server.address, error))
         return fail(error);
-    return vanacore::account::diagnose(login.options, login.data_port, login.view_port);
+    const int server = vanacore::account::diagnose(login.options, login.data_port, login.view_port, login.profile_port);
+    const bool fine = installed && server == 0;
+    say(fine ? stdout : stderr, fine ? L"Nothing wrong found." : L"See the lines above.", fine ? vanacore::out::kGreen : kRed);
+    return server != 0 ? server : installed ? 0 : vanacore::kExitGameStartFailed;
 }
 
 // VanaCore's own login ([client] bootloader unset), as xiloader 3.0's: the server held to its key, a one-time password
@@ -531,10 +543,15 @@ int log_in(int argc, wchar_t** argv, const vanacore::Settings& settings, vanacor
     login.data_port = arguments.data_port;
     login.view_port = arguments.view_port;
     login.lobby_tls = vanacore::login::lobby_tls(result.version) ? 1 : 0;
+    login.profile_relay = vanacore::login::profile_relay(result.version) ? 1 : 0;
+    login.profile_port = arguments.profile_port;
     login.hairpin = arguments.hairpin ? 1 : 0;
     strncpy_s(login.server_key, result.server_key.c_str(), _TRUNCATE);
     note(L"Login as xiloader " + std::to_wstring(result.version[0]) + L"." + std::to_wstring(result.version[1]) + L"." +
          std::to_wstring(result.version[2]) + (login.lobby_tls != 0 ? L": the lobby over TLS" : L": the lobby plain") +
+         (login.profile_relay != 0 ? L", PlayOnline to the server's profile server (port " +
+                                         std::to_wstring(login.profile_port) + L")"
+                                   : L", PlayOnline's profile server stood in for") +
          (login.hairpin != 0 ? L", the hairpin fix on" : L""));
     return 0;
 }
@@ -798,15 +815,15 @@ int wmain(int argc, wchar_t** argv)
         std::fwprintf(stderr,
                       L"usage: VanaCore.exe [--server S] [--user U --password P] [--otp CODE] [--trust]\n"
                       L"                    [--lang JP|US|EU] [--loginversion 2.1.2] [--fingerprint SHA256:...]\n"
-                      L"                    [--authport N] [--dataport N] [--viewport N] [--hairpin] [--hide]\n"
-                      L"                    [--json FILE]\n"
+                      L"                    [--authport N] [--dataport N] [--viewport N] [--profileport N]\n"
+                      L"                    [--hairpin] [--hide] [--json FILE]\n"
                       L"                                                 logs in as xiloader 3.0 does and starts the game,\n"
                       L"                                                 from vanacore.ini (default server %ls).\n"
                       L"                                                 Without a username or password: xiloader's menu\n"
                       L"                                                 (accounts, passwords, one-time passwords). A\n"
                       L"                                                 one-time password is asked for when it's needed\n"
-                      L"       VanaCore.exe --diagnose [--server S]      the server's key, login version and lobby ports,\n"
-                      L"                                                 without logging in\n"
+                      L"       VanaCore.exe --diagnose [--server S]      the server's key, login version, lobby and\n"
+                      L"                                                 PlayOnline ports, without logging in\n"
                       L"       VanaCore.exe --retail                     (or [client] retail=1) PlayOnline as installed: the\n"
                       L"                                                 registry's pol.exe, no login of VanaCore's own\n"
                       L"       VanaCore.exe [bootloader arguments...]    the same through [client] bootloader=\n"
