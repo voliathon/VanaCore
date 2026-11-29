@@ -89,6 +89,7 @@
   <ItemGroup>
     <ClInclude Include="d3d8.h" />
     <ClInclude Include="d3d8_cap.h" />
+    <ClInclude Include="d3d8_fightwatch.h" />
     <ClInclude Include="d3d8_casters.h" />
     <ClInclude Include="d3d8_water.h" />
     <ClInclude Include="d3d8_water_fill.h" />
@@ -136,6 +137,7 @@
     <ClInclude Include="gfx_d3d12_rtfx.h" />
     <ClInclude Include="gfx_d3d12_mo_fill.h" />
     <ClInclude Include="gfx_d3d12_rt_hlsl.h" />
+    <ClInclude Include="gfx_d3d12_rays_hlsl.h" />
     <ClInclude Include="gfx_d3d12_wet_hlsl.h" />
     <ClInclude Include="gfx_d3d12_copies.h" />
     <ClInclude Include="gfx_d3d12_measure.h" />

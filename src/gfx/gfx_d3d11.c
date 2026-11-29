@@ -5535,6 +5535,7 @@ int gfx_sky(const GfxSky* s)
     (void)s;
     return 0;
 }
+GfxTex* gfx_sky_copy(int want) { return (void)want, NULL; } /* (the water's sky: none here) */
 
 /* gfx.h: the zone's floors' layer is for Direct3D 12's reflections, which don't run here: none wanted, none kept */
 void gfx_scene_floors(GfxTex* id, GfxTex* depth, int state)

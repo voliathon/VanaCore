@@ -76,6 +76,21 @@ an include unit (`grass_keep.h`, `d3d8_casters.h`) in the same commit, not a "li
 - Open pull requests ready for review, never as drafts, even when the change hasn't been built or tested in game yet.
   Say what's untested in the description instead.
 
+## Diagnostic code ships silent
+
+Logging or probes added to chase a report (`fightwatch.cpp`, drawlog dumps, watch loops) reach players in the next
+release, so they must be invisible to the player:
+
+- Write only to `logs\` (the vanacore log, files under `logs\`). Never take a screenshot through `screenshot::request`
+  (it saves to `screenshots\`, copies to the clipboard and posts in chat), print to the chat log, show a window or
+  message box, play a sound, or change a setting. `screenshot::capture` to read pixels in code is fine.
+- Cost nothing that's felt: no frame hitches, bounded output (a line cap per session), and a trigger tested against
+  the ordinary case (a bright zone, a normal zone-in), not only the bug.
+- Name it in the commit body and the patch notes as diagnostic, and take it out once the report is closed.
+
+Before a release (`deploy dev`/`deploy to prod`), check the commits since the last tag for diagnostic code that breaks
+this. 0.9.10 to 0.9.13 shipped the Al'Taieu fight watch taking real Print Screen shots at every zone-in.
+
 ## Never edit addons
 
 Never edit an addon's files (an Ashita install's `addons\*`, any `addons\ashita\*` copy). We don't control them and they

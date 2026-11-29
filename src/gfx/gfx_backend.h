@@ -61,6 +61,7 @@
     X(void, glow, (GfxTex * src, const float* tint), (src, tint))                                                      \
     X(void, glow_over_grass, (GfxTex * color, GfxTex * depth), (color, depth))                                         \
     X(int, sky, (const GfxSky* s), (s))                                                                                \
+    X(GfxTex*, sky_copy, (int want), (want))                                                                           \
     X(void, dlss_set, (int quality, const wchar_t* helper, const wchar_t* log), (quality, helper, log))                \
     X(int, dlss_jitter, (float* ndc), (ndc))                                                                           \
     X(int, dlss_state, (char* message, int size), (message, size))                                                     \

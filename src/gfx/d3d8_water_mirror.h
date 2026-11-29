@@ -21,6 +21,7 @@ static struct
     uint32_t frame; /* the scene's frame it was made in */
     float level;    /* the level it mirrors about (the world's y) */
     int held;       /* a level is held (the frame before's: water_mirror_level) */
+    GfxTex* sky;    /* the sky alone, before the world was drawn over it (gfx_sky_copy), NULL none */
 } g_wmirror;
 
 /* the camera's distance across the ground from x0..x1, z0..z1 (0 over it) */
@@ -154,9 +155,10 @@ static int water_mirror_level(const GfxScene* s, const float cam[3], int has_sea
 static void water_mirror(const GfxTex* color, const GfxScene* s, int has_sea, float sea_y)
 {
     float inv[16], level;
-    g_wmirror.tex = NULL, g_wmirror_lost = 0;
+    g_wmirror.tex = g_wmirror.sky = NULL, g_wmirror_lost = 0;
     if (!(g_water_set.mirror > 0.0f) || !g_water_set.pass || g_water_set.view || !water_affine_inv(inv, s->view))
         return;
+    g_wmirror.sky = gfx_sky_copy(1); /* (asked for again each frame there's a mirror: taken as the next frames' skies are drawn) */
     if (!water_mirror_level(s, &inv[12], has_sea, sea_y, &level))
         return;
     g_wmirror.tex = gfx_scene_mirror(color, s, level, g_water_set.mirror_scale, g_water_set.mirror_reach);
@@ -186,4 +188,10 @@ static void water_mirror_bind(GfxDraw* d)
     memset(m, 0, 64);
     m[0] = g_water_set.mirror, m[1] = g_wmirror.level, m[2] = g_water_set.mirror_waves;
     m[3] = g_scene.s.proj[0], m[4] = g_scene.s.proj[5]; /* (the sky's place on the screen by its direction) */
+    if (g_wmirror.sky) /* the sky alone in stage 1, read at that place: nothing nearer stands over it there */
+    {
+        d->tex[1] = g_wmirror.sky;
+        d->fs.st[1].tex = 1, d->fs.st[1].ncoord = 2;
+        d->samp[1] = (GfxSampler){ 3, 3, 3, 2, 2, 0, 1, 0, 0, 0, { 0, 0 }, 0 }; /* CLAMP, LINEAR, no mips */
+    }
 }

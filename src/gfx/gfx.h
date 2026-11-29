@@ -129,6 +129,11 @@ typedef struct GfxVsKey
 /* ... or, with this bit, the plants' mask for AMD's FSR (gfx_d3d12.c mask_draw): the draw again, past its alpha test, writes 1 and
  * its view z into the mask target, no motion (any draw's, a vertex shader's too) */
 #define GFX_MO_MASK 32
+/* ... and with GFX_MO_MASK, the depth of the game's effects for the ray-traced reflections (gfx_d3d12_rtfx.h): the draw again
+ * writes its weight times its view z, and its weight - the light it adds (GFX_MO_ADD, by its alpha with GFX_MO_ALPHA), or four
+ * times its alpha where it's blended over the world - added up over every effect, so their sum's quotient is where the light
+ * of a pixel is */
+#define GFX_MO_WEIGH 64
 
 typedef struct GfxStage
 {
@@ -272,6 +277,8 @@ typedef struct GfxDraw
                          * spell, an ability: d3d8.c character_effect), at elight_actor's */
     uint8_t dlss5_skip; /* an additive draw DLSS 5 isn't to take as a light ([graphics.effects] dlss5_skip_tex: its texture's
                          * hash; Al'Taieu's portal pools): left out of its glow (gfx_d3d12.c el_emit, fx_dlssg) */
+    uint8_t sky_obj; /* the game's sun or moon while VanaCore's clouds are drawn (sky.c sky_object): laid on the scene less what
+                      * the clouds before it keep (gfx_d3d12_sky.h sky_obj_draw, sky_obj_lay) */
     uint8_t el_early; /* an additive effect's own model near the camera (a zone's door glow, made once, round the camera) drawn
                        * before the world's scene ended: the light from the effects takes it too (gfx_d3d12.c el_emit) */
     uint8_t rain_fx; /* rain: VanaCore's drops and splashes (d3d8_rain.h particles_draw), the game's own rain (its texture,
@@ -626,15 +633,25 @@ typedef struct GfxSky
     int clouds;           /* 1 drawn */
     float cloud_cover;    /* how much of the sky they cover, 0 none to 1 all (the weather's, eased) */
     float cloud_dark;     /* 0 white to 1 storm clouds */
+    float cloud_type;     /* what kind: 0 a flat deck, 0.5 heaps, 1 towers (the weather's, eased) */
+    float cloud_high;     /* the high wisps over them, 0 none to 1 many (the weather's, eased) */
+    float cloud_phase;    /* ... and how far their slow change has come, 0 to 1 and round again (an hour a turn) */
     float cloud_size;     /* their size, 1 as made */
     float cloud_bright;   /* their brightness */
-    float cloud_wind[2];  /* how far the wind has carried them, in the layer's units (x, z) */
+    float cloud_wind[4];  /* how far the wind has carried them, in the layer's units (x, z), then the finer detail's own drift */
+    float cloud_height;   /* how high they are, 1 as made */
     float sun_dir[3];     /* toward the game's sun (the moon by night), in the dome's space */
     float sun_col[3];     /* ... and its light's colour */
 } GfxSky;
 /* 1 when drawn; 0 when it can't be (a back end without it: Direct3D 11; its shader not built yet). NULL: whether it could be now, the
  * shader's build started if it hasn't been - asked before the dome's first draw is skipped */
 int gfx_sky(const GfxSky* s);
+/* The sky alone, for VanaCore's water to mirror (gfx_hlsl_water_mirror.h): the scene's target copied just after gfx_sky drew
+ * into it, before the world, so nothing nearer covers it (the screen's own sky, found past what stands in front of it, drew the
+ * trees and statues over the sea turned about the horizon in the clouds' colour, and streaked the sea with the strip of sky at
+ * the screen's top when the camera looked down). want 1 asks for it over the next few seconds' frames; this frame's copy, or the
+ * frame before's, the size of the target it was taken from; NULL none (not asked for, no VanaCore sky: Direct3D 11, sky off) */
+GfxTex* gfx_sky_copy(int want);
 /* One scene-effect setting by its key in the settings file (fx, ao, fog, bloom, rays, ...). */
 void gfx_fx_set(const char* key, float v);
 /* The shadows' hours (gfx_dispatch.c): 1 while the clock is in the moon's hours, 18:00 to 06:00, outdoors (d3d8_sun.c, once a

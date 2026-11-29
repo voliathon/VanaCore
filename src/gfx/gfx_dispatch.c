@@ -395,6 +395,7 @@ int gfx_sky(const GfxSky* s)
         quads_flush();
     return g_backend->sky(s);
 }
+GfxTex* gfx_sky_copy(int want) { return g_backend->sky_copy(want); }
 void gfx_dlss_set(int quality, const wchar_t* helper, const wchar_t* log)
 {
     quads_flush();

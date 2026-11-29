@@ -3,19 +3,26 @@
  * surface - blended over the finished picture, no depth, in neither the screen's depth nor the zone's tree - so no ray from the
  * floor finds them. Each effect that adds light (3D, blended ONE + ADD, not the interface: as el_emit takes them), and each unlit
  * model blended over the world (a home point's crystal), is drawn again as it comes, from the scene's own camera, into a layer of
- * its own at half the scene's size each way: its colour (every effect's light added up, no depth test) and its depth (the
- * nearest effect's, a second draw of each into the depth alone). fx_zlate, once the game has drawn its last effect, sends each
- * reflecting floor pixel's ray through that layer as the screen-space reflections go through the scene - stepped across the
- * picture, stopping where it passes behind the world - and where it passes an effect's depth, takes the effect's colour there, by
- * the pixel's reflection weight.
+ * its own at half the scene's size each way: its colour (every effect's light added up, no depth test) and where that light is
+ * (a second draw of each: its weight times its view z and its weight, added up - GFX_MO_WEIGH, gfx_hlsl.c - so the two sums'
+ * quotient is the depth of a pixel's light). fx_zlate, once the game has drawn its last effect, sends each reflecting floor
+ * pixel's ray through that layer as the screen-space reflections go through the scene - stepped across the picture, stopping
+ * where it passes behind the world - and where it passes an effect's depth, takes the effect's colour there, by the pixel's
+ * reflection weight.
  *
  * What the layer holds has to be what a ray can meet (2026-11-28, Whitegate's plaza after dark: the floor's reflection black
  * round the player and across the near floor, stepped at its edge, each lamp's flame a second time in the wrong place):
  * - its alpha is cover, and only a body blended over the world leaves any (mfx_pass_key: GfxPipeKey.over 2, mirror_cover). With
  *   D3D8's one blend for colour and alpha, every effect that adds light left its alpha squared there, and the floor took that
  *   much of the layer's dark for its own picture: black under a lamp's glow, grey under the sky's;
- * - its depth is an effect's where the effect shows (mfx_key: the depth pass tests alpha, MFX_SHOWS), not its whole quad: a
- *   glow's clear corners in front of another flame were that flame's depth for the ray;
+ * - its depth is an effect's where the effect shows, by as much as it shows, not its whole quad. First it was the nearest
+ *   effect's where its alpha passed 8 of 255: a glow's clear corners in front of another flame were no longer that flame's depth
+ *   for the ray. But an effect that adds light shows by its colour, and many leave their alpha whole across the quad
+ *   (2026-11-29, a home point's fountain of streaks: each streak's rectangle stood in the depth in front of the crystal, and the
+ *   ray stopped on it - nothing where the quad was clear, the crystal taken at the quad's plane elsewhere, in hard-edged
+ *   rectangles). So each draw's depth is weighed by the light it adds there (or a body's cover, four times: it counts for more
+ *   than a glow in front of it) and added up, in a float target of its own (g_mfx.w). A nearest depth can't be had from a sum,
+ *   and isn't wanted: the colour is every effect's together, and its depth is where most of that light is;
  * - nothing wide (mfx_takes, GfxDraw.fx_wide): the sky's domes and haze round the camera, a zone's sheets of light. A ray
  *   meets such a sheet wherever it goes, and takes whatever effect is drawn at that pixel, at the sheet's depth.
  *
@@ -29,7 +36,8 @@
 
 static struct
 {
-    GfxTex *t, *d;   /* the effects' colour and their depth: drawn this frame, read by fx_zlate */
+    GfxTex *t, *d;   /* the effects' colour, drawn this frame and read by fx_zlate, and a depth to bind with it (no draw tests it) */
+    FxTex w, c;      /* where their light is (weight x view z, weight: GFX_MO_WEIGH), and its coarse map for the trace (mfx_late_in) */
     GfxTex* scene;   /* the scene they're taken from (g_rt then) */
     uint64_t serial; /* the frame they're being drawn in (0 none) */
     uint64_t drawn;  /* the frame they were last begun in */
@@ -51,7 +59,6 @@ static struct
 } g_mfr;
 
 static uint32_t g_mfx_wide; /* the draws too wide for the layer (fx_wide) left out since the log's last line about them */
-#define MFX_SHOWS 8.0f /* the alpha (of 255) over which an effect shows, and has a depth in the layer */
 
 static int mfx_wanted(void)
 {
@@ -61,7 +68,9 @@ static int mfx_wanted(void)
 static void mfx_release(void)
 {
     gfx_tex_destroy(g_mfx.t), gfx_tex_destroy(g_mfx.d);
+    const FxTex w = g_mfx.w, c = g_mfx.c; /* (kept: the effects' targets are let go with the device, gfx_d3d12.c) */
     memset(&g_mfx, 0, sizeof g_mfx);
+    g_mfx.w = w, g_mfx.c = c;
     g_mfr.n = 0, g_mfr.serial = 0; /* (its arrays kept for the next) */
 }
 
@@ -124,38 +133,50 @@ static Caster* mfx_rec_new(const GfxDraw* d)
     return c;
 }
 
-/* An effect's pipeline in the layer, by the pass (g_mfxout): 2 its depth alone (written, the nearest kept: no colour), 1 its colour
- * with no depth test (every effect's light adds up, as on the screen, where none writes depth) and its alpha its cover (over 2,
- * build_pipeline: mirror_cover - all of its own for one blended over the world, none for one that adds light). The scene's own
- * camera, the draw's own culling */
+/* An effect's pipeline in the layer, by the pass (g_mfxout), neither with a depth test (every effect adds up, as on the screen,
+ * where none writes depth): 2 where its light is - its weight times its view z and its weight (GFX_MO_WEIGH: by the light it
+ * adds, or its cover), added into g_mfx.w; 1 its colour, and its alpha its cover (over 2, build_pipeline: mirror_cover - all of
+ * its own for one blended over the world, none for one that adds light). The scene's own camera, the draw's own culling */
 static void mfx_pass_key(PipeKey* k, int pass)
 {
     k->lib.vs.pixel = 0, k->lib.vs.motion = 0, k->lib.vs.cpos = 0;
     k->lib.fs.nmap = 0, k->lib.fs.wet = 0, k->lib.fs.pool = 0, k->lib.fs.hfog = 0;
     k->depth.stencil = k->depth.sfail = k->depth.szfail = k->depth.spass = k->depth.sfunc = k->depth.sread = k->depth.swrite = 0;
     k->zbias = 0;
+    k->depth.zenable = 0, k->depth.zwrite = 0;
     if (pass == 2)
-        k->depth.zenable = 1, k->depth.zwrite = 1, k->depth.zfunc = 4 /* LESSEQUAL */, k->pipe.write_mask = 0;
+    {
+        const int adds = k->pipe.dst == 2;
+        k->lib.vs.motion = (uint8_t)(GFX_MO_MASK | GFX_MO_WEIGH | (adds ? GFX_MO_ADD | (k->pipe.src == 5 ? GFX_MO_ALPHA : 0) : GFX_MO_ALPHA));
+        k->lib.fs.pom = k->lib.fs.pom_shadow = 0;
+        memset(&k->pipe, 0, sizeof k->pipe);
+        k->pipe.blend = 1, k->pipe.src = 2 /* ONE */, k->pipe.dst = 2, k->pipe.op = 1 /* ADD */, k->pipe.write_mask = 15;
+        k->color = (uint32_t)DXGI_FORMAT_R16G16_FLOAT, k->x8 = 0;
+    }
     else
-        k->depth.zenable = 0, k->depth.zwrite = 0, k->pipe.over = 2;
+        k->pipe.over = 2;
 }
 
-/* this frame's early models into the layer, its targets bound: each its depth, then its colour (mfx_pass_key) */
-static uint32_t mfx_replay(ID3D12GraphicsCommandList* l)
+/* the target an effect's pass 2 is drawn into (bind_targets, g_mfxout 2), in place of the layer's colour */
+static D3D12_CPU_DESCRIPTOR_HANDLE mfx_wview(void) { return heap_cpu(&g_rtv, g_mfx.w.rtv); }
+
+/* this frame's early models into the layer: all of them where their light is (pass 2, into g_mfx.w), then their colour (pass 1,
+ * its target left bound: mfx_pass_key) */
+static uint32_t mfx_replay(ID3D12GraphicsCommandList* l, D3D12_CPU_DESCRIPTOR_HANDLE rtv, D3D12_CPU_DESCRIPTOR_HANDLE dsv)
 {
     uint32_t drawn = 0;
-    if (g_mfr.serial != g_serial)
-        return 0;
     D3D12_INDEX_BUFFER_VIEW bound_ib;
     memset(&bound_ib, 0, sizeof bound_ib);
-    for (uint32_t i = 0; i < g_mfr.n; ++i)
+    for (int pass = 2; pass >= 1; --pass)
     {
-        Caster* cs = &g_mfr.c[i];
-        if (cs->dead || !cs->n)
-            continue;
-        const uint32_t pieces = g_mfr.ninst[i] & 0xFFFFFF, islot = g_mfr.ninst[i] >> 24;
-        for (int pass = 2; pass >= 1; --pass)
+        const D3D12_CPU_DESCRIPTOR_HANDLE to = pass == 2 ? mfx_wview() : rtv;
+        ID3D12GraphicsCommandList_OMSetRenderTargets(l, 1, &to, FALSE, &dsv);
+        for (uint32_t i = 0; g_mfr.serial == g_serial && i < g_mfr.n; ++i)
         {
+            Caster* cs = &g_mfr.c[i];
+            if (cs->dead || !cs->n)
+                continue;
+            const uint32_t pieces = g_mfr.ninst[i] & 0xFFFFFF, islot = g_mfr.ninst[i] >> 24;
             PipeKey pk;
             memset(&pk, 0, sizeof pk);
             pk.lib = cs->lib;
@@ -195,25 +216,39 @@ static uint32_t mfx_replay(ID3D12GraphicsCommandList* l)
             }
             else
                 ID3D12GraphicsCommandList_DrawInstanced(l, cs->n, pieces ? pieces : 1, cs->vstart, 0);
+            drawn += pass == 1;
         }
-        drawn++;
     }
     return drawn;
 }
 
 /* fx_zlate's inputs (gfx_d3d12.c zl_run, once the game has drawn its last effect): 3 the effects' colour, 4 the reflections' layer
- * (its alpha each pixel's weight), 5 the effects' depth; u->rtx (this pass's own) this frame's up times the effects' strength, 0
- * with none */
+ * (its alpha each pixel's weight), 5 where the effects' light is, 6 its coarse map; u->rtx (this pass's own) this frame's up
+ * times the effects' strength, 0 with none. The coarse map is made here, now every effect is in: a texel for 8 x 8 of the
+ * layer's, 1 where any effect is (RT_FX_FUNCS_HLSL mfx_coarse), by fx_zlate's own pipeline with u.rtx.w 1 (a copy of the
+ * uniforms; the scene's format, so no pipeline of its own), so the trace reads the layer only where there is something */
 static void mfx_late_in(int32_t* in, FxU* u)
 {
     memset(u->rtx, 0, sizeof u->rtx);
-    if (!mfx_wanted() || !g_mfx.t || !g_mfx.d || g_mfx.t->srv < 0 || g_mfx.d->srv < 0 || g_mfx.serial != g_serial || !g_mfx.n ||
-        !g_fx.rl.res || g_fx.rl.srv < 0)
+    if (!mfx_wanted() || !g_mfx.t || g_mfx.t->srv < 0 || !g_mfx.w.res || g_mfx.w.srv < 0 || g_mfx.serial != g_serial || !g_mfx.n ||
+        !g_fx.rl.res || g_fx.rl.srv < 0 || !g_zl.color || !g_fx.by_fmt[g_zl.fmt].zlate)
         return;
+    const uint32_t cw = (g_mfx.w.w + 7) / 8, ch = (g_mfx.w.h + 7) / 8;
+    if (!fx_tex(&g_mfx.c, (DXGI_FORMAT)g_zl.color->dxfmt, cw, ch))
+        return;
+    fx_state(&g_mfx.w, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    fx_state(&g_mfx.c, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    {
+        FxU cu = *u;
+        cu.rtx[3] = 1.0f;
+        const float cvp[4] = { 0, 0, (float)cw, (float)ch };
+        const int32_t cin[6] = { -1, -1, -1, -1, -1, g_mfx.w.srv };
+        fx_draw(heap_cpu(&g_rtv, g_mfx.c.rtv), cw, ch, g_fx.by_fmt[g_zl.fmt].zlate, cvp, &cu, cin, 6, 0, 0);
+    }
+    fx_state(&g_mfx.c, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     tex_state(g_mfx.t, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    tex_state(g_mfx.d, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     fx_state(&g_fx.rl, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    in[3] = g_mfx.t->srv, in[4] = g_fx.rl.srv, in[5] = g_mfx.d->srv;
+    in[3] = g_mfx.t->srv, in[4] = g_fx.rl.srv, in[5] = g_mfx.w.srv, in[6] = g_mfx.c.srv;
     memcpy(u->rtx, g_mfx.up, sizeof u->rtx);
 }
 
@@ -229,11 +264,11 @@ static int mfx_targets(uint32_t w, uint32_t h, uint32_t depth_fmt)
         gfx_tex_destroy(g_mfx.d);
         g_mfx.d = gfx_tex_create(GFX_TEX_2D, depth_fmt, w, h, 1, GFX_USE_DEPTH);
     }
-    return g_mfx.t && g_mfx.d && g_mfx.t->srv >= 0 && g_mfx.d->srv >= 0;
+    return g_mfx.t && g_mfx.d && g_mfx.t->srv >= 0 && g_mfx.d->srv >= 0 && fx_tex(&g_mfx.w, DXGI_FORMAT_R16G16_FLOAT, w, h);
 }
 
-/* After they're laid: this frame's layer begun - its colour cleared to none, its depth to the far plane, and the models drawn
- * before the scene ended drawn into it */
+/* After they're laid: this frame's layer begun - its colour and where its light is cleared to none, and the models drawn before
+ * the scene ended drawn into it */
 static void mfx_begin(GfxTex* color, const GfxScene* s)
 {
     g_mfx.serial = 0;
@@ -253,18 +288,18 @@ static void mfx_begin(GfxTex* color, const GfxScene* s)
     ID3D12GraphicsCommandList* l = list();
     tex_state(g_mfx.t, D3D12_RESOURCE_STATE_RENDER_TARGET);
     tex_state(g_mfx.d, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    fx_state(&g_mfx.w, D3D12_RESOURCE_STATE_RENDER_TARGET);
     D3D12_CPU_DESCRIPTOR_HANDLE rtv = target_view(g_mfx.t, 0, 0), dsv = target_view(g_mfx.d, 0, 0);
     static const float none[4] = { 0, 0, 0, 0 };
     ID3D12GraphicsCommandList_ClearRenderTargetView(l, rtv, none, 0, NULL);
-    ID3D12GraphicsCommandList_ClearDepthStencilView(l, dsv, D3D12_CLEAR_FLAG_DEPTH, 1.0f, 0, 0, NULL);
-    ID3D12GraphicsCommandList_OMSetRenderTargets(l, 1, &rtv, FALSE, &dsv);
+    ID3D12GraphicsCommandList_ClearRenderTargetView(l, mfx_wview(), none, 0, NULL);
     D3D12_VIEWPORT v = { 0, 0, (float)w, (float)h, 0, 1 };
     D3D12_RECT sc = { 0, 0, (LONG)w, (LONG)h };
     ID3D12GraphicsCommandList_RSSetViewports(l, 1, &v);
     ID3D12GraphicsCommandList_RSSetScissorRects(l, 1, &sc);
     g_targets_bound = 0;
     drawn_forget();
-    const uint32_t early = mfx_replay(l); /* the models drawn before the scene ended (the hike point's crystal) */
+    const uint32_t early = mfx_replay(l, rtv, dsv); /* the models drawn before the scene ended (the hike point's crystal) */
     g_targets_bound = 0; /* the game's next draw binds its own again */
     drawn_forget();
     gpu_part(part_was);
@@ -298,22 +333,18 @@ static int mfx_takes(const GfxDraw* d)
     return 1;
 }
 
-/* ... its depth, then its colour (mfx_pass_key). Its depth only where it shows: a copy of the draw with MFX_SHOWS for its alpha
- * test's reference (mfx_key turns the test on for that pass), unless the game tests its alpha itself */
+/* ... where its light is (into g_mfx.w: bind_targets, mfx_wview), then its colour (mfx_pass_key) */
 static void mfx_emit(const GfxDraw* d)
 {
     if (g_mfx.serial != g_serial || !g_mfx.t || g_rt != g_mfx.scene || g_rt_face || g_rt_level || d->vs.rhw || d->overlay ||
         d->screen_fx || !mfx_takes(d))
         return;
-    static GfxDraw shown; /* (the render thread's alone) */
-    shown = *d;
-    if (!alpha_tested(&d->fs))
-        shown.u.params[1] = MFX_SHOWS;
     GfxTex *rt = g_rt, *ds = g_ds, *seen = g_mfx.t->depth_seen;
+    fx_state(&g_mfx.w, D3D12_RESOURCE_STATE_RENDER_TARGET); /* (an effect drawn after fx_zlate read it: into it all the same) */
     for (int pass = 2; pass >= 1; --pass)
     {
         g_rt = g_mfx.t, g_ds = g_mfx.d, g_targets_bound = 0, g_mfxout = pass;
-        draw_encode(pass == 2 ? &shown : d);
+        draw_encode(d);
         g_mfxout = 0, g_rt = rt, g_ds = ds, g_targets_bound = 0;
         drawn_forget(); /* (the viewport was the layer's) */
     }
@@ -344,14 +375,9 @@ static void mfx_refl_in(int ssr, int32_t* refl_in, int* refl_n, const FxU* u, co
     g_mfx.up[3] = 0.0f;
 }
 
-/* the pipeline an effect is drawn again with (pipeline, g_mfxout: the pass). Its depth only where it shows: the alpha test on,
- * GREATER than MFX_SHOWS (mfx_emit puts that in the pass's uniforms), unless the game tests its alpha itself. The game draws
- * its effects with the test off, a glow's quad whole, and the clear corners of one in front of another were the depth the ray
- * met, the other's light on them */
+/* the pipeline an effect is drawn again with (pipeline, g_mfxout: the pass) */
 static void mfx_key(PipeKey* k, const GfxDraw* d)
 {
     (void)d;
     mfx_pass_key(k, g_mfxout);
-    if (g_mfxout == 2 && !k->lib.fs.prog && !alpha_tested(&k->lib.fs))
-        k->lib.fs.alpha_func = 5; /* D3DCMP_GREATER */
 }

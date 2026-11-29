@@ -9,14 +9,14 @@ extern "C" {
 #endif
 
 /* [graphics] sky: enabled; log 1: a line in the log as the sky takes the dome, or lets it be (sky.log); clouds 1: VanaCore's
- * clouds (sky.clouds) and their amount (times the weather's cover), speed, size and brightness; gameclouds 1: the game's own cloud
+ * clouds (sky.clouds) and their amount (times the weather's cover), speed, size, brightness and height; gameclouds 1: the game's own cloud
  * layers kept over them (sky.gameclouds; 0 left out while VanaCore's are drawn: sky_hides) */
 typedef struct SkySettings
 {
     int enabled;
     int log;
     int clouds;
-    float amount, speed, size, brightness;
+    float amount, speed, size, brightness, height;
     int gameclouds;
 } SkySettings;
 
@@ -41,6 +41,10 @@ void sky_flush(void);
  * this frame: left out, as the game's (dishes wider than a zone round the camera, drawn after the world, blended and mostly
  * opaque) cover the whole sky over them. 0 draw it */
 int sky_hides(const GfxDraw* d, uint32_t nverts, const float* view, const float* world);
+
+/* 1 for the game's sun or moon (d, with its view and world matrices) while VanaCore's clouds are drawn: they dim it
+ * (GfxDraw.sky_obj) */
+int sky_object(const GfxDraw* d, const float* view, const float* world);
 
 #ifdef __cplusplus
 }

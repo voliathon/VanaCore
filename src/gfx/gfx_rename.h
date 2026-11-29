@@ -41,6 +41,7 @@
 #define gfx_glow GFX_CAT(GFX_PREFIX, _glow)
 #define gfx_glow_over_grass GFX_CAT(GFX_PREFIX, _glow_over_grass)
 #define gfx_sky GFX_CAT(GFX_PREFIX, _sky)
+#define gfx_sky_copy GFX_CAT(GFX_PREFIX, _sky_copy)
 #define gfx_dlss_set GFX_CAT(GFX_PREFIX, _dlss_set)
 #define gfx_dlss_jitter GFX_CAT(GFX_PREFIX, _dlss_jitter)
 #define gfx_dlss_state GFX_CAT(GFX_PREFIX, _dlss_state)

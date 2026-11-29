@@ -12,9 +12,10 @@
  * pass over the viewport, nothing below the lowest ring or over the highest, as the dome drew nothing there. The world covers it
  * as it covered the dome. A frame the back end can't draw it (Direct3D 11, its shader still building) keeps the game's dome.
  *
- * VanaCore's clouds ([graphics] sky.clouds): a layer of them drawn in the same pass, over the dome's colours - noise on a sheet
- * high over the camera, carried by the wind, as much of the sky covered and as dark as the weather makes it (eased as it
- * changes), lit by the game's sun or moon. With them the whole view is drawn, not the dome's bands alone (the horizon's colour
+ * VanaCore's clouds ([graphics] sky.clouds): volumes marched before that pass and laid over the dome's colours in it
+ * (gfx_d3d12_sky.h), carried by the wind: as much of the sky covered, as dark and of the kind the weather makes them (small
+ * heaps in fair weather, a flat deck in rain, towers in thunder; high wisps over them in fair and windy weather; eased as it
+ * changes), lit in the game's sun's or moon's colour. With them the whole view is drawn, not the dome's bands alone (the horizon's colour
  * carries on below it), and the game's own cloud layers, mostly opaque over the whole sky, are left out (sky_hides). */
 #include "sky.h"
 
@@ -31,13 +32,21 @@
 #define SKY_SAMPLES 48     /* a ring's vertices kept, by bearing (the dome's have 10) */
 #define SKY_RING_GAP 0.002f /* vertices this close in height (the sine of their elevation) are one ring's */
 #define SKY_FAR 1000.0f    /* the dome's vertices are farther than this (about 52,000): not an effect's round the camera */
-#define SKY_WIND 0.012f    /* the layer's units a second the wind carries the clouds at sky.clouds.speed 1 */
-#define SKY_WIND_WRAP 4096.0 /* ... wrapped at this, as floats lose the noise's detail far out (hours of wind at 1) */
+#define SKY_WIND 0.02f     /* km a second the wind carries the clouds at sky.clouds.speed 1 */
+#define SKY_WIND_WRAP 4096.0 /* ... wrapped at this (km), as floats lose detail far out: a jump some 57 hours of wind apart */
 #define SKY_EASE 8.0f      /* seconds the clouds take to follow a change of weather (most of the way) */
+#define SKY_WISP_TURN 3600.0f /* seconds the high wisps take to change through all their shapes: one comes and goes in some 10 minutes */
 
-/* Each weather's clouds (0x057's id): how much of the sky they cover (0 none to 1 all) and how dark they are (0 white to 1 storm) */
-static const float k_cover[20] = { 0.30f, 0.12f, 0.68f, 0.80f, 0.15f, 0.10f, 0.86f, 0.95f, 0.50f, 0.70f,
-                                   0.45f, 0.60f, 0.80f, 0.95f, 0.90f, 1.00f, 0.20f, 0.15f, 0.75f, 0.90f };
+/* Each weather's clouds (0x057's id: none, sunshine, clouds, fog, hot spell, heat wave, rain, squall, dust storm, sand storm, wind,
+ * gales, snow, blizzards, thunder, thunderstorms, auroras, stellar glare, gloom, darkness): how much of the sky they cover (0 none
+ * to 1 all), how dark they are (0 white to 1 storm), what kind (0 a flat deck, 0.5 heaps, 1 towers) and how many high wisps over
+ * them (0 none to 1) */
+static const float k_cover[20] = { 0.25f, 0.10f, 0.68f, 0.80f, 0.15f, 0.10f, 0.86f, 0.95f, 0.50f, 0.70f,
+                                   0.40f, 0.55f, 0.80f, 0.95f, 0.70f, 0.85f, 0.20f, 0.15f, 0.75f, 0.90f };
+static const float k_type[20] = { 0.50f, 0.40f, 0.35f, 0.12f, 0.45f, 0.40f, 0.15f, 0.30f, 0.30f, 0.25f,
+                                  0.45f, 0.40f, 0.15f, 0.15f, 0.90f, 1.00f, 0.50f, 0.45f, 0.30f, 0.30f };
+static const float k_high[20] = { 0.60f, 0.80f, 0.55f, 0.00f, 0.65f, 0.50f, 0.15f, 0.00f, 0.30f, 0.15f,
+                                  0.90f, 1.00f, 0.15f, 0.00f, 0.30f, 0.10f, 0.40f, 0.30f, 0.30f, 0.15f };
 static const float k_dark[20] = { 0.00f, 0.00f, 0.15f, 0.25f, 0.00f, 0.00f, 0.50f, 0.65f, 0.20f, 0.30f,
                                   0.05f, 0.15f, 0.20f, 0.35f, 0.70f, 0.85f, 0.00f, 0.00f, 0.60f, 0.80f };
 
@@ -64,7 +73,9 @@ static struct
     float look[8][3], look_el[8], look_k; /* a borrowed weather's sky (sky_set_look) */
     int weather;               /* the weather shown (sky_weather), -1 not known */
     float cover, dark;         /* the clouds' now, eased toward the weather's */
-    double wind[2];            /* how far the wind has carried them */
+    float type, high;          /* ... their kind and the high wisps */
+    float phase;               /* the wisps' slow change, 0 to 1 and round */
+    double wind[4];            /* how far the wind has carried them (x, z), and their finer detail */
     uint64_t last_ns;          /* the last sky built */
     int clouds_drawn;          /* this frame's sky was drawn with its clouds: the game's left out */
 } g = { .weather = -1 };
@@ -82,14 +93,21 @@ static void clouds_build(void)
     const float want_cover = fminf(k_cover[w] * g.set.amount, 1.0f), want_dark = k_dark[w];
     const float k = fresh ? 1.0f : 1.0f - expf(-dt / SKY_EASE);
     g.cover += (want_cover - g.cover) * k, g.dark += (want_dark - g.dark) * k;
+    g.type += (k_type[w] - g.type) * k, g.high += (fminf(k_high[w] * g.set.amount, 1.0f) - g.high) * k;
     /* the wind: from the north-east, wandering some 25 degrees either side over minutes */
     const float heading = 0.7f + 0.45f * sinf((float)fmod((double)now * 1e-9 / 97.0, (double)SKY_TAU));
-    for (int a = 0; a < 2; ++a)
-        g.wind[a] = fmod(g.wind[a] + (double)(dt * SKY_WIND * g.set.speed * (a ? sinf(heading) : cosf(heading))), SKY_WIND_WRAP);
+    /* ... and the finer detail on a drift of its own, faster and across it, so the shapes change as they go */
+    for (int a = 0; a < 4; ++a)
+    {
+        const float head = a < 2 ? heading : heading + 1.1f, fast = a < 2 ? 1.0f : 1.8f;
+        g.wind[a] = fmod(g.wind[a] + (double)(dt * SKY_WIND * fast * g.set.speed * (a & 1 ? sinf(head) : cosf(head))), SKY_WIND_WRAP);
+        g.sky.cloud_wind[a] = (float)g.wind[a];
+    }
     g.sky.clouds = g.set.clouds;
-    g.sky.cloud_cover = g.cover, g.sky.cloud_dark = g.dark;
-    g.sky.cloud_size = g.set.size, g.sky.cloud_bright = g.set.brightness;
-    g.sky.cloud_wind[0] = (float)g.wind[0], g.sky.cloud_wind[1] = (float)g.wind[1];
+    g.sky.cloud_cover = g.cover, g.sky.cloud_dark = g.dark, g.sky.cloud_type = g.type, g.sky.cloud_high = g.high;
+    g.phase = fmodf(g.phase + dt * g.set.speed / SKY_WISP_TURN, 1.0f); /* (they stand still: only their shapes change) */
+    g.sky.cloud_phase = g.phase;
+    g.sky.cloud_size = g.set.size, g.sky.cloud_bright = g.set.brightness, g.sky.cloud_height = g.set.height;
     float dir[3] = { 0.0f, -1.0f, 0.0f }, col[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     if (d3d8_sun_world(dir, col))
     {
@@ -419,4 +437,18 @@ static int is_cloud_dish(const GfxDraw* d, uint32_t nverts, const float* V, cons
 int sky_hides(const GfxDraw* d, uint32_t nverts, const float* view, const float* world)
 {
     return g.clouds_drawn && !g.set.gameclouds && is_cloud_dish(d, nverts, view, world);
+}
+
+#define SKY_OBJECT_FAR 500.0f /* the game's sun and moon are 900 to 1000 yalms from the camera; its effects within 500 */
+
+/* The game's sun or moon (Whitegate's 2026-11-29 draw log: after the world, in a view with no translation, added to the scene,
+ * unfogged, tested against the depth and not written to it, their world matrix placing them 900 and 1000 yalms off). They're
+ * drawn over the sky, so over VanaCore's clouds too: a whole sun through an overcast sky. With the clouds drawn the renderer
+ * lays them on less what the cloud before each pixel keeps (GfxDraw.sky_obj) */
+int sky_object(const GfxDraw* d, const float* V, const float* W)
+{
+    if (!g.clouds_drawn || V[12] != 0.0f || V[13] != 0.0f || V[14] != 0.0f || d->vs.rhw || d->vs.prog || !d->pipe.blend ||
+        d->pipe.dst != 2 || d->pipe.op != 1 || d->depth.zwrite || d->fs.fog || d->vs.fog_vertex)
+        return 0;
+    return W[12] * W[12] + W[13] * W[13] + W[14] * W[14] > SKY_OBJECT_FAR * SKY_OBJECT_FAR;
 }

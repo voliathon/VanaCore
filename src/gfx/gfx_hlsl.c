@@ -832,6 +832,16 @@ static void emit_fs_tail(Sb* b, const GfxFsKey* k, const GfxVsKey* vk, const cha
      * colour - where the draw shows: a blended one's pixels with alpha, or adding light, of sun_f.x or more (a fifth: the clear quad round a spark isn't the spark; less for an effect's model
      * with frame generation, fg_fx_motion) */
     /* the plants' mask for FSR (gfx_d3d12.c mask_draw): where the draw shows past its alpha test, 1 and its view z */
+    if (vk->motion & GFX_MO_WEIGH) /* the reflections' effects' depth (GFX_MO_WEIGH): its weight times its view z, and its weight */
+    {
+        if (vk->motion & GFX_MO_ADD)
+            sb_printf(b, "  float mw_w = max(saturate(%s.r), max(saturate(%s.g), saturate(%s.b)))%s%s%s;\n", col, col, col,
+                vk->motion & GFX_MO_ALPHA ? " * saturate(" : "", vk->motion & GFX_MO_ALPHA ? col : "", vk->motion & GFX_MO_ALPHA ? ".a)" : "");
+        else
+            sb_printf(b, "  float mw_w = 4.0 * saturate(%s.a);\n", col);
+        sb_printf(b, "  return float4(mw_w * abs(vin.ez), mw_w, 0.0, 0.0);\n}\n");
+        return;
+    }
     if (vk->motion & GFX_MO_MASK)
     {
         sb_printf(b, "  return float4(1.0, abs(vin.ez), 0.0, 0.0);\n}\n");
@@ -917,7 +927,7 @@ static void emit_ff_fs(Sb* b, const GfxFsKey* k, const GfxVsKey* vk)
     }
     if (k->water && !depth_only(vk) && !vk->rhw)
     {
-        emit_water_fs(b, vk, k->water, k->fog, (k->st[3].tex != 0) | (k->st[2].tex != 0) << 1);
+        emit_water_fs(b, vk, k->water, k->fog, (k->st[3].tex != 0) | (k->st[2].tex != 0) << 1 | (k->st[1].tex != 0) << 2);
         emit_fs_tail(b, k, vk, "col", 1);
         return;
     }

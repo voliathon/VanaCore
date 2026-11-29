@@ -490,8 +490,8 @@ static void emit_water_depth(Sb* b, const GfxVsKey* vk, int ground, int fog, int
     /* hsky, hsk: the sky the scene shows where the surface's mirrored ray points, and how much of it was found (the mirror's
      * screen-space sky; 0 without it) */
     sb_printf(b, "  float3 hsky = u.fogcolor.rgb;\n  float hsk = 0.0;\n");
-    if (mirror) /* the world mirrored in the water, into sky and F (gfx_hlsl_water_mirror.h) */
-        emit_water_mirror(b);
+    if (mirror) /* the world mirrored in the water, into sky and F (gfx_hlsl_water_mirror.h); 2: the sky alone in stage 1 */
+        emit_water_mirror(b, mirror == 2);
     /* wfog: what the fog takes open water to (the tail's fog colour for the water, emit_fs_tail). The zone's fog colour alone
      * took the sea past the fog's end to a flat grey a shade darker than the sky over it: a grey strip under the horizon, the
      * sea stopping short of it (Port Bastok's quay, overcast, water.horizon on or off). At the grazing angles out there the sea
@@ -536,10 +536,11 @@ static void emit_water_depth(Sb* b, const GfxVsKey* vk, int ground, int fog, int
 
 /* the pixel function's body for a draw made VanaCore's water (GfxFsKey.water): 1 in its place, 2 the water pass, 3 the
  * ground's water in the pass; fog the draw's pixel fog mode (GfxFsKey.fog); look's bit 0: the world mirrored in the water is
- * in stage 3 (d3d8_water_mirror.h), bit 1: the rain lands on it, its shelter map in stage 2 (d3d8_rain.h rain_water_bind) */
+ * in stage 3 (d3d8_water_mirror.h), bit 1: the rain lands on it, its shelter map in stage 2 (d3d8_rain.h rain_water_bind), bit 2:
+ * the sky alone in stage 1 for the mirror's sky (gfx_sky_copy) */
 static void emit_water_fs(Sb* b, const GfxVsKey* vk, int water, int fog, int look)
 {
-    const int mirror = look & 1;
+    const int mirror = (look & 1) ? ((look & 4) ? 2 : 1) : 0;
     sb_printf(b, "  float3 wfog = u.fogcolor.rgb;\n"); /* the fog's colour for the water (emit_fs_tail; emit_water_depth sets it) */
     emit_water_surface(b, water, water >= 2 && (look & 2));
     emit_water_light(b, vk);

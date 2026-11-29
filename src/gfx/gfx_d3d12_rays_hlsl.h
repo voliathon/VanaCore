@@ -1,0 +1,30 @@
+/* gfx_d3d12_rays_hlsl.h: the god rays' part of the effects' HLSL (gfx_d3d12.c FX_HLSL_1), Direct3D 12's. Kept apart for the
+ * length of gfx_d3d12.c. */
+#pragma once
+
+/* fx_raymask: what the god rays start from - the sky's bright pixels, more of them nearer the sun; inputs the scene and its
+ * depth. (VanaCore: FFXI's skies are dim - grey cloud about a third bright - so the sky counts from 15% (full at 60%,
+ * upstream's 35-90% left them nearly black), out to a screen's height from the sun.) Under VanaCore's clouds (input 2 their
+ * layer, gfx_d3d12_sky.h sky_layer: its alpha is what they keep of the sky behind; all zero without them) only the clear
+ * sky counts: every bright cloud near the sun was a source and an overcast sky one white glare; now the rays come through
+ * the gaps, and a cloud before the sun shades its own.
+ * fx_rays: the mask gathered along the line toward the sun, fading with each step */
+#define FX_RAYS_HLSL \
+    "float4 fx_raymask(FO i) : SV_Target {\n" \
+    "  float2 px = floor(u.vp.xy + i.uv * u.vp.zw) + 0.5;\n" \
+    "  if (view_z(texel(1, int2(px)).r) != 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "  float3 c = tap(0, px / u.size.xy).rgb;\n" \
+    "  float2 d = (i.uv - u.sunuv.xy) * float2(u.proj.y / u.proj.x, 1.0);\n" \
+    "  float glow = saturate(1.0 - length(d) / 1.0);\n" \
+    "  float4 cl = tap(2, i.uv);\n" \
+    "  float clear = any(cl != 0.0) ? cl.a * cl.a : 1.0;\n" \
+    "  return float4(c * smoothstep(0.15, 0.6, dot(c, LUMA)) * glow * glow * clear, 1.0);\n" \
+    "}\n" \
+    "float4 fx_rays(FO i) : SV_Target {\n" \
+    "  const int NS = 64;\n" \
+    "  float2 uv = i.uv, st = (i.uv - u.sunuv.xy) * (u.rays.z / float(NS));\n" \
+    "  float3 acc = float3(0.0, 0.0, 0.0);\n" \
+    "  float w = 1.0;\n" \
+    "  [loop] for (int n = 0; n < NS; ++n) { acc += tap(0, uv).rgb * w; w *= u.rays.y; uv -= st; }\n" \
+    "  return float4(acc * (4.0 / float(NS)), 1.0);\n" \
+    "}\n"

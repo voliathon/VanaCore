@@ -876,7 +876,7 @@ local function marks(min, max, list) return { kind = 'marks', min = min, max = m
 local SCREEN_SIZES = { '1280x720', '1280x800', '1366x768', '1440x900', '1600x900', '1680x1050', '1920x1080', '1920x1200',
                        '2400x1350', '2560x1080', '2560x1440', '2560x1600', '3440x1440', '3840x2160' }
 
--- An option that needs DirectX 11 or 12: greyed and locked until the game draws with one, a "DX11+" pill after its name
+-- An option that needs DirectX 11 or 12: greyed (still settable, so it can be turned off) until the game draws with one, a "DX11+" pill after its name
 -- (vana.lua's dx_pill) saying why
 local function needs_dx(row)
     row.needs_dx = true
@@ -884,7 +884,7 @@ local function needs_dx(row)
 end
 
 -- DLSS is Direct3D 12's alone (DirectX 11 has the effects above, not this): drawing with any other renderer, the rows of
--- its panel (needs_dx12) are drawn half there and do nothing, and a red bar (dx12_alert) at the top of the panel says so; a
+-- its panel (needs_dx12) are drawn half there and do nothing (still settable), and a red bar (dx12_alert) at the top of the panel says so; a
 -- row that shows nothing under DirectX 12.
 local FADED = 0.5
 -- vana.graphics.info() builds a table; the renderer doesn't change while the window is up, so it's asked once a second
@@ -1867,10 +1867,11 @@ end
 
 -- A Developer > Logging row for what writes to VanaCore's log: greyed and locked while Enable logs is off ([logging]
 -- enabled, on unless it says 0). `costs`: it costs the game something even with logs off (hooks, Windows' DRED), so it
--- stays free to switch off; `d3d12`: it only does anything with renderer=d3d12, and is locked off without it
+-- stays free to switch off; `d3d12`: it only does anything with renderer=d3d12, and is locked off without it (on, it
+-- stays free to switch off: any setting can be turned off from any renderer)
 local function logged(row, costs, d3d12)
     row.lock_if = function ()
-        if costs and ini_on(row.section, row.key, false) then
+        if (costs or d3d12) and ini_on(row.section, row.key, false) then
             return false
         end
         return not ini_on('logging', 'enabled', true)
@@ -5045,6 +5046,7 @@ local TABS = {
                 needs_dx12(slider('Cloud speed', 'graphics', 'sky.clouds.speed', 1, 0, 4, 0.05)),
                 needs_dx12(slider('Cloud size', 'graphics', 'sky.clouds.size', 1, 0.25, 4, 0.05)),
                 needs_dx12(slider('Cloud brightness', 'graphics', 'sky.clouds.brightness', 1, 0, 2, 0.05)),
+                needs_dx12(slider('Cloud height', 'graphics', 'sky.clouds.height', 1, 0.5, 3, 0.05)),
                 needs_dx12(toggle("Game's clouds", 'graphics', 'sky.gameclouds', false)),
                 -- (a Graphics panel since 2026-11-04: it was the Experimental page's Glow Effects Lighting)
                 needs_dx12(effect('Glow Effects', 'elight', 2.5, 2.5)),
