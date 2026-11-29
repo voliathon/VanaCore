@@ -6922,7 +6922,10 @@ static const char FX_HLSL_2[] =
     "    float vis = 1.0;\n"
     "    if (u.ao.y > 0.0 || u.shadow.x > 0.0 || u.smap.x > 0.0) {\n"
     "      float3 os = ao_at(2, i.uv, dist);\n"
-    "      vis = lerp(1.0, os.y, u.smap.x) * lerp(1.0, os.z, u.shadow.x);\n"
+    /* (the maps' shadow takes the whole glint, not as much of it as the shadows' darkness (sun, 0.6): a glint is the sun itself,
+     * and by the darkness 40% of it stayed in the shade - a bright patch on the floor under Whitegate's gate arch, its vault
+     * not on the screen for the trace below to find, 2026-11-29. Eased in only where the maps fade out) */
+    "      vis = lerp(1.0, os.y, saturate(u.smap.x * 4.0)) * lerp(1.0, os.z, u.shadow.x);\n"
     "    }\n"
     /* the sun's own direction through the picture: the shadow maps are drawn from the light held over the horizon at dusk
      * (sun_dusk), so a wall or gate that blocks the real, lower sun but not the held one leaves the floor 'lit' in them. A

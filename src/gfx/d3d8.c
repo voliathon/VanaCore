@@ -4491,16 +4491,18 @@ static int character_effect(const GfxDraw* d, uint32_t nverts)
  * camera on a walkway.) */
 #define FX_WIDE_COVER 12.0f
 #define FX_WIDE_LIGHT 32.0f
-static int fx_wide(const GfxDraw* d, uint32_t nverts)
+#define SKY_SHEET_WIDE 100.0f
+/* a blended draw's width squared: the box round its vertices (64 of them at most) through its world matrix, corner to corner */
+static float blend_across2(const GfxDraw* d, uint32_t nverts)
 {
     const float* W = g_dev.cur.xf[24];
     if (!d->pipe.blend || d->vs.rhw || d->vs.prog || d->depth.zwrite)
-        return 0;
+        return 0.0f;
     const GfxElem* e = &d->vs.el[GFX_R_POSITION];
     const uint32_t st = e->stream;
     const uint32_t stride = e->used && st < GFX_NSTREAMS ? (uint32_t)d->u.stride[st] : 0;
     if (nverts < 3 || stride < 12 || !d->cpu[st] || d->cpu_size[st] < (nverts - 1) * stride + 12u)
-        return 0;
+        return 0.0f;
     const uint8_t* p0 = (const uint8_t*)d->cpu[st] + d->u.offset[GFX_R_POSITION];
     const uint32_t step = nverts > 64 ? nverts / 64 : 1;
     float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
@@ -4514,8 +4516,24 @@ static int fx_wide(const GfxDraw* d, uint32_t nverts)
             lo[j] = fminf(lo[j], w), hi[j] = fmaxf(hi[j], w);
         }
     }
-    const float across2 = (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]);
+    return (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]);
+}
+
+static int fx_wide(const GfxDraw* d, uint32_t nverts)
+{
+    const float across2 = blend_across2(d, nverts);
     return across2 > FX_WIDE_LIGHT * FX_WIDE_LIGHT ? 2 : across2 > FX_WIDE_COVER * FX_WIDE_COVER ? 1 : 0;
+}
+
+/* One of the sky's sheets round the camera, by its width (SKY_SHEET_WIDE yalms and more from corner to corner): its cloud
+ * domes and the dish that adds light are some 220 across, and no effect is. The game builds the cloud domes each frame and
+ * draws them 30 yalms off, first after its world, so scene_note took the first of them for an effect's particle (camera_effect)
+ * and ended the world's scene at it - before the zone's own see-through pieces the game draws next, which then went over the
+ * composite: a light patch on Whitegate's gate floor with no shadow and no reflection on it, a bright strip across the wet
+ * floor whenever there were clouds (2026-11-29). The sky's layers don't end the scene (scene_note); nor do these */
+static int sky_sheet(const GfxDraw* d, uint32_t nverts)
+{
+    return blend_across2(d, nverts) > SKY_SHEET_WIDE * SKY_SHEET_WIDE;
 }
 
 /* 3D drawn into the scene after its world that is fixed to the screen, not placed in the world (GfxDraw.screen_fx): the
@@ -4644,7 +4662,7 @@ static void scene_note(GfxDraw* d, uint32_t nverts)
             uint32_t before;
             own_model = round_camera && d->pipe.dst == 2 && d->pipe.op == 1 && camera_near() && scene_far_along(&before);
 #endif
-            if (effects_after_sky() && round_camera ? camera_effect(d) || own_model : !d->fs.fog && !d->vs.fog_vertex)
+            if (effects_after_sky() && round_camera ? (camera_effect(d) || own_model) && !sky_sheet(d, nverts) : !d->fs.fog && !d->vs.fog_vertex)
                 scene_finish("effects");
         }
     }
