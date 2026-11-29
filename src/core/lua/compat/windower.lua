@@ -542,6 +542,10 @@ function windower.ffxi.get_info()
         moon = moon,
         moon_phase = moon_phase,
         weather = weather,
+        -- Where the ground-target arrow points ({0, 0, 0} while none is up). GearSwap reads it for every action it
+        -- takes with a target id (initialize_arrow_offset); without it each /ja, /ma or /ws <me> errored and went to the
+        -- game without precast. VanaCore doesn't find the arrow yet: always none.
+        target_arrow = { x = 0, y = 0, z = 0 },
     }
 end
 
@@ -768,14 +772,44 @@ function windower.ffxi.get_mob_name(id)
     return found ~= nil and found.name or nil
 end
 
--- get_mjob_data() / get_sjob_data(): what the game keeps for the job's own system (blue magic's set spells, the
--- automaton, the monster's species). VanaCore doesn't read those yet: the lists are empty and the species is nil, so
--- addons that ask (GearSwap's blue magic check, hasteinfo, Skillchains) run, seeing none set.
-local function job_data()
-    return { spells = {} }
+-- get_mjob_data() / get_sjob_data(): what the game keeps for the job's own system. Blue magic's set spells (spells: their
+-- ids) come from the server's job packet, 0x044 (one for the main job, one for the sub: byte 0x05; BLU's 20 spells from
+-- 0x08, each its id less 512), kept from the first ask on (the last one the game had seeds it). GearSwap casts a blue
+-- spell only when it's in there (check_spell): without them every blue spell went to the game without precast. The
+-- automaton and the monster's species aren't read yet: no name (GearSwap leaves the pet alone) and the species nil.
+local job_packets -- [true] the sub job's 0x044, [false] the main job's
+local function keep_job_packet(data)
+    if data ~= nil and #data >= 0x1C then
+        job_packets[data:byte(6) ~= 0] = data
+    end
 end
-windower.ffxi.get_mjob_data = job_data
-windower.ffxi.get_sjob_data = job_data
+local function job_data(sub)
+    if job_packets == nil then
+        job_packets = {}
+        keep_job_packet(vana.packets.last(true, 0x044))
+        vana.events.on('packet_in', function (e)
+            if e.id == 0x044 and not e.blocked then
+                keep_job_packet(e.data_modified or e.data)
+            end
+            return false
+        end, 'windower job data')
+    end
+    local result = { spells = {} }
+    local player = windower.ffxi.get_player()
+    local job = player and (sub and player.sub_job_id or player.main_job_id)
+    local data = job_packets[sub]
+    if data ~= nil and job == 16 and data:byte(5) == 16 then
+        for at = 0x08, 0x1B do
+            local id = data:byte(at + 1)
+            if id ~= 0 then
+                result.spells[#result.spells + 1] = id + 512
+            end
+        end
+    end
+    return result
+end
+windower.ffxi.get_mjob_data = function () return job_data(false) end
+windower.ffxi.get_sjob_data = function () return job_data(true) end
 
 -------------------------------------------------------------------------------
 -- Moving, equipping and renaming: the game's own memory and packets
