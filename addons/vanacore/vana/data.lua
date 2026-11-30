@@ -4611,7 +4611,7 @@ local TABS = {
                 -- the lamp lights (gfx/d3d8_lamps.h finds the zone's light sources among the game's draws; gfx_d3d12.c el_run,
                 -- fx_els and fx_elc light the world from them): a torch, a lantern, a brazier or a crystal as a light where it
                 -- stands, with shadows from what stands in its way. With Dark Interiors they are what lights a dungeon
-                needs_dx12(slider('Lamp Lights', FX, 'elight_lamp', 0, 0, 8, 0.05)),
+                needs_dx12(slider('Lamp Lights', FX, 'elight_lamp', 0, 0, 30, 0.5, '%.1f')),
                 needs_dx12(slider('Lamp Light Reach', FX, 'elight_lamp_radius', 14, 3, 40, 0.5, '%.1f')),
                 needs_dx12(slider('Lamp Shadows', FX, 'elight_lamp_shadow', 1, 0, 1, 0.05)),
                 -- the light on players, NPCs and monsters (VanaCore's renderer): they come up out of the dark, the zone stays as it is.
