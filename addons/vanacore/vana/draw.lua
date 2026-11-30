@@ -125,6 +125,7 @@ M.FA = {
     pen = 0xF304, -- the HUD Manager's edit, after its presets
     eject = 0xF052, -- an addon's Unload, on its page's heading
     font = 0xF031, -- the True Font page
+    clock = 0xF017, -- the Time of Day bar's, in the window's header
     play = 0xF04B, -- a Preview button's (Zone Name's, Load Screen's)
     lock_open = 0xF3C1, pointer = 0xF245, -- an addon window's Lock and No Pointer Events (pointer_off: DRAWN)
 }

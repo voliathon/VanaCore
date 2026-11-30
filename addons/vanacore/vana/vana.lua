@@ -55,6 +55,7 @@ local M = {}
 local st = {
     open = false,
     minimised = false, -- the window shrunk to its tile, a 64 x 64 square with the logo in it (the minimize button); a click opens it again
+    time_open = false, -- the Time of Day bar shown under the header (its clock icon)
     tile_at = nil,     -- { x, y }: where the tile goes at the next frame (its saved place or the window's top right corner, the first minimize)
     tile_placed = false, -- the tile has been put somewhere this session: ImGui keeps it there from then on
     tile_press = nil,  -- { x, y }: where the mouse pressed the tile (let go without moving: the window opens; moved: it was dragged)
@@ -4296,7 +4297,7 @@ local SEARCH_H = 30
 -- The layout: the pages are the tabs of a header across the top (M.hy.header), so the list at the left is the
 -- shown tab's own sub-tabs, drawn as they are under a page in the list of pages (the same rows, the same scrollbar). The
 -- System pages (Plugins, Addons, Pivot) are Client's: its list goes on with a line, then them with their icons, then the tools
-M.hy = { H = 44, PAD = 11 } -- H: the header's height; PAD: the list's margin at the left
+M.hy = { H = 44, PAD = 11, TIME_H = 46 } -- H: the header's height; TIME_H: the Time of Day bar's under it; PAD: the list's margin at the left
 -- the panels' lines (M.hy.card, at a low alpha) and the kinds of row that have no line under them
 M.hy.LINE = '#96C3FF'
 M.hy.FLAT = true -- no box round a panel, only its heading's line (false: the cards)
@@ -4915,8 +4916,58 @@ function M.hy.gradient(dl, x, y, w, h, left, right, radius)
     strip(top + r, top + rows - r, 0)
 end
 
+-- The Time of Day bar, slid down under the header by its clock icon: the hour of the Vana'diel day drawn on this screen alone
+-- (data.lua M.daytime, as Shadows' Time of day), a slider and a button that gives the zone's own back. `shown`: how much of
+-- it is out now; its contents come down with it.
+function M.hy.time_bar(dl, x, y, pw, shown)
+    if shown < 1 then
+        return
+    end
+    local lib = M.daytime.lib()
+    local held = lib ~= nil and lib.held() or nil
+    local enabled = not M.daytime.locked()
+    local minute = held or (lib ~= nil and (lib.now() or lib.zone())) or math.floor(M.daytime.at * 60)
+    -- sunk into the window: darker than the header and the page, shaded in from its edges, the most under the header
+    M.fill(dl, x, y, pw, shown, '#080A10')
+    imgui.PushClipRect({ x, y }, { x + pw, y + shown }, true)
+    local dark, soft, none = M.u32('#000000', 0.6), M.u32('#000000', 0.35), M.u32('#000000', 0)
+    local deep, low, wide = S(14), S(8), S(12)
+    dl:AddRectFilledMultiColor({ x, y }, { x + pw, y + deep }, dark, dark, none, none)
+    dl:AddRectFilledMultiColor({ x, y + shown - low }, { x + pw, y + shown }, none, none, soft, soft)
+    dl:AddRectFilledMultiColor({ x, y }, { x + wide, y + shown }, soft, none, none, soft)
+    dl:AddRectFilledMultiColor({ x + pw - wide, y }, { x + pw, y + shown }, none, soft, soft, none)
+    M.vline(dl, x, y, y + shown, P.border)
+    M.vline(dl, x + pw - 1, y, y + shown, P.border)
+    -- the label, the time and the reset in the bar's middle; the slider a little over it, its marks' names under its track
+    local cy = y + shown - S(M.hy.TIME_H) / 2
+    local left, right = x + S(M.hy.PAD + 4), x + pw - S(PAD)
+    local alpha = enabled and 1 or 0.4
+    local at = left + M.text_spaced(dl, left, cy, 'TIME OF DAY', P.text, fonts.semi, 12.5, alpha, S(1.2)) + S(18)
+    local time_w = S(46) -- (the time's column, its text against the reset)
+    M.text_right_mid(dl, right - S(18), cy, lib ~= nil and lib.name(minute) or '--:--', held ~= nil and P.cyan or P.white, fonts.semi, 15, alpha)
+    -- (the slider's own value left out: its column and the gap before it are the 9 over)
+    local value, moved = M.slider('##hy.time', at, cy - S(5), minute / 60, 0, 24 - 1 / 12, 1 / 12, enabled, {
+        text = '', width = right - S(18) - time_w - at, value_w = 1,
+        marks = { { 0, 'Midnight' }, { 6, 'Dawn' }, { 12, 'Noon' }, { 18, 'Dusk' } },
+    })
+    if moved and lib ~= nil then
+        M.daytime.at = value
+        lib.set(math.floor(value * 60 + 0.5) % 1440)
+    end
+    -- the reset: always red, so it's found
+    local reset, over = M.icon_button('##hy.time.reset', right, cy, 'reset', 11, '#FFA7AE', P.rose)
+    if reset and lib ~= nil then
+        lib.off()
+    end
+    imgui.PopClipRect()
+    M.hline(dl, x, x + pw, y + shown, P.border)
+    if over then
+        M.tooltip("Back to the zone's own time")
+    end
+end
+
 -- The header, across the top: the pages as tabs (as the /vana2 prototype's categories were), the
--- System pages left to Client's list, and at the right minimize and close. A tab shows its icon and name; with no room for
+-- System pages left to Client's list, and at the right the Time of Day clock, minimize and close. A tab shows its icon and name; with no room for
 -- all of them, the ones not shown keep their icon.
 function M.hy.header(dl, x, y, pw, radius)
     local hh = S(M.hy.H)
@@ -4936,7 +4987,16 @@ function M.hy.header(dl, x, y, pw, radius)
     elseif minimised then
         minimise()
     end
-    rx = rx - S(22) - S(18)
+    -- the Time of Day bar's clock: lit while it's open, or a time is held
+    local timed = M.daytime.mod and M.daytime.mod.held() ~= nil
+    local timing, over_time = M.icon_button('##timeofday', rx - S(44), cy, 'clock', 11, P.accent, (st.time_open or timed) and P.accent or nil)
+    if timing then
+        st.time_open = not st.time_open
+    end
+    if over_time then
+        M.tooltip(timed and 'Time of Day (set)' or 'Time of Day')
+    end
+    rx = rx - S(44) - S(18)
 
     local tabs = {}
     for _, group in ipairs(GROUPS) do
@@ -5077,7 +5137,8 @@ local function draw_window()
         M.fill(dl, x, y, pw, ph, P.bg, radius)
         local px = x
         -- a header across the top, the list of pages and the page under it
-        local top = S(M.hy.H)
+        local timebar = math.floor(S(M.hy.TIME_H) * M.ease('timebar', st.time_open and 1 or 0, 14))
+        local top = S(M.hy.H) + timebar -- (under the Time of Day bar, slid down)
         if side > 0 then
             -- shaded left to right, darker to lighter: the rounded corners in the left colour, the rest one gradient
             M.fill(dl, x, y + top, math.min(side, radius * 2), ph - top, P.side_l, radius, 64)
@@ -5119,6 +5180,7 @@ local function draw_window()
         end
         st.hover_seen = false
 
+        M.hy.time_bar(dl, x, y + S(M.hy.H), pw, timebar)
         M.hy.header(dl, x, y, pw, radius) -- (with its minimize and close)
         if st.dialog == nil or st.dialog.host ~= 'hud' then -- (the HUD Manager's Presets window has its own: hud.presets_body)
             draw_dialog(x, y, pw, ph) -- Export and Import over the window, if one is open
@@ -6496,6 +6558,9 @@ vana.events.on('command', function (e)
 end)
 
 vana.events.on('unload', function ()
+    if M.daytime.mod then -- (the game's clock would stand still with nothing left to start it again)
+        M.daytime.mod.off()
+    end
     if M.hudman.open then
         M.hud_close()
     end
