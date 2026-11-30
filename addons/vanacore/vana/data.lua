@@ -2034,6 +2034,10 @@ TIPS.rows = {
         .. 'Off elsewhere: on a Steam Deck it stopped PlayOnline from starting at all. Auto: on only when the game runs\n'
         .. 'under Wine on macOS.',
     ['input.keyboard.silentbinds'] = 'No "Bound <key> to ..." line in the chat log for each /bind and /unbind.',
+    ['input.keyboard.windowskeyenabled'] = 'The Windows keys work as they do anywhere else.\n'
+        .. 'Off keeps them from Windows while the game is in front, in full screen, a window or borderless alike:\n'
+        .. 'the Start menu stays shut and they can be bound (/bind lwin ...).\n'
+        .. 'A key bound with the Windows key (/bind @f1 ...) runs its command either way.',
     ['input.keyboard.hookthread'] = 'Which thread the game\'s low-level keyboard hook runs on. Needs a restart.\n'
         .. 'Own thread: typing in other programs does not wait on the game\'s frames.\n'
         .. 'Game\'s thread: as the game sets it.\n'
@@ -4021,6 +4025,7 @@ local TABS = {
                 toggle('Simple Log Fix', 'client', 'simplelog.fix', true),
                 toggle('Prevent Addon Packet Block', 'client', 'packets.keepactions', true),
                 toggle('Packet watch', 'client', 'packets.watch', false),
+                toggle('Enable the Windows keys', 'input', 'keyboard.windowskeyenabled', true),
                 choice('Keyboard hook thread (Linux / Proton)', 'input', 'keyboard.hookthread', 'auto', { { 'auto', 'Auto' }, { '1', 'Own thread' }, { '0', "Game's thread" } }, true),
                 choice('DEP at start (Mac / CrossOver)', 'client', 'dep', 'auto', { { 'auto', 'Auto' }, { '1', 'On' }, { '0', 'Off' } }, true),
                 -- the FPS counter ([client] fps.*, overlay.cpp); its font is the VanaCore label's too ([client] font.*). A

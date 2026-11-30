@@ -64,6 +64,7 @@
 #include "gui.hpp"
 #include "hideui.hpp"
 #include "imports.hpp"
+#include "input.hpp"
 #include "itemcount.hpp"
 #include "itemlist.hpp"
 #include "spelllist.hpp"
@@ -1254,6 +1255,7 @@ void check_settings()
     namechars::reload(g_ini.c_str());
     partymenu::reload(g_ini.c_str());
     discord::reload(g_ini.c_str());
+    input::reload(g_ini.c_str());
     binds::reload(g_ini.c_str());
     commands::reload(g_ini.c_str());
     addons::reload(g_ini.c_str());

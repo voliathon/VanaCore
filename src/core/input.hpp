@@ -104,4 +104,7 @@ void disable_gamepads(bool off);
 // true while no controller works (gamepad.disable, or gamepad.disableenumeration from the start)
 bool gamepads_disabled();
 
+// [input] keyboard.windowskeyenabled read again from the settings file (overlay's reload): live, no restart
+void reload(const wchar_t* ini);
+
 } // namespace vanacore::input

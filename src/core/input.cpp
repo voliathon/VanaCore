@@ -38,10 +38,18 @@ namespace {
 
 struct Settings {
     bool disable_enumeration = false; // gamepad.disableenumeration
-    bool windows_key = true;          // keyboard.windowskeyenabled
     bool hook_thread = true;          // keyboard.hookthread (hook_thread_setting)
     bool unhook_mouse = true;         // mouse.unhook
 } g_settings;
+
+// keyboard.windowskeyenabled (/vana > Client > Game > Behaviour > Enable the Windows keys), live: the game's keyboard hook is wrapped
+// and SetForegroundWindow watched whichever way it's set, so a change takes at once, with no restart of the game
+std::atomic<bool> g_windows_key{true};
+
+bool windows_key()
+{
+    return g_windows_key.load(std::memory_order_relaxed);
+}
 
 // gamepad.disable (/vana > Client > Gamepads > Gamepad: Disable), live: as gamepad.disableenumeration, and a controller
 // the game already has reads as let go
@@ -1109,7 +1117,7 @@ bool block_win(const KBDLLHOOKSTRUCT& key, unsigned bit, bool down)
         const bool repeat = (g_win_blocked & bit) != 0;
         if (!repeat) {
             const HWND game = window::handle();
-            if (g_settings.windows_key || game == nullptr || GetForegroundWindow() != game)
+            if (windows_key() || game == nullptr || GetForegroundWindow() != game)
                 return false;
             once(g_logged_windows_key, L"the Windows keys are kept from Windows (keyboard.windowskeyenabled=0)");
         }
@@ -1184,7 +1192,7 @@ LRESULT CALLBACK keyboard_proc(int code, WPARAM wparam, LPARAM lparam)
         if (g_win_slot == N && win_bind(key, wparam == WM_KEYDOWN || wparam == WM_SYSKEYDOWN))
             return 1;
     }
-    if (code >= 0 && g_settings.windows_key) {
+    if (code >= 0 && windows_key()) {
         const DWORD key = hook.type == WH_KEYBOARD_LL ? reinterpret_cast<const KBDLLHOOKSTRUCT*>(lparam)->vkCode
                                                       : static_cast<DWORD>(wparam);
         if (key == VK_LWIN || key == VK_RWIN)
@@ -1227,10 +1235,11 @@ HOOKPROC kKeyboardProcsFor(int slot)
 HHOOK WINAPI set_windows_hook(int type, HOOKPROC proc, HINSTANCE module, DWORD thread)
 {
     // Only hooks that run inside the game can be wrapped: low-level keyboard hooks (always: their own
-    // thread), and keyboard hooks on one of its own threads for the Windows keys. (A global WH_KEYBOARD
-    // hook is loaded into other programs.)
+    // thread), and keyboard hooks on one of its own threads, for the Windows keys. Both are wrapped
+    // whatever keyboard.windowskeyenabled says, so the setting can change while the game runs. (A global
+    // WH_KEYBOARD hook is loaded into other programs.)
     const bool low_level = type == WH_KEYBOARD_LL;
-    if (proc == nullptr || !(low_level || (g_settings.windows_key && type == WH_KEYBOARD && thread != 0)))
+    if (proc == nullptr || !(low_level || (type == WH_KEYBOARD && thread != 0)))
         return g_set_windows_hook(type, proc, module, thread);
     std::lock_guard lock(g_keyboard_mutex);
     for (int i = 0; i < kKeyboardSlots; ++i) {
@@ -1265,7 +1274,7 @@ HHOOK WINAPI set_windows_hook(int type, HOOKPROC proc, HINSTANCE module, DWORD t
             int none = -1;
             g_win_slot.compare_exchange_strong(none, i);
         }
-        if (g_settings.windows_key)
+        if (windows_key())
             once(g_logged_windows_key, L"the game's keyboard hook lets the Windows keys through (keyboard.windowskeyenabled=1)");
         if (low_level && slot.thread != 0)
             once(g_logged_hook_thread, L"the game's low-level keyboard hook runs on a thread of its own, so the rest of "
@@ -1316,7 +1325,7 @@ std::atomic<bool> g_logged_foreground{false};
 
 BOOL WINAPI set_foreground_window(HWND target)
 {
-    if (window::handle() != nullptr && window::was_in_front()) {
+    if (windows_key() && window::handle() != nullptr && window::was_in_front()) {
         DWORD owner = 0;
         if (const HWND front = GetForegroundWindow(); front != nullptr)
             GetWindowThreadProcessId(front, &owner);
@@ -1422,8 +1431,8 @@ void on_module(HMODULE module)
     imports::hook(module, "USER32.dll", "UnhookWindowsHookEx", &unhook_windows_hook, g_unhook_windows_hook);
     if (g_settings.unhook_mouse)
         imports::hook(module, "USER32.dll", "SetCursorPos", &set_cursor_pos, g_set_cursor_pos);
-    if (g_settings.windows_key)
-        imports::hook(module, "USER32.dll", "SetForegroundWindow", &set_foreground_window, g_set_foreground_window);
+    // always: whether it holds the front back is read live (keyboard.windowskeyenabled)
+    imports::hook(module, "USER32.dll", "SetForegroundWindow", &set_foreground_window, g_set_foreground_window);
 }
 
 bool setting(const wchar_t* ini, const wchar_t* key, bool fallback)
@@ -1838,11 +1847,11 @@ void install(const wchar_t* ini)
     g_pads_off.store(setting(ini, L"gamepad.disable", false));
     if (g_pads_off.load())
         log::write(L"Input: gamepad.disable=1: no controller works");
-    g_settings.windows_key = setting(ini, L"keyboard.windowskeyenabled", true);
+    g_windows_key.store(setting(ini, L"keyboard.windowskeyenabled", true));
     g_settings.hook_thread = hook_thread_setting(ini);
     g_settings.unhook_mouse = setting(ini, L"mouse.unhook", true);
     log::write(L"Input: gamepad.disableenumeration=%d keyboard.windowskeyenabled=%d keyboard.hookthread=%d%ls mouse.unhook=%d",
-               g_settings.disable_enumeration, g_settings.windows_key, g_settings.hook_thread,
+               g_settings.disable_enumeration, windows_key(), g_settings.hook_thread,
                under_wine() ? L" (under Wine)" : L"", g_settings.unhook_mouse);
     // Ashita's key, which the launcher writes from the same box of FFXI's gamepad config tool as gamepad.mode's fifth
     // switch. VanaCore took it to mean "always", over the switch: turned off in /vana, the pad still worked in the
@@ -1878,6 +1887,15 @@ void frame_press(bool down)
     if (!down && g_frame_press)
         g_drop_buffered = true;
     g_frame_press = down;
+}
+
+// the settings read again from the file (/vana, vana.config.set): the Windows keys' only. The rest of this file's
+// settings are read once, at install: they decide which hooks go on.
+void reload(const wchar_t* ini)
+{
+    const bool keys = setting(ini, L"keyboard.windowskeyenabled", true);
+    if (g_windows_key.exchange(keys) != keys)
+        log::write(L"Input: keyboard.windowskeyenabled=%d", keys ? 1 : 0);
 }
 
 void modal(bool open)
