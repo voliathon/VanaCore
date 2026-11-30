@@ -60,6 +60,27 @@ static struct
 
 static uint32_t g_mfx_wide; /* the draws too wide for the layer (fx_wide) left out since the log's last line about them */
 
+/* The reflections' strength and wetness (`refl`, u.refl.xy) eased in over REFL_FADE_NS from when they come on after being held
+ * back (strength 0 with the setting on: a zone just entered, its floors not read yet) and from a new zone's tree. They came on
+ * whole in one frame, the sky suddenly laid over the floors seconds after a zone change (2026-11-30). */
+#define REFL_FADE_NS 10000000000ull
+static void refl_fade(float* refl)
+{
+    static uint64_t since;
+    static const void* tree;
+    const uint64_t now = gfx_now_ns();
+    const int held = g_fxs.refl > 0.0f && refl[0] == 0.0f;
+    if (held || (const void*)g_rtx.bvh[1] != tree)
+        tree = g_rtx.bvh[1], since = 0;
+    if (held)
+        return;
+    if (!since)
+        since = now;
+    const float t = (float)((double)(now - since) / (double)REFL_FADE_NS);
+    const float k = t >= 1.0f ? 1.0f : t * t * (3.0f - 2.0f * t);
+    refl[0] *= k, refl[1] *= k;
+}
+
 static int mfx_wanted(void)
 {
     return g_dev && g_fxs.fx != 0.0f && g_fxs.refl > 0.0f && g_fxs.refl_rt >= 2.0f && g_fxs.refl_rt_fx > 0.0f;

@@ -15749,6 +15749,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
              * are, not a moment of them on every ground */
             if (fm >= 1 && !layer && !(g_fx.floors_serial == g_serial && g_fx.floors_state == 2))
                 u.refl[0] = 0.0f;
+            refl_fade(u.refl); /* (eased in) */
             gfx_watch_value("reflections: floors layer ready", (float)layer);
             gfx_watch_value("reflections: strength", u.refl[0]);
             gfx_watch_value("grass: drawn before the scene's depth", (float)grass);
