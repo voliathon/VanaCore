@@ -1,6 +1,12 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.19
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.20
+
+### Changed
+- /vana: an addon's and a plugin's event rows keep their places
+- /vana: the Normals view is the Debug window's, and never saved
+
+## 0.9.19
 
 ### Changed
 - Lighting: the Moon's Size and Brightness change the moon, not the sun
