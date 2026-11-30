@@ -36,6 +36,110 @@ void gfx_player_light(const GfxScene* s, float strength, float radius, float war
     plight2[3] = dim;
 }
 
+/* The spell lights (gfx_shared.h): the places a spell or an ability is being drawn at, gathered from its draws. A place
+ * lives while its draws keep coming: `seen` counts this frame's, `in` eases to 1 while any came and to 0 once they stop
+ * - a spell's particles are drawn in bursts, and a light that followed them exactly flickered. `at` is the average of the
+ * frame's draws, so one effect's many sprites give one light in the middle of them, not four at its edges. */
+static struct
+{
+    float at[3];  /* where it is in the world */
+    float sum[3]; /* ... this frame's draws added up, for the average */
+    float in;     /* how far it is faded in, 0..1 */
+    unsigned seen; /* this frame's draws */
+    int live;
+} g_slight[GFX_SPELL_LIGHTS];
+static uint64_t g_slight_ns; /* when gfx_spell_lights last eased them */
+static int g_slight_want;    /* the back end is reading them (gfx_spell_lights_want) */
+
+void gfx_spell_lights_forget(void)
+{
+    memset(g_slight, 0, sizeof g_slight);
+    g_slight_ns = 0;
+}
+
+void gfx_spell_lights_want(int on)
+{
+    if (!on && g_slight_want)
+        gfx_spell_lights_forget(); /* nothing will read them, so nothing would clear what the draws keep adding */
+    g_slight_want = on != 0;
+}
+
+void gfx_spell_light_add(const float p[3])
+{
+    if (!g_slight_want)
+        return;
+    /* the place it belongs to: the nearest within SPELL_LIGHT_MERGE of it */
+    int at = -1;
+    float best = SPELL_LIGHT_MERGE * SPELL_LIGHT_MERGE;
+    for (int i = 0; i < GFX_SPELL_LIGHTS; ++i)
+    {
+        if (!g_slight[i].live)
+            continue;
+        const float dx = p[0] - g_slight[i].at[0], dy = p[1] - g_slight[i].at[1], dz = p[2] - g_slight[i].at[2];
+        const float d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < best)
+            best = d2, at = i;
+    }
+    /* ... else a place of its own: a free one, else the faintest of those no draw has reached this frame (a light on its
+     * way out gives way to one being cast now; four being cast at once keep theirs) */
+    if (at < 0)
+    {
+        float faintest = 1e30f;
+        for (int i = 0; i < GFX_SPELL_LIGHTS; ++i)
+        {
+            if (g_slight[i].seen)
+                continue;
+            const float k = g_slight[i].live ? g_slight[i].in : -1.0f;
+            if (k < faintest)
+                faintest = k, at = i;
+        }
+        if (at < 0)
+            return;
+        g_slight[at].live = 1, g_slight[at].in = 0.0f, g_slight[at].seen = 0;
+        g_slight[at].sum[0] = g_slight[at].sum[1] = g_slight[at].sum[2] = 0.0f;
+        memcpy(g_slight[at].at, p, 3 * sizeof(float));
+    }
+    for (int j = 0; j < 3; ++j)
+        g_slight[at].sum[j] += p[j];
+    ++g_slight[at].seen;
+}
+
+unsigned gfx_spell_lights(float out[GFX_SPELL_LIGHTS][4])
+{
+    /* in over a tenth of a second, out over a third: a cast ends on a frame, but a light that went with it popped */
+    const uint64_t now = gfx_now_ns();
+    const float dt = g_slight_ns && now > g_slight_ns ? fminf((float)((double)(now - g_slight_ns) * 1e-9), 0.1f) : 0.0f;
+    g_slight_ns = now;
+    unsigned n = 0;
+    memset(out, 0, GFX_SPELL_LIGHTS * 4 * sizeof(float));
+    for (int i = 0; i < GFX_SPELL_LIGHTS; ++i)
+    {
+        if (!g_slight[i].live)
+            continue;
+        if (g_slight[i].seen)
+        {
+            for (int j = 0; j < 3; ++j)
+                g_slight[i].at[j] = g_slight[i].sum[j] / (float)g_slight[i].seen;
+            g_slight[i].in = fminf(g_slight[i].in + dt * 10.0f, 1.0f);
+        }
+        else
+            g_slight[i].in -= dt * 3.0f;
+        g_slight[i].sum[0] = g_slight[i].sum[1] = g_slight[i].sum[2] = 0.0f;
+        g_slight[i].seen = 0;
+        if (!(g_slight[i].in > 0.0f))
+        {
+            g_slight[i].live = 0, g_slight[i].in = 0.0f;
+            continue;
+        }
+        /* in its own slot, not packed: the colour the GPU keeps for a light (fx_els) is kept by slot, and a light that
+         * shifted down a place as an earlier one went out would take the colour of the one that left */
+        memcpy(out[i], g_slight[i].at, 3 * sizeof(float));
+        out[i][3] = g_slight[i].in;
+        ++n;
+    }
+    return n;
+}
+
 void gfx_grass_lines(float strength, float width, float depth, float fade, float vh, const float toon[4], const float toon2[4],
     float toon4[4])
 {

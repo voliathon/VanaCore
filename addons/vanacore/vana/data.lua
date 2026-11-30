@@ -2274,6 +2274,9 @@ TIPS.rows = {
     ['graphics.effects.elight_radius'] = 'How far their light reaches.',
     ['graphics.effects.elight_lantern'] = 'How much light lantern flames give, as a share of the rest.',
     ['graphics.effects.elight_actor'] = 'How brightly spells and abilities light what is near them. Strength above doesn\'t change it.',
+    ['graphics.effects.elight_spell'] = 'A spell lights the world from where it is cast, so its light falls behind the caster and on the ground under them. 0 is off.',
+    ['graphics.effects.elight_spell_radius'] = 'How far a spell\'s own light reaches, in yalms.',
+    ['graphics.effects.elight_spell_block'] = 'How much a wall between takes off a spell\'s light. 0 lets it through walls.',
     -- Bounce light
     ['graphics.effects.gi'] = 'How much light bounces off surfaces onto their neighbours.',
     ['graphics.effects.gi_radius'] = 'How far the bounced light reaches.',
@@ -5075,6 +5078,11 @@ local TABS = {
                 needs_dx12(slider('Reach', FX, 'elight_radius', 30, 1, 50, 0.5, '%.1f')),
                 needs_dx12(slider('Lanterns', FX, 'elight_lantern', 0.5, 0, 1, 0.05)),
                 needs_dx12(slider('Spells and abilities', FX, 'elight_actor', 0.4, 0, 10, 0.05)),
+                -- the spell lights (gfx_d3d12.c el_run, fx_els and fx_elc): a spell as a light where it is cast, in the
+                -- world, where the row above it is the bleed round the sprite on the screen
+                needs_dx12(slider('Spell lights', FX, 'elight_spell', 0, 0, 4, 0.05)),
+                needs_dx12(slider('Spell light reach', FX, 'elight_spell_radius', 12, 3, 40, 0.5, '%.1f')),
+                needs_dx12(slider('Walls block them', FX, 'elight_spell_block', 1, 0, 1, 0.05)),
             }
             return grass_asset_rows(rows)
         end,
@@ -7539,6 +7547,8 @@ local layers = {
         { 'Reflections', FX, 'refl' },
         { 'Normals (WIP)', FX, 'normalmap' },
         { 'Glow effects', FX, 'elight' },
+        -- a slider, not a switch: off is 0, the strength it had kept for on
+        { 'Spell lights', FX, 'elight_spell', value = { off = 0, on = 1 } },
         { 'Height fog', FX, 'fog' },
         { 'Bloom', FX, 'bloom' },
         { 'God rays', FX, 'rays' },

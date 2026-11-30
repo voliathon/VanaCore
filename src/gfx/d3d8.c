@@ -38,6 +38,7 @@
 #include "d3d8_sun.h"
 #include "floors.h"
 #include "gfx.h"
+#include "gfx_shared.h"
 #include "grass.h"
 #include "zonemesh.h"
 #include "gthread.h"
@@ -4420,8 +4421,10 @@ static int camera_near(void)
  * space) within 3 yalms of where one stands, and 4 above or below. Protect's shell wrapped
  * the caster in light and the glow effects lighting lit them up till they washed out; [graphics.effects] elight_actor
  * lights from these at a strength of its own. Not when a fixture stands nearer it, within 3 yalms and 6 above or below: a
- * home point's crystal glow is the zone's, with the player standing beside it. */
-static int character_effect(const GfxDraw* d, uint32_t nverts)
+ * home point's crystal glow is the zone's, with the player standing beside it.
+ * `where`, when the draw is one of them: where the effect is in the world, for the spell lights (gfx_shared.h
+ * gfx_spell_light_add). */
+static int character_effect(const GfxDraw* d, uint32_t nverts, float where[3])
 {
     if (!g_nchars)
         return 0;
@@ -4477,7 +4480,13 @@ static int character_effect(const GfxDraw* d, uint32_t nverts)
                 character = d2;
         }
     }
-    return character < fixture;
+    if (character < fixture)
+    {
+        if (where)
+            memcpy(where, p, 3 * sizeof(float));
+        return 1;
+    }
+    return 0;
 }
 #endif
 
@@ -4693,8 +4702,14 @@ static void scene_note(GfxDraw* d, uint32_t nverts)
     {
         if (g_lantern_n || g_dim_n)
             d->el_lantern = (uint8_t)lantern_texture(obj(g_dev.cur.tex[0]));
-        if (!d->el_lantern && c == g_scene.rt && g_scene.done && character_effect(d, nverts))
+        float at[3] = { 0.0f, 0.0f, 0.0f };
+        if (!d->el_lantern && c == g_scene.rt && g_scene.done && character_effect(d, nverts, at))
+        {
             d->el_lantern = 3;
+            /* ... and a light of its own where it is cast (gfx_spell_light_add): the back end reads the places once a
+             * frame (el_run) and lights the world from them, in the colour the effect is drawn in */
+            gfx_spell_light_add(at);
+        }
         /* ... and an effect's own model drawn before the world's scene ended (it ends at the first particle, camera_effect):
          * which of them came after that particle changed from frame to frame, and Hu'Xzoi's door glow lit the room one frame
          * in thirty */

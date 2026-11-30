@@ -138,6 +138,27 @@ int gfx_dlss_cpu_sync_wanted(void);
  * taken off round the pool (0 at night). The light hangs max(0.8 radius, 3) over them. */
 void gfx_player_light(const GfxScene* s, float strength, float radius, float warm, float day, float plight[4], float plight2[4]);
 
+/* VanaCore's spell lights ([graphics.effects] elight_spell; the effects' light, fx_els and fx_elc): a spell or an ability on
+ * a character is a light where it is cast, and not only the screen-space bleed round its sprite (elight_actor). d3d8.c says
+ * where each of its additive draws is in the world (character_effect); here they are gathered into at most GFX_SPELL_LIGHTS
+ * places, the draws within SPELL_LIGHT_MERGE world units of one another counting as one light, and each place eased in and
+ * out so a light doesn't blink with the frames its particles happen to be drawn in. The light's colour and brightness are
+ * not here: they are read from the effect's own picture on the GPU (el_part(2), fx_els), so a spell lights the world in the
+ * colour it is drawn in.
+ *
+ * want: the back end says each frame whether it is going to read them (el_run). Off, add does nothing and the places are
+ * let go: nothing reads them, so nothing would ever clear what the draws kept adding.
+ * add: a draw's place in the world. lights: the places as they are now, each x, y, z and w = how far it is faded in (0..1;
+ * a place at 0 is let go), each in its own slot and not packed - the GPU keeps a light's colour by slot - and the live
+ * ones counted in the return; called once a frame, since it eases by the time since the last call. forget: all of them
+ * (the light turned off, or its targets let go). */
+#define GFX_SPELL_LIGHTS 4
+#define SPELL_LIGHT_MERGE 3.0f
+void gfx_spell_lights_want(int on);
+void gfx_spell_light_add(const float p[3]);
+unsigned gfx_spell_lights(float out[GFX_SPELL_LIGHTS][4]);
+void gfx_spell_lights_forget(void);
+
 /* The ink lines on VanaCore's grass ([graphics.effects] outline_grass, outline_width_grass, outline_depth_grass, outline_fade_grass;
  * the composite's toon4), with the grass apart from the world's (outline_nograss): toon4 = how dark (a share of the lines'
  * strength, toon.x; 0 none), their width in pixels on a scene vh lines high (as wide on a 1080-line screen), the silhouette's
