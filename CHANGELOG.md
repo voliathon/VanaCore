@@ -1,6 +1,14 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.17
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.18
+
+### Changed
+- VanaCore App 0.1.7
+- Addons: /vana is always on, and the key binds window can be switched off
+- VanaCore App: installs VanaStore and keeps it up to date, and lists VanaCore's own addons first
+- VanaCore App: the Updates tab shows the last four VanaCore and App releases
+
+## 0.9.17
 
 ### Changed
 - Stone Relief: reflections and shadows on its paving with the game's Bump Mapping on
