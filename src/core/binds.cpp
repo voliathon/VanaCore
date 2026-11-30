@@ -843,6 +843,19 @@ struct Queued {
 Queued g_let_through;
 bool g_snapshot_down = false; // Print Screen's press was seen (Windows tells only its release): take_key. With g_lock held.
 
+// The modifiers held as `key` comes: a Windows or Apps key isn't its own modifier (its press says it's down), so
+// /bind lwin takes the key pressed alone. The other Windows key held is one.
+unsigned modifiers_with(unsigned key)
+{
+    unsigned modifiers = modifiers_held();
+    const auto down = [](int other) { return (GetKeyState(other) & 0x8000) != 0; };
+    if ((key == VK_LWIN && !down(VK_RWIN)) || (key == VK_RWIN && !down(VK_LWIN)))
+        modifiers &= ~kWin;
+    if (key == VK_APPS)
+        modifiers &= ~kApps;
+    return modifiers;
+}
+
 // on_key and on_queued_key: the bind (or capture) that takes the key, its commands run
 bool take_key(UINT message, WPARAM wparam, LPARAM lparam, bool queued)
 {
@@ -858,7 +871,8 @@ bool take_key(UINT message, WPARAM wparam, LPARAM lparam, bool queued)
         const bool down = message == WM_KEYDOWN || message == WM_SYSKEYDOWN;
         const unsigned key = message_key(static_cast<unsigned>(wparam), static_cast<unsigned>(lparam >> 16) & 0xFF,
                                          (lparam & (1 << 24)) != 0);
-        if (capture_key(key, down, modifiers_held()))
+        const unsigned modifiers = modifiers_with(key);
+        if (capture_key(key, down, modifiers))
             return true;
         if (!g_binds.empty()) {
             const bool repeat = down && (lparam & (1 << 30)) != 0;
@@ -867,8 +881,8 @@ bool take_key(UINT message, WPARAM wparam, LPARAM lparam, bool queued)
             if (key == VK_SNAPSHOT)
                 g_snapshot_down = down;
             if (lone_release)
-                taken = match(key, modifiers_held(), true, false, run);
-            if (match(key, modifiers_held(), down, repeat, run))
+                taken = match(key, modifiers, true, false, run);
+            if (match(key, modifiers, down, repeat, run))
                 taken = true;
         }
         if (queued && !taken)

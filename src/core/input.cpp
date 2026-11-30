@@ -75,6 +75,7 @@ constexpr int kCreateDevice = 3;   // IDirectInput8A
 constexpr int kEnumDevices = 4;    // IDirectInput8A
 constexpr int kGetDeviceState = 9; // IDirectInputDevice8A
 constexpr int kGetDeviceData = 10; // IDirectInputDevice8A
+constexpr int kSetCooperativeLevel = 13; // IDirectInputDevice8A
 
 // IID_IDirectInput8A; the game is ANSI throughout, and only that interface's vtable is hooked.
 constexpr GUID kDirectInput8A = {0xBF798030, 0x483A, 0x4DA2, {0xAA, 0x99, 0x5D, 0x64, 0xED, 0x36, 0x97, 0x00}};
@@ -84,6 +85,7 @@ using EnumDevicesFn = HRESULT(STDMETHODCALLTYPE*)(IDirectInput8A*, DWORD, LPDIEN
 using CreateDeviceFn = HRESULT(STDMETHODCALLTYPE*)(IDirectInput8A*, REFGUID, LPDIRECTINPUTDEVICE8A*, LPUNKNOWN);
 using GetDeviceStateFn = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8A*, DWORD, LPVOID);
 using GetDeviceDataFn = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8A*, DWORD, LPDIDEVICEOBJECTDATA, LPDWORD, DWORD);
+using SetCooperativeLevelFn = HRESULT(STDMETHODCALLTYPE*)(IDirectInputDevice8A*, HWND, DWORD);
 
 DirectInput8CreateFn g_direct_input_create = nullptr;
 EnumDevicesFn g_enum_devices = nullptr;
@@ -886,6 +888,8 @@ HRESULT STDMETHODCALLTYPE get_device_data(IDirectInputDevice8A* device, DWORD ob
     return result;
 }
 
+#include "input_nowinkey.h" // set_cooperative_level, apply_keyboard_level: DirectInput keeps the Windows keys
+
 HRESULT STDMETHODCALLTYPE create_device(IDirectInput8A* self, REFGUID guid, LPDIRECTINPUTDEVICE8A* device,
                                         LPUNKNOWN outer)
 {
@@ -933,6 +937,7 @@ HRESULT STDMETHODCALLTYPE create_device(IDirectInput8A* self, REFGUID guid, LPDI
         } else if (IsEqualGUID(guid, kSysKeyboard)) {
             once(g_logged_di_keyboard, L"the game made a DirectInput keyboard; while ImGui has the keyboard it reads no keys");
             g_keyboard = *device;
+            imports::hook_vtable(*device, kSetCooperativeLevel, &set_cooperative_level, g_set_cooperative_level);
             imports::hook_vtable(*device, kGetDeviceState, &get_device_state, g_get_device_state);
             imports::hook_vtable(*device, kGetDeviceData, &get_device_data, g_get_device_data);
         }
@@ -1894,8 +1899,10 @@ void frame_press(bool down)
 void reload(const wchar_t* ini)
 {
     const bool keys = setting(ini, L"keyboard.windowskeyenabled", true);
-    if (g_windows_key.exchange(keys) != keys)
+    if (g_windows_key.exchange(keys) != keys) {
         log::write(L"Input: keyboard.windowskeyenabled=%d", keys ? 1 : 0);
+        apply_keyboard_level();
+    }
 }
 
 void modal(bool open)
