@@ -232,7 +232,7 @@
  },
  "d3d11fx": {},
  "filelen": {
-  "src/core/addons.cpp": 3407,
+  "src/core/addons.cpp": 3516,
   "src/core/camera.cpp": 2413,
   "src/core/chat.cpp": 3192,
   "src/core/d3d9.cpp": 2879,

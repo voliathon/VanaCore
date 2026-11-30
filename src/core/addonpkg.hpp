@@ -29,13 +29,23 @@ struct Package {
 
 // Reads and checks the package at `path` for the VanaCore in `install_dir` (with or without a trailing backslash).
 // False only when it can't be read as a package at all (its `problem` says why); a package that reads but can't be
-// installed here (an addon of that name already there, a newer VanaCore needed) is true with `problem` set.
-bool inspect(const std::wstring& install_dir, const std::wstring& path, Package& out);
+// installed here (an addon of that name already there, a newer VanaCore needed) is true with `problem` set. `own`: read
+// for the addon's update of itself (install_own).
+bool inspect(const std::wstring& install_dir, const std::wstring& path, Package& out, bool own = false);
 
 // Installs a package inspect() found nothing wrong with (it's read and checked again): unpacked beside the addon's
 // folder, then put in its place, the old one moved to backups\addons\<name>-<version>-<when>\ (the last three kept).
 // The addon must not be loaded meanwhile. False with `error`.
 bool install(const std::wstring& install_dir, const Package& package, std::string& error);
+
+// An addon's update of itself (vana.addons.package_update_self; VanaStore's): as install(), but its folder is replaced
+// whatever put it there (VanaStore is one of VanaCore's reserved names, and the launcher or VanaCore's release puts it
+// in place, not a package). Every check of the package itself still holds. `backup`: where the old folder went (empty
+// when there was none), for restore_own. The addon must not be loaded meanwhile. False with `error`.
+bool install_own(const std::wstring& install_dir, const Package& package, std::wstring& backup, std::string& error);
+// The old folder install_own kept put back in the addon's place (the new one deleted): the update didn't load. False when
+// it can't be.
+bool restore_own(const std::wstring& install_dir, const std::string& name, const std::wstring& backup);
 
 // scripts\boot.txt loads `name` at each start: a "//addon load <name> vanacore" line added unless one loads it already.
 bool load_at_start(const std::wstring& install_dir, const std::string& name, const std::string& boot = "boot.txt");

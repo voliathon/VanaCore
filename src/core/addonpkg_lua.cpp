@@ -8,10 +8,13 @@
 #include <lua.hpp>
 
 #include <iterator>
+#include <map>
+#include <memory>
 #include <string>
 
 #include "addonpkg.hpp"
 #include "addons.hpp"
+#include "lua_api.hpp"
 
 namespace vanacore::addonpkg {
 
@@ -99,6 +102,77 @@ int package_install(lua_State* L)
     return 2;
 }
 
+// How an addon's last update of itself went (package_update_self), by its name, for the addon loaded after it
+struct OwnUpdate {
+    std::string version, before, error;
+    bool restored = false;
+};
+std::map<std::string, OwnUpdate> g_own_updates;
+
+// vana.addons.package_update_self(path): the addon calling it (a VanaCore one) updated from the package at `path`,
+// which must hold that addon. Read and checked now; at the next frame VanaCore unloads the addon, puts the package in
+// place of its folder (the old one kept in backups\addons, whatever put it there), and loads it again; if the new one
+// doesn't load, the old one is put back and loaded. true and the package's version when that's on its way, or nil and
+// why (nothing done). The addon loaded after it hears how it went from package_update_result().
+int package_update_self(lua_State* L)
+{
+    const std::string name = lua_api::context(L).name;
+    Package p;
+    std::string error;
+    if (!inspect(home(), wide(luaL_checkstring(L, 1)), p, true))
+        error = p.problem;
+    else if (_stricmp(p.name.c_str(), name.c_str()) != 0)
+        error = "The package holds " + p.name + ", not " + name;
+    else if (!p.problem.empty())
+        error = p.problem;
+    const auto backup = std::make_shared<std::wstring>();
+    const auto replace = [p, name, backup] {
+        OwnUpdate& update = g_own_updates[name];
+        update = {p.version, p.installed_version, {}, false};
+        if (!install_own(home(), p, *backup, update.error) && update.error.empty())
+            update.error = "it couldn't be installed";
+    };
+    const auto restore = [p, name, backup] {
+        OwnUpdate& update = g_own_updates[name];
+        update.restored = restore_own(home(), name, *backup);
+        update.error = update.restored ? p.version + " didn't load, so the one before is back"
+                                       : p.version + " didn't load, and the one before couldn't be put back (it's in backups\\addons)";
+        return update.restored;
+    };
+    if (error.empty() && !addons::replace_self(L, replace, restore))
+        error = name + " can't update itself now: it isn't a loaded VanaCore addon, or its update is on its way already";
+    if (!error.empty()) {
+        lua_pushnil(L);
+        lua_pushlstring(L, error.data(), error.size());
+        return 2;
+    }
+    lua_pushboolean(L, 1);
+    lua_pushlstring(L, p.version.data(), p.version.size());
+    return 2;
+}
+
+// vana.addons.package_update_result(): how the calling addon's last update of itself went, once (nil when there's none to
+// tell): { version (the package's), before (the one it replaced, "?" when unknown), ok, error (nil when ok), restored
+// (the one before was put back) }
+int package_update_result(lua_State* L)
+{
+    const auto it = g_own_updates.find(lua_api::context(L).name);
+    if (it == g_own_updates.end())
+        return 0;
+    const OwnUpdate update = it->second;
+    g_own_updates.erase(it);
+    lua_newtable(L);
+    field(L, "version", update.version);
+    field(L, "before", update.before.empty() ? std::string("?") : update.before);
+    lua_pushboolean(L, update.error.empty());
+    lua_setfield(L, -2, "ok");
+    if (!update.error.empty())
+        field(L, "error", update.error);
+    lua_pushboolean(L, update.restored);
+    lua_setfield(L, -2, "restored");
+    return 1;
+}
+
 // vana.addons.package_done(path): a package offered is done with (moved to addons\install\done\ if it waited there)
 int package_done(lua_State* L)
 {
@@ -147,7 +221,8 @@ void open_lua(lua_State* L)
     const luaL_Reg functions[] = {
         {"package_waiting", &package_waiting}, {"package_info", &package_info}, {"package_install", &package_install},
         {"package_done", &package_done},       {"package_release", &package_release}, {"package_pick", &package_pick},
-        {"load_at_start", &package_load_at_start},
+        {"load_at_start", &package_load_at_start}, {"package_update_self", &package_update_self},
+        {"package_update_result", &package_update_result},
     };
     for (const luaL_Reg& f : functions) {
         lua_pushcfunction(L, f.func);

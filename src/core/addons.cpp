@@ -14,6 +14,7 @@
 #include <cstdlib>
 #include <deque>
 #include <cstring>
+#include <functional>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -575,6 +576,12 @@ struct FrameCommand {
     bool typed; // typed in the chat line, not run by a script, macro or addon
 };
 std::deque<FrameCommand> g_frame_commands; // /addon load and reload run outside a frame, for the next one
+struct Replacement {
+    std::string name;
+    std::function<void()> replace;
+    std::function<bool()> restore;
+};
+std::deque<Replacement> g_replacements; // addons updating themselves (replace_self), at the next frame
 bool valid_name(std::string_view name);
 
 const char* kind(Flavour flavour)
@@ -2760,6 +2767,19 @@ void release(const std::string& name)
     }
 }
 
+bool replace_self(lua_State* L, std::function<void()> replace, std::function<bool()> restore)
+{
+    const std::lock_guard lock(g_lock);
+    const Addon* addon = owner(L);
+    if (addon == nullptr || addon->source != Flavour::VanaCore || addon->unload_requested)
+        return false;
+    for (const Replacement& queued : g_replacements)
+        if (queued.name == addon->context.name)
+            return false;
+    g_replacements.push_back({addon->context.name, std::move(replace), std::move(restore)});
+    return true;
+}
+
 std::vector<Loaded> loaded()
 {
     const std::lock_guard lock(g_lock);
@@ -3093,6 +3113,19 @@ void on_frame()
         const FrameCommand command = std::move(g_frame_commands.front());
         g_frame_commands.pop_front();
         addon_command(command.parts, command.typed);
+    }
+    // addons updating themselves (replace_self): unloaded, their files replaced, loaded again; the old files put back if
+    // the new ones don't load
+    while (!g_replacements.empty()) {
+        const Replacement r = std::move(g_replacements.front());
+        g_replacements.pop_front();
+        if (Addon* addon = find(r.name))
+            unload(*addon, true, "updating itself");
+        r.replace();
+        if (!load(r.name, &source_of(Flavour::VanaCore)) && r.restore()) {
+            log::write(L"Addons: %hs didn't load after its update, so the one before is back", r.name.c_str());
+            load(r.name, &source_of(Flavour::VanaCore));
+        }
     }
     if (!g_booted) {
         g_booted = true;

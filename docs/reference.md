@@ -812,6 +812,18 @@ version, author, description and where it came from, with the warning that an ad
 update keeps the old folder in `backups\addons\`. `tools/vcaddon/pack.py` makes one; the format and the checks are in
 [tools/vcaddon/README.md](../tools/vcaddon/README.md).
 
+**An addon updating itself.** A VanaCore addon (one in `addons\vanacore\`) can replace its own folder with a package
+holding it, VanaStore's self-update: `vana.addons.package_update_self(path)` reads and checks the package then and there
+(every check above, and the package must hold the calling addon), and gives `true, version`, or `nil, why` with
+nothing done. At the next frame, outside any addon's Lua, VanaCore unloads the addon, installs the package in place of
+its folder whatever put it there (its own name may be one of VanaCore's reserved ones, and the launcher or VanaCore's
+release may have put the folder there), keeps the old folder in `backups\addons\` as any update does, and loads it
+again. If the new one doesn't load, the old folder is put back and loaded. The addon loaded after that hears how it
+went, once, from `vana.addons.package_update_result()`: `{ version, before, ok, error, restored }`, or nil. The log
+says `Addon packages: installed <name> <version> from <where> (its own update)`. Nothing in VanaCore checks for or
+downloads an update; the addon does (VanaStore checks CatsAndBoats/cexi-addons' releases, and checks a download's
+SHA-256 before handing it over).
+
 ## Third-party code and references
 | Source | License | How VanaCore may use it |
 |--------|---------|------------------------|

@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -148,6 +149,12 @@ int ask_numbers(const std::string& name, const char* code, double* values, int m
 // again, and loads it if holding it unloaded it or refused a load. Game thread, outside addons' Lua.
 void hold(const std::string& name, const std::string& why);
 void release(const std::string& name);
+
+// The addon of `L`, a VanaCore one (addons\vanacore), replacing its own files (vana.addons.package_update_self) at the
+// next frame, outside any Lua: unloaded (its unload event runs), `replace` run, then loaded again from the same folder;
+// when that load fails and `restore` puts the old files back (true), loaded once more. False when `L` isn't a loaded
+// VanaCore addon's, or it's queued already. Game thread.
+bool replace_self(lua_State* L, std::function<void()> replace, std::function<bool()> restore);
 
 // The thread Lua runs on (the game's: its frames and command line); true too before any Lua has run.
 bool is_game_thread();

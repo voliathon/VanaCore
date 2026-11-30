@@ -421,11 +421,12 @@ std::wstring addon_dir(const std::wstring& install_dir, const std::string& name)
     return folder(install_dir) + L"\\addons\\vanacore\\" + wide(name);
 }
 
-// What's there already: installed_version, and the problem when a package can't go there
-void check_here(const std::wstring& install_dir, Package& out)
+// What's there already: installed_version, and the problem when a package can't go there. `own`: the addon's update of
+// itself (install_own), which may replace its folder whatever put it there
+void check_here(const std::wstring& install_dir, Package& out, bool own)
 {
     const std::string shown = out.title.empty() ? out.name : out.title;
-    if (listed(kReserved, lower(out.name))) {
+    if (!own && listed(kReserved, lower(out.name))) {
         out.problem = out.name + " is one of VanaCore's own addons: a package can't replace it";
         return;
     }
@@ -440,6 +441,13 @@ void check_here(const std::wstring& install_dir, Package& out)
     json::Value marker;
     if (!read_small(dir + L"\\" + kMarker, text, kMaxManifest) || !json::parse(text, marker, error)) {
         out.installed_version = "?";
+        if (own) {
+            // no package put it there (the launcher, or VanaCore's release): the version its main file says
+            std::string lua;
+            if (read_small(dir + L"\\" + wide(out.name) + L".lua", lua, 64 * 1024) && !clean(lua_field(lua, "version"), 32).empty())
+                out.installed_version = clean(lua_field(lua, "version"), 32);
+            return;
+        }
         out.problem = "An addon named " + out.name + " is already installed, and not from a package (the launcher keeps it "
                       "up to date, or it was copied in by hand), so a package can't replace it";
         return;
@@ -477,7 +485,7 @@ std::string origin(const std::wstring& path)
 }
 
 // The package read and checked (a.k.a. inspect, keeping the archive for install)
-bool read_package(const std::wstring& install_dir, const std::wstring& path, Package& out, zipread::Archive& a)
+bool read_package(const std::wstring& install_dir, const std::wstring& path, Package& out, zipread::Archive& a, bool own)
 {
     out = {};
     out.path = path;
@@ -502,7 +510,7 @@ bool read_package(const std::wstring& install_dir, const std::wstring& path, Pac
     if (!check_entries(a, out))
         return true; // a package, which can't be installed: its name and details show with why
     fill_from_lua(a, out);
-    check_here(install_dir, out);
+    check_here(install_dir, out, own);
     return true;
 }
 
@@ -586,8 +594,10 @@ std::string safe_version(const std::string& version)
     return out.empty() ? "unknown" : out;
 }
 
-// The unpacked folder put in the addon's place, the old one (if any) moved to backups first. False with `error`.
-bool swap_in(const std::wstring& install_dir, const Package& p, const std::wstring& staging, std::string& error)
+// The unpacked folder put in the addon's place, the old one (if any) moved to backups first (`kept`: where, empty when
+// there was none). False with `error`.
+bool swap_in(const std::wstring& install_dir, const Package& p, const std::wstring& staging, std::string& error,
+             std::wstring& kept)
 {
     const std::wstring target = addon_dir(install_dir, p.name);
     const std::wstring backups = folder(install_dir) + L"\\backups\\addons";
@@ -611,6 +621,7 @@ bool swap_in(const std::wstring& install_dir, const Package& p, const std::wstri
     }
     if (!backup.empty())
         prune_backups(backups, p.name);
+    kept = backup;
     return true;
 }
 
@@ -689,29 +700,64 @@ std::wstring wide(const std::string& text)
     return out;
 }
 
-bool inspect(const std::wstring& install_dir, const std::wstring& path, Package& out)
+bool inspect(const std::wstring& install_dir, const std::wstring& path, Package& out, bool own)
 {
     zipread::Archive a;
-    return read_package(install_dir, path, out, a);
+    return read_package(install_dir, path, out, a, own);
 }
 
-bool install(const std::wstring& install_dir, const Package& package, std::string& error)
+namespace {
+
+bool install_as(const std::wstring& install_dir, const Package& package, std::string& error, bool own, std::wstring& kept)
 {
     Package p;
     zipread::Archive a;
-    if (!read_package(install_dir, package.path, p, a) || !p.problem.empty() || p.name != package.name) {
+    if (!read_package(install_dir, package.path, p, a, own) || !p.problem.empty() || p.name != package.name) {
         error = p.problem.empty() ? "the package changed since it was read" : p.problem;
         return false;
     }
     const std::wstring staging = folder(install_dir) + L"\\addons\\vanacore\\." + wide(p.name) + L".installing";
     if (exists(staging))
         remove_tree(staging);
-    const bool ok = unpack(a, p, staging, error) && swap_in(install_dir, p, staging, error);
+    const bool ok = unpack(a, p, staging, error) && swap_in(install_dir, p, staging, error, kept);
     if (!ok)
         remove_tree(staging);
-    log::write(L"Addon packages: %ls %hs %hs from %hs%hs%hs", ok ? L"installed" : L"couldn't install", p.name.c_str(),
-               p.version.c_str(), p.from.c_str(), ok ? "" : ": ", ok ? "" : error.c_str());
+    log::write(L"Addon packages: %ls %hs %hs from %hs%hs%hs%hs", ok ? L"installed" : L"couldn't install", p.name.c_str(),
+               p.version.c_str(), p.from.c_str(), own ? " (its own update)" : "", ok ? "" : ": ", ok ? "" : error.c_str());
     return ok;
+}
+
+} // namespace
+
+bool install(const std::wstring& install_dir, const Package& package, std::string& error)
+{
+    std::wstring kept;
+    return install_as(install_dir, package, error, false, kept);
+}
+
+bool install_own(const std::wstring& install_dir, const Package& package, std::wstring& backup, std::string& error)
+{
+    backup.clear();
+    return install_as(install_dir, package, error, true, backup);
+}
+
+bool restore_own(const std::wstring& install_dir, const std::string& name, const std::wstring& backup)
+{
+    const std::wstring target = addon_dir(install_dir, name);
+    const std::wstring failed = folder(install_dir) + L"\\addons\\vanacore\\." + wide(name) + L".failed";
+    if (backup.empty() || !exists(backup))
+        return false;
+    if (exists(failed))
+        remove_tree(failed);
+    if (exists(target) && !MoveFileExW(target.c_str(), failed.c_str(), 0))
+        return false;
+    if (!MoveFileExW(backup.c_str(), target.c_str(), 0)) {
+        MoveFileExW(failed.c_str(), target.c_str(), 0);
+        return false;
+    }
+    remove_tree(failed);
+    log::write(L"Addon packages: %hs put back from %ls", name.c_str(), backup.c_str());
+    return true;
 }
 
 bool load_at_start(const std::wstring& install_dir, const std::string& name, const std::string& boot)
