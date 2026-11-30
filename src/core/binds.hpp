@@ -163,4 +163,8 @@ int apply_file(const std::string& text);
 // Every key /bind takes, once each (letters, digits, F1-F24, numpad digits, then the named keys), for a key picker
 std::vector<std::string> key_list();
 
+// A script's line as the lines it runs: Windower's console form (jc war/nin, input /ma "Cure" <t>; wait 2; gs c y) as a bind
+// has it, split at each ;. One that doesn't start with a letter (/ma, !mog) is itself, and a bind or alias keeps its ;s.
+std::vector<std::string> script_lines(const std::string& line);
+
 } // namespace vanacore::binds

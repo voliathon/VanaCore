@@ -975,4 +975,16 @@ void run_pending()
     run_binds(run);
 }
 
+std::vector<std::string> script_lines(const std::string& line)
+{
+    const char first = line.empty() ? ' ' : static_cast<char>(line[0] | 0x20);
+    if (first < 'a' || first > 'z')
+        return {line};
+    size_t at = 0;
+    const std::string word = lower(next_word(line, at));
+    if (word == "bind" || word == "alias")
+        return {"//" + line};
+    return lines_of(line);
+}
+
 } // namespace vanacore::binds

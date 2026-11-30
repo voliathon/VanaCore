@@ -1535,8 +1535,40 @@ LONGLONG wait_of(const std::vector<std::string>& parts)
     return static_cast<LONGLONG>((seconds > 0 ? seconds : 0) * 1000);
 }
 
+bool queue_script_text(const std::string& text, const std::vector<std::string>& args, Lines which, int depth, ULONGLONG& at,
+                       int& count);
+
+// One command of a script: queued, or its wait or /include taken
+bool queue_script_line(const std::string& line, const std::vector<std::string>& args, Lines which, int depth, ULONGLONG& at,
+                       int& count)
+{
+    const std::vector<std::string> parts = words(line);
+    if (parts.empty())
+        return true;
+    const std::string command = lower(parts[0]);
+    const bool plugin_line = command == "/plugin" || command == "//plugin";
+    if ((which == Lines::Plugins && !plugin_line) || (which == Lines::Rest && plugin_line))
+        return true;
+    if (const LONGLONG wait = wait_of(parts); wait >= 0) {
+        at += static_cast<ULONGLONG>(wait);
+        return true;
+    }
+    if (command == "/include") {
+        std::string included;
+        if (parts.size() < 2 || depth >= 8) {
+            say_error(parts.size() < 2 ? "/include <script>" : "/include: scripts include each other too deep");
+            return true;
+        }
+        return !read_script(parts[1], included, false) || queue_script_text(included, args, which, depth + 1, at, count);
+    }
+    g_script_lines.push_back({at, line});
+    ++count;
+    return true;
+}
+
 // Queues a script's lines from `text`, after `at` (waits move it): "/wait", "/sleep" and "/pause" delay the ones after,
-// "/include <name>" puts another script's lines in its place, "%1%" is an argument. Lines starting with '#' are comments.
+// "/include <name>" puts another script's lines in its place, "%1%" is an argument. Lines starting with '#' are comments,
+// and ones in Windower's console form (jc war/nin, wait 2, input /x) run as a bind's (binds::script_lines).
 bool queue_script_text(const std::string& text, const std::vector<std::string>& args, Lines which, int depth, ULONGLONG& at,
                        int& count)
 {
@@ -1556,27 +1588,9 @@ bool queue_script_text(const std::string& text, const std::vector<std::string>& 
             say_error(error);
             return false;
         }
-        const std::vector<std::string> parts = words(line);
-        const std::string command = lower(parts[0]);
-        const bool plugin_line = command == "/plugin" || command == "//plugin";
-        if ((which == Lines::Plugins && !plugin_line) || (which == Lines::Rest && plugin_line))
-            continue;
-        if (const LONGLONG wait = wait_of(parts); wait >= 0) {
-            at += static_cast<ULONGLONG>(wait);
-            continue;
-        }
-        if (command == "/include") {
-            std::string included;
-            if (parts.size() < 2 || depth >= 8) {
-                say_error(parts.size() < 2 ? "/include <script>" : "/include: scripts include each other too deep");
-                continue;
-            }
-            if (read_script(parts[1], included, false) && !queue_script_text(included, args, which, depth + 1, at, count))
+        for (const std::string& command : binds::script_lines(line))
+            if (!queue_script_line(command, args, which, depth, at, count))
                 return false;
-            continue;
-        }
-        g_script_lines.push_back({at, line});
-        ++count;
     }
     return true;
 }
