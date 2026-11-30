@@ -8,7 +8,11 @@
  * layer, gfx_d3d12_sky.h sky_layer: its alpha is what they keep of the sky behind; all zero without them) only the clear
  * sky counts: every bright cloud near the sun was a source and an overcast sky one white glare; now the rays come through
  * the gaps, and a cloud before the sun shades its own.
- * fx_rays: the mask gathered along the line toward the sun, fading with each step */
+ * fx_rays: the mask gathered along the line toward the sun, fading with each step
+ * sun_seen: how much of the sun the world leaves in view, 0 to 1, for the height fog's sun glow (fx_comp): the share of sky in
+ * the depth (input k) over a small disc round its place on screen. The glow went by the angle to the sun alone and stood on
+ * whatever hid it (a bright spot on the front of San d'Oria's cathedral, 2026-11-30). A sun past the view's edge is taken from
+ * the edge, and as in view the further out it is (sunuv.z; behind the camera 1) */
 #define FX_RAYS_HLSL \
     "float4 fx_raymask(FO i) : SV_Target {\n" \
     "  float2 px = floor(u.vp.xy + i.uv * u.vp.zw) + 0.5;\n" \
@@ -19,6 +23,15 @@
     "  float4 cl = tap(2, i.uv);\n" \
     "  float clear = any(cl != 0.0) ? cl.a * cl.a : 1.0;\n" \
     "  return float4(c * smoothstep(0.15, 0.6, dot(c, LUMA)) * glow * glow * clear, 1.0);\n" \
+    "}\n" \
+    "float sun_seen(uint k) {\n" \
+    "  float n = 0.0;\n" \
+    "  [loop] for (int t = 0; t < 32; ++t) {\n" \
+    "    float a = 2.39996 * float(t);\n" \
+    "    float2 q = u.sunuv.xy + float2(cos(a) * u.proj.x / u.proj.y, sin(a)) * (0.03 * sqrt((float(t) + 0.5) / 32.0));\n" \
+    "    n += view_z(texel(k, int2(u.vp.xy + saturate(q) * (u.vp.zw - 1.0))).r) == 0.0 ? 1.0 : 0.0;\n" \
+    "  }\n" \
+    "  return lerp(1.0, smoothstep(0.0, 1.0, n / 32.0), saturate(u.sunuv.z));\n" \
     "}\n" \
     "float4 fx_rays(FO i) : SV_Target {\n" \
     "  const int NS = 64;\n" \

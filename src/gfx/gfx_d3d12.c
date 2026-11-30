@@ -7333,6 +7333,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     /* the sun's light scattered toward the camera (Henyey-Greenstein, 1 looking straight at it) */
     "    float g = u.fogp.w, cs = dot(P / max(d, 1e-5), u.sun.xyz);\n"
     "    float sunk = u.sun.w * u.fogp.z * pow((1.0 - g) * (1.0 - g) / max(1.0 + g * g - 2.0 * g * cs, 1e-5), 1.5);\n"
+    "    [branch] if (sunk > 0.002) sunk *= sun_seen(2);\n" /* (gfx_d3d12_rays_hlsl.h: no glow from a sun behind the world) */
     /* the zone's fog colour, or (grade2.w, fog_color=sky) the sky's, once there's one (input 7) */
     "    float4 skyc = float4(0.0, 0.0, 0.0, 0.0);\n"
     "    if (u.grade2.w > 0.5) skyc = texel(7, int2(0, 0));\n"
