@@ -289,13 +289,13 @@ typedef struct VanaSnow
 void vanacore_gfx_set_snow(const VanaSnow* settings);
 /* VanaCore's sky (VanaCore.ini [graphics] sky, sky.*): drawn in place of the game's dome (sky.c; Direct3D 12). enabled; log 1: a line
  * as it takes the dome or leaves it; clouds 1: VanaCore's clouds over the dome's colours, their amount (times the weather's cover),
- * speed, size, brightness and height; gameclouds 1: the game's own cloud layers kept over them (0: left out) */
+ * speed, size, brightness and height, and how many high streaks (times the weather's); gameclouds 1: the game's own cloud layers kept over them (0: left out) */
 typedef struct VanaSky
 {
     int enabled;
     int log;
     int clouds;
-    float amount, speed, size, brightness, height;
+    float amount, speed, size, brightness, height, streaks;
     int gameclouds;
 } VanaSky;
 void vanacore_gfx_set_sky(const VanaSky* settings);

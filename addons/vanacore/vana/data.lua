@@ -5050,6 +5050,7 @@ local TABS = {
                 needs_dx12(slider('Cloud size', 'graphics', 'sky.clouds.size', 1, 0.25, 4, 0.05)),
                 needs_dx12(slider('Cloud brightness', 'graphics', 'sky.clouds.brightness', 1, 0, 2, 0.05)),
                 needs_dx12(slider('Cloud height', 'graphics', 'sky.clouds.height', 1, 0.5, 3, 0.05)),
+                needs_dx12(slider('Cloud streaks', 'graphics', 'sky.clouds.streaks', 1, 0, 3, 0.05)),
                 needs_dx12(toggle("Game's clouds", 'graphics', 'sky.gameclouds', false)),
                 -- (a Graphics panel since 2026-11-04: it was the Experimental page's Glow Effects Lighting)
                 needs_dx12(effect('Glow Effects', 'elight', 2.5, 2.5)),

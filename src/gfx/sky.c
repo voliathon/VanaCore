@@ -35,7 +35,7 @@
 #define SKY_WIND 0.02f     /* km a second the wind carries the clouds at sky.clouds.speed 1 */
 #define SKY_WIND_WRAP 4096.0 /* ... wrapped at this (km), as floats lose detail far out: a jump some 57 hours of wind apart */
 #define SKY_EASE 8.0f      /* seconds the clouds take to follow a change of weather (most of the way) */
-#define SKY_WISP_TURN 3600.0f /* seconds the high wisps take to change through all their shapes: one comes and goes in some 10 minutes */
+#define SKY_WISP_TURN 3600.0f /* seconds the high wisps take to change through all their shapes: each streak comes and goes twice in it */
 
 /* Each weather's clouds (0x057's id: none, sunshine, clouds, fog, hot spell, heat wave, rain, squall, dust storm, sand storm, wind,
  * gales, snow, blizzards, thunder, thunderstorms, auroras, stellar glare, gloom, darkness): how much of the sky they cover (0 none
@@ -93,7 +93,7 @@ static void clouds_build(void)
     const float want_cover = fminf(k_cover[w] * g.set.amount, 1.0f), want_dark = k_dark[w];
     const float k = fresh ? 1.0f : 1.0f - expf(-dt / SKY_EASE);
     g.cover += (want_cover - g.cover) * k, g.dark += (want_dark - g.dark) * k;
-    g.type += (k_type[w] - g.type) * k, g.high += (fminf(k_high[w] * g.set.amount, 1.0f) - g.high) * k;
+    g.type += (k_type[w] - g.type) * k, g.high += (fminf(k_high[w] * g.set.streaks, 2.0f) - g.high) * k;
     /* the wind: from the north-east, wandering some 25 degrees either side over minutes */
     const float heading = 0.7f + 0.45f * sinf((float)fmod((double)now * 1e-9 / 97.0, (double)SKY_TAU));
     /* ... and the finer detail on a drift of its own, faster and across it, so the shapes change as they go */

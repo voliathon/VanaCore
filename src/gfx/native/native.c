@@ -748,7 +748,7 @@ void vanacore_gfx_set_snow(const VanaSnow* in)
 void vanacore_gfx_set_sky(const VanaSky* in)
 {
     const SkySettings s = { in->enabled, in->log, in->clouds, in->amount, in->speed, in->size, in->brightness, in->height,
-        in->gameclouds };
+        in->streaks, in->gameclouds };
     sky_configure(&s);
 }
 void vanacore_gfx_sky_weather(int weather) { sky_weather(weather); }

@@ -634,7 +634,7 @@ typedef struct GfxSky
     float cloud_cover;    /* how much of the sky they cover, 0 none to 1 all (the weather's, eased) */
     float cloud_dark;     /* 0 white to 1 storm clouds */
     float cloud_type;     /* what kind: 0 a flat deck, 0.5 heaps, 1 towers (the weather's, eased) */
-    float cloud_high;     /* the high wisps over them, 0 none to 1 many (the weather's, eased) */
+    float cloud_high;     /* the high wisps over them, 0 none to 2 many (the weather's times sky.clouds.streaks, eased) */
     float cloud_phase;    /* ... and how far their slow change has come, 0 to 1 and round again (an hour a turn) */
     float cloud_size;     /* their size, 1 as made */
     float cloud_bright;   /* their brightness */

@@ -1127,7 +1127,8 @@ void apply_live(When when)
     // colours drawn again (True Sky's first phase, research/true-sky.md), and over them, with sky.clouds (on), VanaCore's clouds,
     // moving with the wind, as many and as dark as the weather makes them: sky.clouds.amount (0 to 2, times the weather's),
     // sky.clouds.speed (0 to 4), sky.clouds.size (0.25 to 4), sky.clouds.brightness (0 to 2),
-    // sky.clouds.height (0.5 to 3, how high they seem: higher, smaller overhead and more squeezed toward the horizon). sky.gameclouds=1 keeps the game's
+    // sky.clouds.height (0.5 to 3, how high they seem: higher, smaller overhead and more squeezed toward the horizon),
+    // sky.clouds.streaks (0 to 3, the high curling streaks, times the weather's). sky.gameclouds=1 keeps the game's
     // own cloud layers over them (off: left out, they cover the whole sky). sky.log=1: a line as it takes the dome or not
     {
         VanaSky sky{};
@@ -1139,6 +1140,7 @@ void apply_live(When when)
         sky.size = number(L"sky.clouds.size", 1.0f, 0.25f, 4.0f);
         sky.brightness = number(L"sky.clouds.brightness", 1.0f, 0.0f, 2.0f);
         sky.height = number(L"sky.clouds.height", 1.0f, 0.5f, 3.0f);
+        sky.streaks = number(L"sky.clouds.streaks", 1.0f, 0.0f, 3.0f);
         sky.gameclouds = flag(L"sky.gameclouds", false) ? 1 : 0;
         static int said = 0;
         if (sky.enabled != said && when != When::Quiet)

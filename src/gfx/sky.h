@@ -9,14 +9,15 @@ extern "C" {
 #endif
 
 /* [graphics] sky: enabled; log 1: a line in the log as the sky takes the dome, or lets it be (sky.log); clouds 1: VanaCore's
- * clouds (sky.clouds) and their amount (times the weather's cover), speed, size, brightness and height; gameclouds 1: the game's own cloud
- * layers kept over them (sky.gameclouds; 0 left out while VanaCore's are drawn: sky_hides) */
+ * clouds (sky.clouds) and their amount (times the weather's cover), speed, size, brightness and height, and how
+ * many high streaks (times the weather's); gameclouds 1: the game's own cloud layers kept over them
+ * (sky.gameclouds; 0 left out while VanaCore's are drawn: sky_hides) */
 typedef struct SkySettings
 {
     int enabled;
     int log;
     int clouds;
-    float amount, speed, size, brightness, height;
+    float amount, speed, size, brightness, height, streaks;
     int gameclouds;
 } SkySettings;
 

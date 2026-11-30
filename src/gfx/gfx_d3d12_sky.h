@@ -18,7 +18,7 @@
  *    kind - a flat deck, heaps, towers, as the weather has it and mixed from place to place -, how high up in the shell, the
  *    shape, the detail) and, where there's cloud, 6 steps toward the sun or moon for its shade, lit by Hillaire's way of folding
  *    light scattered many times into a few weaker, wider lobes; the sky's own colours as the light from around, less under
- *    thick cloud. Far ones fade into the sky's colour. Behind them the high wisps (a sheet 9 km up, no volume). Out: the light
+ *    thick cloud. Far ones fade into the sky's colour. Behind them the high wisps (curved streaks 9 km up, no volume). Out: the light
  *    toward the eye and what's left of the sky behind (a). Blended with the frame before's, carried over to where those
  *    directions are now (the clouds are at infinity: the camera's turn alone).
  *  - sky_ps: the dome's colour, times what the clouds left of it, plus their light. */
@@ -33,7 +33,7 @@ static const char SKY_HLSL[] =
     "  float4 cloud2;  // how far the wind has carried them, km (x, z); zw the detail's own drift\n"
     "  float4 sun;     // toward the sun (or moon), the dome's space (y down)\n"
     "  float4 suncol;  // its light\n"
-    "  float4 frame;   // x this frame's number (0 to 1023), y how much of the frame before is kept (0 none), z the high wisps (0 none to 1), w their slow change (0 to 1, round)\n"
+    "  float4 frame;   // x this frame's number (0 to 1023), y how much of the frame before is kept (0 none), z the high wisps (0 none to 2), w their slow change (0 to 1, round)\n"
     "  float4 prevm[4]; // the dome's space to clip space the frame before, by rows\n"
     "  float4 layer;   // the shell: bottom and top (km over the ground), extinction a km at full density; w the type (0 a deck, 0.5 heaps, 1 towers)\n"
     "};\n"
@@ -152,13 +152,55 @@ static const char SKY_HLSL[] =
     "float hg(float mu, float g) { float g2 = g * g; return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * mu, 1e-4), 1.5); }\n"
     // the far root of a ray from the ground (up u) to a shell at height r over it
     "float shell(float uy, float r) { float b = PLANET * uy; return -b + sqrt(b * b + (PLANET + r) * (PLANET + r) - PLANET * PLANET); }\n"
-    // the high wisps (frame.z: how much of them the weather has): a thin sheet 9 km up, no volume. Long patches (e) along
-    // lines that bend slowly (bz: sines, so no kinks), their edges eaten by fibres (f1 to f3: the cube read long one way and
-    // short the other, the finer ones evened out with distance, where they'd shimmer), so each ends in combed strands and
-    // only its middle is whole. They stand still (the wind up there isn't seen from the ground), their lines along the
-    // wind's mean heading (sky.c: 0.7 radians), and come and go over many minutes: the patches are read at a depth of the
-    // cube that moves on (frame.w, a turn an hour), the fibres at fixed ones. Its light (rgb) and cover (a)
+    // the high wisps (frame.z: how much of them the weather has, times sky.clouds.streaks): a thin sheet 9 km up, no volume.
+    // Streaks one by one, with clear sky between (streaks: one at most in each cell of a grid, its place, turn, bend and shape
+    // drawn from the cell), big and small (26 and 12 km a cell), each bent along its spine and twirled round its head, of two
+    // kinds: a plume, its strands leaving the spine and leaning back, and a tail, a tuft that thins out. Fibres along them
+    // (f: the cube read long one way and short the other) eat their edges. Among them, straight ones (comb): long combed patches, fewer. Bends
+    // are sines and turns, never noise (its kinks show: marble). They stand still (the wind up there isn't seen from the
+    // ground), along the wind's mean heading (sky.c: 0.7 radians), and come and go over many minutes (frame.w, a turn an
+    // hour: two lives of each streak). Tuned offline by renders. Its light (rgb) and cover (a)
     "float wr(float a, float y, float b) { return st(nz(float3(a, y, b)).r, 0.55, 0.80); }\n"
+    "float2 turn(float2 p, float a) { float s, c; sincos(a, s, c); return float2(p.x * c - p.y * s, p.x * s + p.y * c); }\n"
+    "float streaks(float2 x, float t, float cell, int seed, float high) {\n"
+    "  float2 q = x / cell, b = floor(q);\n"
+    "  float left = 1.0;\n"
+    "  [loop] for (uint n = 0; n < 9; ++n) {\n"
+    "    float2 c = b + float2(n % 3, n / 3) - 1.0;\n"
+    "    float3 h = float3(pcg3(uint3(int3(c, seed)))) / 4294967295.0, k = float3(pcg3(uint3(int3(c, seed + 50)))) / 4294967295.0;\n"
+    "    float life = frac(frame.w * 2.0 + k.z);\n"
+    "    float on = saturate((high * 0.9 - h.z) * 10.0) * smoothstep(0.0, 0.3, life) * (1.0 - smoothstep(0.7, 1.0, life));\n"
+    "    if (on <= 0.0) continue;\n"
+    // its own plane: along it (u) and across (w), the head at u -0.34; the twirl (less away from the head), then the spine's bend
+    "    float2 l = turn(q - (c + 0.25 + 0.5 * h.xy), (0.5 - k.x) * 0.9);\n"
+    "    if (k.y < 0.5) l.y = -l.y;\n"
+    "    float2 hd = l - float2(-0.34, 0.10);\n"
+    "    float tw = frac(k.y * 7.3);\n"
+    "    l = turn(hd, (0.2 + 2.0 * tw * tw) * exp(-dot(hd, hd) / 0.06)) + float2(-0.34, 0.10);\n"
+    "    float u = l.x, w = l.y - (0.25 + 0.5 * frac(k.z * 5.7)) * (u - 0.15) * (u - 0.15) + 0.06;\n"
+    "    float aw = abs(w), off = h.z * 17.0;\n"
+    "    if (abs(u) > 0.75 || aw > 0.6) continue;\n"
+    // nr how long the strands are here; pl the plume, tl the tail
+    "    float fan = u + 0.9 * sign(w) * pow(max(aw, 1e-5), 0.75);\n"
+    "    float nr = wr(fan * cell / 13.0 + off, 0.3, w * cell / 40.0);\n"
+    "    float kind = smoothstep(0.35, 0.65, frac(h.z * 91.7));\n"
+    "    float ends = smoothstep(-0.62, -0.30, u) * (1.0 - smoothstep(0.15, 0.62, u));\n"
+    "    float pl = (w > 0.0 ? exp(-w / (0.06 + 0.34 * nr * ends) * 1.2) : exp(w / 0.05)) * ends;\n"
+    "    float wd = lerp(0.14, 0.05, smoothstep(-0.45, 0.5, u)) * (0.7 + 0.6 * nr);\n"
+    "    float tl = (exp(-aw * aw / (wd * wd)) * 0.75 + 0.4 * exp(-aw / wd * 0.6)) * smoothstep(-0.62, -0.25, u) * (1.0 - smoothstep(-0.25, 0.68, u));\n"
+    "    float e = lerp(pl, tl, kind) * (1.0 - smoothstep(0.35, 0.6, aw));\n"
+    "    if (e <= 0.02) continue;\n"
+    // the fibres: the plume's along its strands, the tail's along its spine, soft breaks across both; the finest evened far off
+    "    float fp = kind < 1.0 ? wr(fan * cell / 8.0 + off, 0.6, w * cell / 34.0) + wr(fan * cell / 2.6 + off, 0.8, w * cell / 17.0) : 0.0;\n"
+    "    float ft = kind > 0.0 ? wr(u * cell / 40.0 + off, 0.15, w * cell / 9.0) + wr(u * cell / 21.0 + off, 0.45, w * cell / 2.4) : 0.0;\n"
+    "    float4 g4 = nz(float3(u * cell / 9.0 + off, 0.7, w * cell / 3.0));\n"
+    "    float g = lerp(st(g4.g * 0.625 + g4.b * 0.25 + g4.a * 0.125, 0.30, 0.70), 0.5, saturate((t - 14.0) / 25.0));\n"
+    "    float f = (lerp(fp, ft, kind) + wr(x.x / 19.0, 0.35, x.y / 19.0) + g) * 0.25;\n"
+    "    float a = saturate(e * 1.45 - 1.15 * (1.0 - f));\n"
+    "    left *= 1.0 - saturate(a * a * (3.0 - 2.0 * a) * (0.55 + 0.45 * f) * on * 0.95);\n"
+    "  }\n"
+    "  return 1.0 - left;\n"
+    "}\n"
     "float4 wisps(float3 u, float mu, float3 sunl, float3 skym) {\n"
     "  float t = shell(u.y, 9.0);\n"
     "  float2 x = u.xz * t + float2(40.0, 17.0), s = float2(x.x * 0.765 + x.y * 0.644, x.y * 0.765 - x.x * 0.644);\n"
@@ -168,10 +210,14 @@ static const char SKY_HLSL[] =
     "  float f1 = wr(s.x / 83.0, 0.55, bz / 4.3), f2 = wr(s.x / 37.0 + e * 0.1, 0.11, bz / 1.45);\n"
     "  float f3 = st(n3.g * 0.625 + n3.b * 0.25 + n3.a * 0.125, 0.30, 0.70);\n"
     "  f2 = lerp(f2, 0.5, saturate((t - 20.0) / 25.0)), f3 = lerp(f3, 0.5, saturate((t - 8.0) / 12.0));\n"
-    "  float fib = f1 * 0.3 + f2 * 0.35 + f3 * 0.35;\n"
-    "  float a = saturate((e - (0.45 - 0.40 * frame.z) - 0.45 * (1.0 - fib)) / 0.5);\n"
-    "  a = a * a * (3.0 - 2.0 * a);\n"
-    "  a *= lerp(lerp(0.3, 1.0, fib), 1.0, a * 0.5) * 0.85 * exp(-t / 70.0) * smoothstep(0.0, 0.1, u.y);\n"
+    "  float f = f1 * 0.3 + f2 * 0.35 + f3 * 0.35;\n"
+    "  float comb = saturate((e - (0.60 - 0.25 * min(frame.z, 1.5)) - 0.45 * (1.0 - f)) / 0.5);\n"
+    "  comb = comb * comb * (3.0 - 2.0 * comb) * lerp(0.3, 1.0, f) * 0.85 * saturate(frame.z * 5.0);\n"
+    "  float2 w = float2(s.x + 5.0 * sin(s.y / 31.0 + 1.0) + 1.6 * sin(s.y / 11.3 + s.x / 17.0),\n"
+    "  s.y + 7.0 * sin(s.x / 43.0 + s.y / 90.0) + 1.4 * sin(s.x / 9.7 - s.y / 15.0 + 2.0));\n"
+    "  float big = streaks(w, t, 26.0, 11, frame.z);\n"
+    "  float few = streaks(float2(w.x * 0.8 + w.y * 0.6, w.y * 0.8 - w.x * 0.6), t, 12.0, 12, frame.z * 0.8) * exp(-t * t / 1444.0);\n"
+    "  float a = (1.0 - (1.0 - big) * (1.0 - 0.9 * few) * (1.0 - comb)) * exp(-t / 70.0) * smoothstep(0.0, 0.1, u.y);\n"
     "  return float4(sunl * (0.8 + 0.25 * hg(mu, 0.6)) * 0.8 + skym * 0.4, a);\n"
     "}\n"
     "float4 march(float3 d, float2 px) {\n"
