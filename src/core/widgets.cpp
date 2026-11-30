@@ -826,10 +826,51 @@ int world_name_at(lua_State* L)
     return 3;
 }
 
+// A 4x4 matrix as a table of 16 numbers, rows first (Direct3D's order)
+void push_matrix(lua_State* L, const float (&matrix)[16])
+{
+    lua_createtable(L, 16, 0);
+    for (int i = 0; i < 16; ++i) {
+        lua_pushnumber(L, matrix[i]);
+        lua_rawseti(L, -2, i + 1);
+    }
+}
+
+// vana.world.camera() -> { view, projection, eye, viewport } | nil: the scene's camera this frame. `view` and `projection` are
+// 16 numbers each, the Direct3D matrices rows first; `eye` is the camera's place (x, y, z as vana.game.entity has them, z the
+// height); `viewport` is x, y, width, height in the target's pixels. nil before the world has a camera (the title screen, a
+// loading screen). windower.get_camera is built on it.
+int world_camera(lua_State* L)
+{
+    Camera camera;
+    if (!read_camera(camera))
+        return 0;
+    lua_createtable(L, 0, 4);
+    push_matrix(L, camera.view);
+    lua_setfield(L, -2, "view");
+    push_matrix(L, camera.proj);
+    lua_setfield(L, -2, "projection");
+    lua_createtable(L, 3, 0);
+    // the eye comes out in the game's draw order (x, height, y): back to the world's
+    const float eye[3] = {camera.eye[0], camera.eye[2], camera.eye[1]};
+    for (int i = 0; i < 3; ++i) {
+        lua_pushnumber(L, eye[i]);
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "eye");
+    lua_createtable(L, 4, 0);
+    for (int i = 0; i < 4; ++i) {
+        lua_pushnumber(L, camera.viewport[i]);
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "viewport");
+    return 1;
+}
+
 constexpr luaL_Reg kFunctions[] = {{"attach", world_attach},       {"place", world_place},     {"update", world_update},
                                    {"placement", world_placement}, {"detach", world_detach},   {"to_screen", world_to_screen},
                                    {"visible", world_visible},     {"marks", world_marks},     {"name_at", world_name_at},
-                                   {"pick", world_pick},           {nullptr, nullptr}};
+                                   {"pick", world_pick},           {"camera", world_camera},   {nullptr, nullptr}};
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////
 // Drawing

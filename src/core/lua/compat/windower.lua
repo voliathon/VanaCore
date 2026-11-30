@@ -967,6 +967,108 @@ function windower.ffxi.stack_items(bag)
     end
 end
 
+-- drop_item(index, count): throws that many of the item at that index of the inventory away (0x028: the count at +4,
+-- the bag at +8, the index at +9). The server asks nothing back: it's gone.
+function windower.ffxi.drop_item(index, count)
+    index = math.floor(tonumber(index) or 0)
+    count = math.floor(tonumber(count) or 1)
+    if index <= 0 or index > 0xFF or count <= 0 then
+        return
+    end
+    send(0x28, 12, string.char(count % 256, math.floor(count / 256) % 256, math.floor(count / 65536) % 256,
+                               math.floor(count / 16777216) % 256, 0, index))
+end
+
+-- lot_item(slot) / pass_item(slot): lots on or passes that slot of the treasure pool (0 to 9), as its window does
+-- (0x041 and 0x042, the slot at +4).
+local function pool_item(id, slot)
+    slot = math.floor(tonumber(slot) or -1)
+    if slot >= 0 and slot <= 9 then
+        send(id, 8, string.char(slot))
+    end
+end
+
+function windower.ffxi.lot_item(slot)
+    pool_item(0x41, slot)
+end
+
+function windower.ffxi.pass_item(slot)
+    pool_item(0x42, slot)
+end
+
+-- wide_scan_track_index(index): tracks that widescan result (the arrow in the compass); wide_scan_stop_tracking()
+-- stops (0x0F5, the index at +4: 0 stops).
+function windower.ffxi.wide_scan_track_index(index)
+    index = math.floor(tonumber(index) or 0)
+    if index >= 0 and index <= 0xFFFF then
+        send(0xF5, 8, string.char(index % 256, math.floor(index / 256)))
+    end
+end
+
+function windower.ffxi.wide_scan_stop_tracking()
+    send(0xF5, 8, string.char(0, 0))
+end
+
+-- toggle_walk([walk]): the player walks instead of running, as /walk does; nothing given turns it the other way.
+-- The flag is the player's movement data (+0xA0 of the entity), +0xFA.
+function windower.ffxi.toggle_walk(walk)
+    local _, me = party_and_me()
+    local pointer = me ~= nil and entity_pointer(me) or nil
+    local movement = pointer ~= nil and vana.memory.read_uint32(pointer + 0xA0) or 0
+    if movement == 0 then
+        return
+    end
+    local on
+    if walk == nil then
+        on = vana.memory.read_uint8(movement + 0xFA) == 0
+    else
+        on = walk and true or false
+    end
+    vana.memory.write_uint8(movement + 0xFA, on and 1 or 0)
+end
+
+-- get_mob_list([name]): every mob and NPC the zone has by target index, its name the value (`{ [index] = name }`, an
+-- index whose name is empty too). It isn't the entity array: the client builds this list when the zone loads, from
+-- the zone's own file, so it holds the ones too far off to have an entity, which is what widescan reads names out of
+-- (superwarp's menus too). With a name, only the indices whose name is exactly that, as Windower's is: case and all.
+-- Empty before a zone is loaded, or on a client whose list VanaCore can't find.
+--
+-- The list: 32 bytes an entry, the name first (NUL-terminated, 28 at most) and the server id at 28, the index its low
+-- 12 bits. The game sets the entries' address and their number in two globals side by side where it reads the zone's
+-- file: push eax (the size rounded up) / mov [count],esi (the size / 32) / call alloc / mov [list],eax.
+function windower.ffxi.get_mob_list(name)
+    local pattern = 'C1 E8 05 C1 E0 05 C1 EE 05 50 89 35 ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 83 C4 04 A3'
+    local list = {}
+    local count_at = game_place('mob_list.count', pattern, 12)
+    local list_at = game_place('mob_list', pattern, 31)
+    if count_at == 0 or list_at == 0 then
+        return list
+    end
+    local memory = vana.memory
+    local entries = memory.read_uint32(list_at)
+    local count = memory.read_uint32(count_at)
+    if entries == 0 or count == 0 or count > 0x10000 then
+        return list
+    end
+    -- one read of the lot: an addon asking for the list every frame would make thousands of them otherwise
+    local bytes = memory.read_bytes(entries, count * 32)
+    if bytes == nil or #bytes < count * 32 then
+        return list
+    end
+    name = name ~= nil and tostring(name) or nil
+    local byte, sub, find = string.byte, string.sub, string.find
+    for i = 0, count - 1 do
+        local at = i * 32
+        local stop = find(bytes, '\0', at + 1, true)
+        local text = sub(bytes, at + 1, (stop ~= nil and stop <= at + 28) and stop - 1 or at + 28)
+        if name == nil or text == name then
+            local low, high = byte(bytes, at + 29, at + 30)
+            list[low + (high % 16) * 256] = text
+        end
+    end
+    return list
+end
+
 -- set_mob_name(id, name): the entity's name (by its server id or its index) as the game has it, for as long as it's
 -- written; renamer writes it every frame.
 function windower.set_mob_name(id, name)
@@ -1649,6 +1751,72 @@ end
 function windower.take_focus()
 end
 
+-- get_camera(): the scene's camera this frame, as Windower's has it: `matrix` the view matrix and `projection_matrix`
+-- the projection, each four rows of four (1-indexed), `matrix_inverse` the view's inverse (the camera's place and
+-- turn in the world), `x`, `y`, `z` where the camera is (as get_mob_by_* has positions: z the height), the
+-- `orientation_*` quaternion of the way it faces, `aspect`, `fov_v` and `fov_h` (radians), and `valid`. The matrices
+-- are the game's own, in Direct3D's order and axes (the height is the second one), so an addon multiplying a world
+-- point through them gets what the game draws. `valid` is false at the title screen and while a zone loads, with the
+-- matrices left as the identity.
+local function identity_rows()
+    return { {1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1} }
+end
+
+function windower.get_camera()
+    local camera = vana.world.camera()
+    if camera == nil then
+        return { matrix = identity_rows(), matrix_inverse = identity_rows(), projection_matrix = identity_rows(),
+                 x = 0, y = 0, z = 0, orientation_x = 0, orientation_y = 0, orientation_z = 0, orientation_w = 1,
+                 aspect = 1, fov_v = 0, fov_h = 0, valid = false }
+    end
+    local view, projection, eye, viewport = camera.view, camera.projection, camera.eye, camera.viewport
+    local rows, inverse = {}, {}
+    for r = 1, 4 do
+        rows[r] = { view[(r - 1) * 4 + 1], view[(r - 1) * 4 + 2], view[(r - 1) * 4 + 3], view[(r - 1) * 4 + 4] }
+        -- the view turns the world into the camera's axes: its inverse is that turn transposed, with the camera's own
+        -- place (the game's draw axes) along the bottom row
+        inverse[r] = { 0, 0, 0, r == 4 and 1 or 0 }
+    end
+    for r = 1, 3 do
+        for c = 1, 3 do
+            inverse[r][c] = view[(c - 1) * 4 + r]
+        end
+    end
+    inverse[4][1], inverse[4][2], inverse[4][3] = eye[1], eye[3], eye[2]
+    local proj = {}
+    for r = 1, 4 do
+        proj[r] = { projection[(r - 1) * 4 + 1], projection[(r - 1) * 4 + 2], projection[(r - 1) * 4 + 3],
+                    projection[(r - 1) * 4 + 4] }
+    end
+    -- the quaternion of the camera's turn, from the inverse's 3x3 (the camera's axes in the world)
+    local qw, qx, qy, qz = 1, 0, 0, 0
+    local trace = inverse[1][1] + inverse[2][2] + inverse[3][3]
+    if trace > 0 then
+        local s = math.sqrt(trace + 1) * 2
+        qw, qx, qy, qz = s / 4, (inverse[2][3] - inverse[3][2]) / s, (inverse[3][1] - inverse[1][3]) / s,
+                         (inverse[1][2] - inverse[2][1]) / s
+    else
+        local big = (inverse[1][1] > inverse[2][2] and inverse[1][1] > inverse[3][3]) and 1
+                    or (inverse[2][2] > inverse[3][3] and 2 or 3)
+        local a, b = big % 3 + 1, (big + 1) % 3 + 1
+        local s = math.sqrt(math.max(0, 1 + inverse[big][big] - inverse[a][a] - inverse[b][b])) * 2
+        local q = { 0, 0, 0 }
+        q[big], q[a], q[b] = s / 4, (inverse[a][big] + inverse[big][a]) / s, (inverse[big][b] + inverse[b][big]) / s
+        qw = (inverse[a][b] - inverse[b][a]) / s
+        qx, qy, qz = q[1], q[2], q[3]
+    end
+    local aspect = viewport[4] > 0 and viewport[3] / viewport[4] or 1
+    return {
+        matrix = rows, matrix_inverse = inverse, projection_matrix = proj,
+        x = eye[1], y = eye[2], z = eye[3],
+        orientation_x = qx, orientation_y = qy, orientation_z = qz, orientation_w = qw,
+        aspect = aspect,
+        fov_v = proj[2][2] ~= 0 and 2 * math.atan(1 / proj[2][2]) or 0,
+        fov_h = proj[1][1] ~= 0 and 2 * math.atan(1 / proj[1][1]) or 0,
+        valid = true,
+    }
+end
+
 -- The clipboard (its text in the game's Shift-JIS, nil when it has none) and the game window's focus.
 function windower.get_from_clipboard()
     local text = vana.system.clipboard()
@@ -1956,6 +2124,11 @@ function windower.prim.set_position(name, x, y)
     local p = prim(name)
     p.x, p.y = tonumber(x) or 0, tonumber(y) or 0
     show_prim(p)
+end
+
+function windower.prim.get_position(name)
+    local p = prim(name)
+    return p.x, p.y
 end
 
 function windower.prim.set_size(name, width, height)

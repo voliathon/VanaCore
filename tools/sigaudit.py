@@ -111,14 +111,27 @@ def as_alternatives(s):
     return alts if all(a is not None for a in alts) else None
 
 
+LUA_STRING = re.compile(r"'([^'\n]*)'|\"([^\"\n]*)\"")
+
+
+def lua_literals(text):
+    """(line, contents) of each single-line Lua string literal. A pattern in a comment is taken too: anything that isn't a
+    byte pattern is thrown away by the caller, and the compat's patterns are plain '...' strings."""
+    for line, source in enumerate(text.splitlines(), 1):
+        for match in LUA_STRING.finditer(source):
+            yield line, match.group(1) if match.group(1) is not None else match.group(2)
+
+
 def source_patterns(src):
-    """{alternatives: [where]} for each hex pattern string in the source."""
+    """{alternatives: [where]} for each hex pattern string in the source. Lua too: the Windower and Ashita compat scripts
+    (src/core/lua) scan FFXiMain.dll themselves, through vana.memory.find."""
     found = {}
     for path in sorted(Path(src).rglob('*')):
-        if path.suffix not in ('.cpp', '.hpp', '.inc', '.h', '.c'):
+        if path.suffix not in ('.cpp', '.hpp', '.inc', '.h', '.c', '.lua'):
             continue
         rel = path.relative_to(src).as_posix()
-        for line, lit in literals(path.read_text(encoding='utf-8', errors='replace')):
+        text = path.read_text(encoding='utf-8', errors='replace')
+        for line, lit in (lua_literals(text) if path.suffix == '.lua' else literals(text)):
             if (alts := as_alternatives(lit)) is not None:
                 found.setdefault(tuple(tuple(a) for a in alts), []).append(f'{rel}:{line}')
     return found

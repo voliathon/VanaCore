@@ -14,8 +14,8 @@ remove a pattern, change its row here in the same commit.
 - [How it survives retail](#how-it-survives-retail): what keeps a pattern working across builds
 - [Watch list](#watch-list): what the audit can't check, and what could break on the next patch
 - [Adding a signature](#adding-a-signature)
-- [The catalogue](#the-catalogue): every feature, its patterns and what it does with them (132 sections, 457
-  pattern rows: about 390 different patterns, some used by more than one feature or by Ashita's table too)
+- [The catalogue](#the-catalogue): every feature, its patterns and what it does with them (133 sections, 460
+  pattern rows: about 391 different patterns, some used by more than one feature or by Ashita's table too)
 
 ## How it works
 
@@ -2374,6 +2374,20 @@ Also `table[kCharacterSlots]` (entry 0xD3): reads the 32-bit address at +31 of t
 
 **CatsEyeXI address:** not recorded.
 **Retail:** `??` over every global and displacement; reads each operand back. Fragile: **+22, +25 (autofollow), +61, +25 (recasts), +0x24, +0x0C, +0xF8** are fixed distances past the patterns' ends and would need the function compare; hard-coded sizes (0x80 key item words, 0xE0 ability bytes, 0x400 spell bits, 31 ability recasts, 0x401 default spell recasts). Hard-coded structure fields come from the SDK's `abi.hpp` layouts (entity, party member 0x7C stride is `FFXI::partymember_t`, not stated here); docs/retail-signatures.md says the entity fields checked did not move. Not found: the structure reads null / returns 0.
+
+#### Windower compat: Lua-side patterns (`src/core/lua/compat/windower.lua`)
+
+**Setting:** Windower addons (the `windower.*` API over `vana.*`).
+**What it does:** Three places the compat reads straight out of the game, from Lua, through `vana.memory.find` (the same scanner, `scan::find`) and `vana.memory.read_*`. Each is found once per game and cached in the file's `places` table (`game_place`). Nothing is patched. Everything else the compat needs comes through `vana.game`, which uses `game.cpp`'s patterns.
+
+| Signature | Finds | Pattern | Then |
+|---|---|---|---|
+| `entity_pointer` (`windower.lua`, `game_place('entities')`) | the entity pointer array | `8B 56 0C 8B 04 2A 8B 04 85` | dword at +9 (just past the pattern); `[array + index*4]` is the entity, `set_mob_name` writes its name at +0x7C, `toggle_walk` the walk flag at `[entity+0xA0] + 0xFA` |
+| `auto_follow` (`game_place('autofollow')`) | the auto-follow structure (`run`, `follow`) | `8B CF E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B E8 85 ED 75 0C B9` | dword at +25 (just after the pattern's `B9`), as `compat/ashita/memory.cpp`'s `kAutoFollowPattern` |
+| `get_mob_list` (`game_place('mob_list')`, `'mob_list.count'`) | the zone's mob-name list and how many entries it has | `C1 E8 05 C1 E0 05 C1 EE 05 50 89 35 ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 83 C4 04 A3` | dword at +12 = the count global, dword at +31 = the list global. Both are set side by side where the game reads the zone's mob-name file: the size is rounded up to 32 (`shr 5` / `shl 5`), the count is the size / 32 (`shr esi,5`), then alloc, then the result into the list global. 32 bytes an entry: the name first (NUL-terminated, 28 at most), the server id at +0x1C, the target index its low 12 bits |
+
+**CatsEyeXI address:** the mob-list pattern matched once, at `FFXiMain.dll+0x951F0` (list global `+0x485CF0`, count `+0x47E978`), 30 November 2026. The other two are as recorded for `memory.cpp`.
+**Retail:** `??` over every global; each operand is read back from the code. `tools/sigaudit.py` reads `.lua` too, so these three are in the audit. The mob-list offsets **+12 and +31 are fixed distances inside the pattern** (both operands are covered by it), so only a rewrite of that code would move them; the walk flag's `+0xA0` and `+0xFA` and the name's `+0x7C` are structure fields, not checked. Not found: `get_mob_list` returns an empty table, `toggle_walk` does nothing.
 
 #### Gamepad: fixed addresses in FFXiMain (`src/core/input.cpp`, with `input_background.hpp`)
 
