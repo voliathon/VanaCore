@@ -4,6 +4,26 @@
  * SceneTrace, obj, surface_gpu, describe_draw and cap_draw, whose names it uses. It is no file of its own. */
 #pragma once
 
+/* The scene's camera (view, projection, viewport), from the frame's best depth-writing draw, the first of its kind: a fogged
+ * fixed-function one (the characters), else one of the zone's, drawn by its own shader with the camera set as well, else a
+ * fogged one whose view has no translation, else any (the sun, its flare and the sky have views of their own). The game's
+ * effects are drawn round the camera with no view at all, and some write depth, fogged: with no character in view (the camera
+ * pushed in against a wall, the player faded out) one was all there was, and the effects took the camera to be at the
+ * world's origin - no reflections, the sun's shadows and light turned (Mount Zhayolm's tunnels, 2026-11-30) */
+static void scene_view(const GfxDraw* d, const State* s, GfxScene* sc)
+{
+    const float* V = s->xf[2];
+    const int round_camera = V[12] == 0.0f && V[13] == 0.0f && V[14] == 0.0f;
+    const uint32_t rank = d->vs.prog ? (d->pipe.blend || round_camera ? 0u : 3u) : !d->fs.fog ? 1u : round_camera ? 2u : 4u;
+    if (s->xf[3][11] == 0.0f || !d->depth.zwrite || rank <= g_scene.view_rank)
+        return;
+    g_scene.view_rank = rank, g_scene.cam_draw = sc->cam_draw = g_scene.draws;
+    memcpy(sc->proj, s->xf[3], 64);
+    memcpy(sc->view, V, 64);
+    memcpy(sc->vp, d->vp, sizeof sc->vp);
+    g_scene.cam = 1;
+}
+
 /* A draw after the effects ran (scene_note's late ones) that is the world's own: fogged, into the world's target, through its
  * camera - not the sky's layers, not a menu's model. A caster still, for the next frame's maps (gfx_d3d12.c sun_cache_late). */
 static int late_world(const GfxDraw* d, const GfxTex* c, const State* s, const GfxScene* sc)

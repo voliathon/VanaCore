@@ -4153,6 +4153,7 @@ static struct
     /* where this frame's camera and sun came from: the draw's number, and for the camera 2 when that
      * draw was fogged (the world), 1 when not; 0 before one is found */
     uint32_t cam_draw, sun_draw, cam_rank;
+    uint32_t view_rank; /* ... and how good its view and projection are (scene_view), which can be another draw's than its light */
     GfxScene s;
     /* the profile (FFXI_PROFILE): scenes by how they ended and where the camera came from, 3D draws
      * after the effects ran, and screen-space or undepth-tested draws onto the scene before them
@@ -4724,7 +4725,7 @@ static void scene_note(GfxDraw* d, uint32_t nverts)
     if (c != g_scene.rt) /* a new scene: the one before is done; the new one's camera and sun are its own */
     {
         scene_finish("switch");
-        g_scene.rt = c, g_scene.draws = 0, g_scene.chars = 0, g_scene.done = 0, g_scene.cam_rank = 0, g_scene.sun_draw = 0;
+        g_scene.rt = c, g_scene.draws = 0, g_scene.chars = 0, g_scene.done = 0, g_scene.cam_rank = g_scene.view_rank = 0, g_scene.sun_draw = 0;
         g_scene.s.cam_draw = g_scene.s.sun_draw = 0, g_scene.s.sun_dir[3] = 0.0f;
     }
     const State* s = &g_dev.cur;
@@ -4756,20 +4757,17 @@ static void scene_note(GfxDraw* d, uint32_t nverts)
         late_count(d, c, s, sc);
         return;
     }
-    /* the camera and fog from the frame's first depth-writing fixed-function draw, a fogged one
-     * (the world) over any other: the sun, its flare and the sky come later with their own views
-     * and no fog, and taking theirs made the effects' fog come and go with the camera's angle */
+    scene_view(d, s, sc); /* (d3d8_casters.h) */
+    /* the fog and ambient from the frame's first depth-writing fixed-function draw, a fogged one (the world) over any other:
+     * the sun, its flare and the sky come later with no fog, and taking theirs made the effects' fog come and go with the
+     * camera's angle */
     uint32_t rank = d->fs.fog ? 2u : 1u;
     if (!d->vs.prog && s->xf[3][11] != 0.0f && d->depth.zwrite && rank > g_scene.cam_rank)
     {
-        g_scene.cam_rank = rank, g_scene.cam_draw = sc->cam_draw = g_scene.draws;
-        memcpy(sc->proj, s->xf[3], 64);
-        memcpy(sc->view, s->xf[2], 64);
-        memcpy(sc->vp, d->vp, sizeof sc->vp);
+        g_scene.cam_rank = rank;
         memcpy(sc->ambient, d->u.ambient, 16);
         memcpy(sc->fogcolor, d->u.fogcolor, 16);
         sc->fog[0] = d->u.params[2], sc->fog[1] = d->u.params[3], sc->fog[2] = d->fs.fog ? 1.0f : 0.0f;
-        g_scene.cam = 1;
     }
     /* the sun: the directional light the world's lit draws use most (sun_vote, d3d8_sun_pick) */
     if (d->vs.nlights && d->depth.zwrite && !d->vs.rhw && !water_layer_made) /* (a water layer's lights are borrowed) */
@@ -4954,7 +4952,7 @@ static void scene_present(void)
         g_scene.st_frames = g_scene.st_late = g_scene.st_late_cast = g_scene.st_over = g_scene.st_over_rhw = 0;
     }
     g_scene.done = 0, g_scene.chars = 0;
-    g_scene.cam_draw = g_scene.sun_draw = g_scene.cam_rank = 0;
+    g_scene.cam_draw = g_scene.sun_draw = g_scene.cam_rank = g_scene.view_rank = 0;
     /* the next frame's sun is its own: one in view space kept from this frame would be turned by the next
      * frame's camera (gfx_scene_done takes it into the world through it), and the shadows and god rays with
      * it, whenever no lit draw came before the effects. The camera is kept (cam_draw 0 says so). */
