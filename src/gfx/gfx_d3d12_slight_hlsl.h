@@ -23,7 +23,7 @@
  * spell_lights: the light they add at a pixel (P in view space, px its scene pixel). Each falls off as one over the
  * distance squared, windowed to nothing at its reach; how the surface faces it counts for part of it (the normal from the
  * scene's depth, input 9 - one per polygon, so never the whole of it); and where the depth between the pixel and the
- * light stands in the way, the light is taken off (elight_spell_block: seven steps along the way, jittered. A
+ * light stands in the way, the light is taken off (elight_spell_block: 24 even steps along the way, each eased. A
  * screen-space shadow, so it knows only what the camera can see - a wall off the screen blocks nothing). The colours are
  * fx_els's (input 8). Pixels out of every light's reach leave before the normal is read.
  *
@@ -62,7 +62,7 @@
     "  float4 now = float4((c / l) * (l / (0.15 + l)), 1.0);\n" \
     "  return was.a > 0.0 ? lerp(was, now, 0.2) : now;\n" \
     "}\n" \
-    "float3 sl_one(float4 L, float3 col, float3 P, float4 Nn, float jit, float R, float block) {\n" \
+    "float3 sl_one(float4 L, float3 col, float3 P, float4 Nn, float R, float block) {\n" \
     "  float3 dv = L.xyz - P;\n" \
     "  float dd = length(dv);\n" \
     "  if (L.w <= 0.0 || !(dd < R) || !(dot(col, LUMA) > 1e-5)) return float3(0.0, 0.0, 0.0);\n" \
@@ -73,19 +73,22 @@
     "  float face = Nn.w > 0.0 ? lerp(0.35, 1.0, saturate(dot(Nn.xyz, dir))) : 1.0;\n" \
     "  float vis = 1.0;\n" \
     "  if (block > 0.0) {\n" \
-    "    float3 leg = dv * (1.0 / 8.0);\n" \
-    "    float blocked = 0.0;\n" \
-    "    [unroll] for (int s = 1; s <= 7; ++s) {\n" \
-    "      float3 at = sl_px(P + leg * (float(s) + jit - 0.5));\n" \
+    /* what stands between: 24 even steps along the way from the pixel to the light, the scene's depth at each. No jitter: \
+     * with none of a frame's noise to average out (no upscaler on) a jittered march was grain all along a shadow's edge. \
+     * Each step is in the way by how far behind the surface it is, eased over the bias (a soft edge where a hard yes or no \
+     * stepped), and not at all behind something thicker than half the light's reach: a distant wall is not between a \
+     * light and the ground beside it */ \
+    "    float3 leg = dv * (1.0 / 25.0);\n" \
+    "    float occ = 0.0;\n" \
+    "    [loop] for (int s = 1; s <= 24; ++s) {\n" \
+    "      float3 at = sl_px(P + leg * float(s));\n" \
     "      if (any(at.xy < u.vp.xy + 1.0) || any(at.xy >= u.vp.xy + u.vp.zw - 1.0)) continue;\n" \
     "      float zs = view_z(texel(9, int2(at.xy)).r);\n" \
     "      if (zs == 0.0) continue;\n" \
-    /* a surface nearer the camera than the way is, but not the far side of something thicker than the light's reach: a \
-     * distant wall is not between a light and the ground beside it */ \
-    "      float thick = at.z - zs * u.hand.x;\n" \
-    "      if (thick > 0.1 + 0.012 * at.z && thick < 0.5 * R) blocked = 1.0;\n" \
+    "      float thick = at.z - zs * u.hand.x, bias = 0.1 + 0.012 * at.z;\n" \
+    "      occ = max(occ, saturate((thick - bias) / (2.0 * bias)) * saturate((0.5 * R - thick) / (0.1 * R)));\n" \
     "    }\n" \
-    "    vis = 1.0 - saturate(block) * blocked;\n" \
+    "    vis = 1.0 - saturate(block) * occ;\n" \
     "  }\n" \
     "  return col * (L.w * fall * face * vis);\n" \
     "}\n" \
@@ -98,9 +101,8 @@
     "    if (u.slight[j].w > 0.0) nearest = min(nearest, length(u.slight[j].xyz - P));\n" \
     "  if (!(nearest < R)) return sum;\n" \
     "  float4 Nn = normal_depth(9, px, P);\n" \
-    "  float jit = frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453);\n" \
     "  [unroll] for (uint k = 0; k < 4; ++k)\n" \
-    "    sum += sl_one(u.slight[k], texel(8, int2(k, 0)).rgb, P, Nn, jit, R, u.slc.w);\n" \
+    "    sum += sl_one(u.slight[k], texel(8, int2(k, 0)).rgb, P, Nn, R, u.slc.w);\n" \
     "  return sum * u.slc.y;\n" \
     "}\n" \
     "float3 lamp_lights(float2 px, float3 P) {\n" \
@@ -112,8 +114,7 @@
     "    if (u.llight[j].w > 0.0) nearest = min(nearest, length(u.llight[j].xyz - P));\n" \
     "  if (!(nearest < R)) return sum;\n" \
     "  float4 Nn = normal_depth(9, px, P);\n" \
-    "  float jit = frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453);\n" \
     "  [unroll] for (uint k = 0; k < 8; ++k)\n" \
-    "    sum += sl_one(u.llight[k], texel(8, int2(4 + k, 0)).rgb, P, Nn, jit, R, u.llc.w);\n" \
+    "    sum += sl_one(u.llight[k], texel(8, int2(4 + k, 0)).rgb, P, Nn, R, u.llc.w);\n" \
     "  return sum * u.llc.y;\n" \
     "}\n"
