@@ -574,7 +574,13 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
   what widescan and superwarp's menus read. Found by pattern (the list and its count, 32 bytes an entry);
   empty where the pattern misses.
   `drop_item`, `lot_item`, `pass_item`, `wide_scan_track_index` and `wide_scan_stop_tracking` send the
-  packets the game sends (0x028, 0x041, 0x042, 0x0F5); `toggle_walk` writes the player's own walk flag.
+  packets the game sends (0x028, 0x041, 0x042, 0x0F5); `toggle_walk` writes the player's own walk flag;
+  `wide_scan_get_tracking_info` is the server's last widescan track (0x0F5 incoming: index, level, status).
+  `set_blue_magic_spell`, `remove_blue_magic_spell`, `reset_blue_magic_spells`, `set_attachment` and
+  `reset_attachments` build the extended job packet (0x102) exactly as the game's own menus do: the thing being
+  set at +4 (0 takes the slots named away), the job at +8, the sub-job flag at +9, the slots from +0x0C. What is
+  set now (BLU's 20 spells, the automaton's head, frame and 12 attachments) comes from the job data packet
+  (0x044) the compat already keeps for `get_mjob_data`, where Windower reads the game's copy of it.
   `get_abilities`, `get_spells`, `get_key_items`, `get_ability_recasts`, `get_spell_recasts` and
   `get_items` read the game's own data: the abilities' bits are packet 0xAC's (weapon skills, job
   abilities, pet commands and traits, 512, 512, 512 and 256 of them; Windower's ids are the bit,
@@ -583,6 +589,8 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
   projection the game drew with), as Windower's table: `matrix`, `matrix_inverse` and `projection_matrix`
   (four rows of four), `x`/`y`/`z` and the `orientation_*` quaternion, `aspect`, `fov_v`, `fov_h`, `valid`.
   `valid` is false with identity matrices at the title screen and while a zone loads.
+- **`windower.get_item_display`**: the item the game is showing a description for (id, bag, index, signature,
+  augment), read from the description window's own object, found by pattern. nil when no description is up.
 - **Primitives** (`windower.prim.*`, which Windower's `images` library drives) are VanaCore boxes:
   a rectangle of its colour, or with a texture the picture tinted by its colour (its opacity
   drawn with it), fit to the texture or at its size, repeated across it.
@@ -1236,3 +1244,7 @@ Addresses and patterns in this document are for CatsEyeXI's client build. For ea
 run the patterns against the unpacked image, confirm each hit is unique, and record the addresses
 in your metadata. The game's code hasn't moved much between recent builds, so the patterns have
 held.
+
+The whole of Windower 4's API as its binary registers it (44 `windower.ffxi.*` functions, not the wiki's 39),
+what VanaCore does for each, and the reverse engineering behind the awkward ones:
+[`windower-api.md`](windower-api.md).

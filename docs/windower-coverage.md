@@ -4,20 +4,8 @@ Made by `python tools/windower_coverage.py` on 30 November 2026 (VanaCore 0.9.19
 
 152 addons from the Windower addons in a VanaCore install (build\Debug\addons\windower) and github.com/Windower/Lua (live branch, 5a35aef) addons; libraries from addons\windower\libs. Windower's API definitions from the same repository (definitions/windower.lua).
 
-**130 of 152 use nothing VanaCore lacks** (by name: what a call returns is not checked).
+**136 of 152 use nothing VanaCore lacks** (by name: what a call returns is not checked).
 
-
-## Missing (the call raises "not supported by VanaCore yet")
-
-| API | addons | which (* only through a library) |
-|---|---|---|
-| `windower.ffxi.remove_blue_magic_spell` | 2 | azureSets, bluguide |
-| `windower.ffxi.set_blue_magic_spell` | 2 | azureSets, bluguide |
-| `windower.ffxi.get_camera` | 1 | InfoReplacer |
-| `windower.ffxi.reset_attachments` | 1 | autocontrol |
-| `windower.ffxi.reset_blue_magic_spells` | 1 | azureSets |
-| `windower.ffxi.set_attachment` | 1 | autocontrol |
-| `windower.net` | 1 | linker |
 
 ## Stubs (there, but empty or returning a constant)
 
@@ -25,7 +13,6 @@ Made by `python tools/windower_coverage.py` on 30 November 2026 (VanaCore 0.9.19
 |---|---|---|
 | `windower.debug` | 3 | battlemod, GearSwap, organizer |
 | `windower.console.visible` | 1 | ConsoleBG |
-| `windower.take_focus` | 1 | switch_focus |
 
 ## Events VanaCore never raises
 
@@ -55,7 +42,7 @@ A name starting with _ is usually one of Windower's native modules (a DLL beside
 
 ## In Windower's definitions, lacking here, no addon above uses
 
-`windower.chat.add_to_input` (stub), `windower.chat.get_input` (stub), `windower.chat.paste` (stub), `windower.chat.set_input` (stub), `windower.console.clear` (stub), `windower.console.close` (stub), `windower.console.open` (stub), `windower.console.set_position` (stub), `windower.get_chat_filters` (stub), `windower.get_item_display` (missing)
+`windower.chat.add_to_input` (stub), `windower.chat.get_input` (stub), `windower.chat.paste` (stub), `windower.chat.set_input` (stub), `windower.console.clear` (stub), `windower.console.close` (stub), `windower.console.open` (stub), `windower.console.set_position` (stub), `windower.get_chat_filters` (stub)
 
 ## Result fields windower.lua never sets (from the definitions)
 
@@ -65,7 +52,6 @@ Addons that read a field of that name anywhere (a rough guide: the name may be a
 |---|---|---|
 | `ffxi.get_player().merits` | `string` | 28: autoex, autoinvite, barfiller, Bars, battlemod, blist, bluguide, Bonanza, ... (+20) |
 | `ffxi.get_player().merits` | `blue` | 25: autocontrol, Balloon, Bars, bluguide, chatPorter, ConsoleBG, Debuffed, EmpyPopTracker, ... (+17) |
-| `get_item_display` | `bag` | 9: Dimmer, findAll, GearSwap, itemizer, MyCap, MyExp, MyHome, organizer, ... (+1) |
 | `ffxi.get_player().merits` | `str` | 8: GearSwap, hasteinfo, InfoBar, ohShi, parse, shortcuts, timestamp, translate |
 | `ffxi.get_player` | `main_job_full` | 4: DressUp, GearSwap, Lookup, pointwatch |
 | `ffxi.get_player().merits` | `wind` | 3: autocontrol, Bars, InfoReplacer |
@@ -140,8 +126,6 @@ Addons that read a field of that name anywhere (a rough guide: the name may be a
 | `ffxi.get_player().skills` | `sword` | 1: InfoReplacer |
 | `ffxi.get_player().skills` | `synergy` | 1: InfoReplacer |
 | `ffxi.get_player().skills` | `throwing` | 1: InfoReplacer |
-| `get_item_display` | `augment` | 1: GearSwap |
-| `get_item_display` | `signature` | 1: TrustSupport |
 | `get_windower_settings` | `branch` | 1: diagnostics |
 | `get_windower_settings` | `hook_version` | 1: diagnostics |
 | `ffxi.get_player().merits` | `activate_recast` | 0:  |
@@ -388,26 +372,20 @@ Addons that read a field of that name anywhere (a rough guide: the name may be a
 ## By addon
 
 - **answeringmachine**: event: chat message
-- **autocontrol**: missing: windower.ffxi.reset_attachments; missing: windower.ffxi.set_attachment
 - **autoinvite**: event: chat message
 - **autojoin**: event: party invite
-- **azureSets**: missing: windower.ffxi.remove_blue_magic_spell; missing: windower.ffxi.reset_blue_magic_spells; missing: windower.ffxi.set_blue_magic_spell
 - **barfiller**: event: level down; event: level up
 - **battlemod**: stub: windower.debug
-- **bluguide**: missing: windower.ffxi.remove_blue_magic_spell; missing: windower.ffxi.set_blue_magic_spell
 - **chatmon**: event: chat message; event: emote; event: examined; event: party invite
 - **chatPorter**: event: linkshell change
 - **ConsoleBG**: stub: windower.console.visible
 - **GearSwap**: stub: windower.debug
 - **InfoBar**: require: sqlite3
-- **InfoReplacer**: missing: windower.ffxi.get_camera
 - **invtracker**: event: linkshell change
-- **linker**: missing: windower.net
 - **organizer**: stub: windower.debug
 - **respond**: event: chat message
-- **switch_focus**: stub: windower.take_focus
 - **whereisdi**: event: chat message; require: ssl.config; require: ssl.context; require: ssl.core; require: ssl.x509
 - **XICamera**: require: _XICamera
 - **XIPivot**: require: _XIPivot
 
-Nothing lacking: allseeingeye, Anchor, AnnounceTarget, autoenterkey, autoex, AutoRA, Balloon, Bars, BattleStations, blist, BLUAlert, Bonanza, Botty, boxdestroyer, cancel, capetrader, cBlock, cellhelp, chars, ChatLink, checkparam, Clock, craft, Currencies, Debuffed, diagnostics, digger, Dimmer, distance, DistancePlus, DressUp, dynamishelper, EasyNuke, EmpyPopTracker, enemybar, enternity, equipviewer, eval, FastCS, FastFollow, ffocolor, findAll, gametime, giltracker, GMmode, hasteinfo, highlight, HomePoint, indinope, instaLS, itemizer, JobChange, latentchecker, linuxfix, Logger, Lookup, lottery, macrochanger, MobCompass, MountMuzzle, MountRoulette, MyCap, MyExp, MyHome, NoCampaignMusic, Nostrum, NPCDecoder, NyzulHelper, obiaway, ohShi, Omen, packetviewer, parse, PetSchool, PetTP, plasmon, plugin_manager, pointwatch, porter, position_manager, Pouches, RAWR, reive, remember, renamer, Rhombus, roe, rolltracker, salvage2, SATACast, scoreboard, send, setbgm, SetTarget, shortcuts, shoutHelper, Silence, Skillchains, special, SpeedChecker, SpellBook, SpellCheck, statsearch, stna, stopwatch, StratHelper, Stubborn, SubTarget, superwarp, Tab, targetinfo, temps, Text, thtracker, Tickle, timestamp, tiptoes, TParty, translate, TreasurePool, Treasury, TrueTargetLock, Trusts, TrustSupport, update, VisibleFavor, vwhl, xivbar, Yush, zonetimer
+Nothing lacking: allseeingeye, Anchor, AnnounceTarget, autocontrol, autoenterkey, autoex, AutoRA, azureSets, Balloon, Bars, BattleStations, blist, BLUAlert, bluguide, Bonanza, Botty, boxdestroyer, cancel, capetrader, cBlock, cellhelp, chars, ChatLink, checkparam, Clock, craft, Currencies, Debuffed, diagnostics, digger, Dimmer, distance, DistancePlus, DressUp, dynamishelper, EasyNuke, EmpyPopTracker, enemybar, enternity, equipviewer, eval, FastCS, FastFollow, ffocolor, findAll, gametime, giltracker, GMmode, hasteinfo, highlight, HomePoint, indinope, InfoReplacer, instaLS, itemizer, JobChange, latentchecker, linker, linuxfix, Logger, Lookup, lottery, macrochanger, MobCompass, MountMuzzle, MountRoulette, MyCap, MyExp, MyHome, NoCampaignMusic, Nostrum, NPCDecoder, NyzulHelper, obiaway, ohShi, Omen, packetviewer, parse, PetSchool, PetTP, plasmon, plugin_manager, pointwatch, porter, position_manager, Pouches, RAWR, reive, remember, renamer, Rhombus, roe, rolltracker, salvage2, SATACast, scoreboard, send, setbgm, SetTarget, shortcuts, shoutHelper, Silence, Skillchains, special, SpeedChecker, SpellBook, SpellCheck, statsearch, stna, stopwatch, StratHelper, Stubborn, SubTarget, superwarp, switch_focus, Tab, targetinfo, temps, Text, thtracker, Tickle, timestamp, tiptoes, TParty, translate, TreasurePool, Treasury, TrueTargetLock, Trusts, TrustSupport, update, VisibleFavor, vwhl, xivbar, Yush, zonetimer

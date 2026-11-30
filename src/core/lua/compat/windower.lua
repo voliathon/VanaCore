@@ -257,6 +257,10 @@ function windower.ffxi.get_mob_array()
     return mobs
 end
 
+-- Windower keeps get_camera on `windower`, but InfoReplacer calls it on `windower.ffxi` (where it fails on Windower
+-- too): both reach the same table here, so the addon loses only the fields it reads under names Windower never had.
+windower.ffxi.get_camera = function (...) return windower.get_camera(...) end
+
 -- 't', 'st', 'me', 'pet', 'p0'-'p5', 'a10'-'a25' (with or without <>).
 function windower.ffxi.get_mob_by_target(which)
     which = tostring(which or 't'):lower():gsub('[<>]', '')
@@ -783,7 +787,10 @@ local function keep_job_packet(data)
         job_packets[data:byte(6) ~= 0] = data
     end
 end
-local function job_data(sub)
+-- The job data packet (0x044) the server last sent for the main job (sub false) or the sub job (sub true), nil before
+-- one came. It carries what the job's own menus need: BLU's 20 set spells from +0x08, PUP's automaton (the head at
+-- +0x08, the frame at +0x09, its 12 attachments from +0x0A). Windower reads the same bytes out of the game.
+local function job_packet(sub)
     if job_packets == nil then
         job_packets = {}
         keep_job_packet(vana.packets.last(true, 0x044))
@@ -794,10 +801,14 @@ local function job_data(sub)
             return false
         end, 'windower job data')
     end
+    return job_packets[sub]
+end
+
+local function job_data(sub)
     local result = { spells = {} }
     local player = windower.ffxi.get_player()
     local job = player and (sub and player.sub_job_id or player.main_job_id)
-    local data = job_packets[sub]
+    local data = job_packet(sub)
     if data ~= nil and job == 16 and data:byte(5) == 16 then
         for at = 0x08, 0x1B do
             local id = data:byte(at + 1)
@@ -996,6 +1007,8 @@ function windower.ffxi.pass_item(slot)
     pool_item(0x42, slot)
 end
 
+local tracked, tracking_listened -- what widescan tracks now, and whether the 0x0F5 handler is on
+
 -- wide_scan_track_index(index): tracks that widescan result (the arrow in the compass); wide_scan_stop_tracking()
 -- stops (0x0F5, the index at +4: 0 stops).
 function windower.ffxi.wide_scan_track_index(index)
@@ -1006,7 +1019,34 @@ function windower.ffxi.wide_scan_track_index(index)
 end
 
 function windower.ffxi.wide_scan_stop_tracking()
+    tracked = nil
     send(0xF5, 8, string.char(0, 0))
+end
+
+-- wide_scan_get_tracking_info(): what widescan is tracking now ({ index, level, status }), nil when nothing is. The
+-- server sends it as the tracked mob moves (0x0F5: the level at +0x10, the index at +0x12, the status at +0x14, which
+-- is 1 while it tracks and 2 or 3 when the track ended, on zoning or at the next scan).
+local function keep_tracking(data)
+    if data == nil or #data < 0x18 then
+        return
+    end
+    local b1, _, b3, b4, b5, b6, b7, b8 = data:byte(0x11, 0x18)
+    local status = b5 + b6 * 256 + b7 * 65536 + b8 * 16777216
+    tracked = status == 1 and { index = b3 + b4 * 256, level = b1, status = status } or nil
+end
+
+function windower.ffxi.wide_scan_get_tracking_info()
+    if tracking_listened == nil then
+        tracking_listened = true
+        keep_tracking(vana.packets.last(true, 0x0F5))
+        vana.events.on('packet_in', function (e)
+            if e.id == 0x0F5 and not e.blocked then
+                keep_tracking(e.data_modified or e.data)
+            end
+            return false
+        end, 'windower widescan tracking')
+    end
+    return tracked
 end
 
 -- toggle_walk([walk]): the player walks instead of running, as /walk does; nothing given turns it the other way.
@@ -1067,6 +1107,134 @@ function windower.ffxi.get_mob_list(name)
         end
     end
     return list
+end
+
+-------------------------------------------------------------------------------
+-- Blue magic and automaton sets (the extended job packet, 0x102)
+-------------------------------------------------------------------------------
+
+-- Which of the player's jobs is `job`: false the main job, true the sub job, nil neither.
+local function job_side(job)
+    local player = windower.ffxi.get_player()
+    if player == nil then
+        return nil
+    end
+    if player.main_job_id == job then
+        return false
+    end
+    if player.sub_job_id == job then
+        return true
+    end
+    return nil
+end
+
+-- The extended job packet (0x102, 166 bytes), the one the blue magic and automaton menus send: the thing being set at
+-- +4 (0 takes away the ones the slots name instead), the job at +8, whether it's the sub job at +9, and the slots
+-- from +0x0C (`slots` keyed from 0: BLU's 20 spells; PUP's head, frame, then its 12 attachments). The server reads
+-- the first slot it finds set, so one call changes one slot, and a reset names every slot it is taking away.
+local function extended_job(job, sub, thing, slots, count)
+    local body = { string.char(thing % 256, 0, 0, 0, job, sub and 1 or 0, 0, 0) }
+    for at = 0, count - 1 do
+        body[#body + 1] = string.char((slots[at] or 0) % 256)
+    end
+    send(0x102, 166, table.concat(body))
+end
+
+-- set_blue_magic_spell(id, slot): that spell into that one of the 20 set spell slots (1 to 20).
+function windower.ffxi.set_blue_magic_spell(id, slot)
+    local spell = math.floor(tonumber(id) or 0) - 0x200
+    slot = math.floor(tonumber(slot) or 0)
+    local sub = job_side(16)
+    if sub == nil or spell < 1 or spell > 0xFF or slot < 1 or slot > 20 then
+        return
+    end
+    extended_job(16, sub, spell, { [slot - 1] = spell }, 20)
+end
+
+-- remove_blue_magic_spell(index): the set spell in that slot (1 to 20) taken off. The server wants the spell that is
+-- in the slot, so it comes from the job data packet; nothing happens when the slot is empty.
+function windower.ffxi.remove_blue_magic_spell(index)
+    index = math.floor(tonumber(index) or 0)
+    local sub = job_side(16)
+    if sub == nil or index < 1 or index > 20 then
+        return
+    end
+    local data = job_packet(sub)
+    local spell = data ~= nil and #data >= 0x08 + index and data:byte(0x08 + index) or 0
+    if spell == 0 then
+        return
+    end
+    extended_job(16, sub, 0, { [index - 1] = spell }, 20)
+end
+
+-- reset_blue_magic_spells(): every set spell taken off at once.
+function windower.ffxi.reset_blue_magic_spells()
+    local sub = job_side(16)
+    if sub == nil then
+        return
+    end
+    local data = job_packet(sub)
+    if data == nil or #data < 0x1C then
+        return
+    end
+    local slots = {}
+    for at = 0, 19 do
+        slots[at] = data:byte(0x09 + at)
+    end
+    extended_job(16, sub, 0, slots, 20)
+end
+
+-- set_attachment(id, slot): the attachment with that item id into that one of the automaton's 12 slots; set_attachment(id)
+-- alone sets a head (ids 0x2001 to 0x2006) or a frame (0x2020 to 0x2023). The slots hold the item id less 0x2100
+-- (a head or frame, less 0x2000). Nothing happens when it's already there, as in Windower.
+function windower.ffxi.set_attachment(id, slot)
+    local item = math.floor(tonumber(id) or 0) - 0x2000
+    local sub = job_side(18)
+    if sub == nil then
+        return
+    end
+    local data = job_packet(sub)
+    if slot == nil then
+        local at = (item >= 1 and item <= 6) and 0 or ((item >= 0x20 and item <= 0x23) and 1 or nil)
+        if at == nil then
+            return
+        end
+        if data ~= nil and #data > 0x09 + at and data:byte(0x09 + at) == item then
+            return -- that head or frame is on already
+        end
+        extended_job(18, sub, item, { [at] = item }, 14)
+        return
+    end
+    slot = math.floor(tonumber(slot) or 0)
+    local attachment = item - 0x100
+    if slot < 1 or slot > 12 or attachment < 1 or attachment > 0xFF then
+        return
+    end
+    if data ~= nil and #data >= 0x16 then
+        for at = 0, 11 do
+            if data:byte(0x0B + at) == attachment then
+                return -- it's in one of the slots already
+            end
+        end
+    end
+    extended_job(18, sub, attachment, { [slot + 1] = attachment }, 14)
+end
+
+-- reset_attachments(): every attachment taken off the automaton at once (its head and frame stay).
+function windower.ffxi.reset_attachments()
+    local sub = job_side(18)
+    if sub == nil then
+        return
+    end
+    local data = job_packet(sub)
+    if data == nil or #data < 0x16 then
+        return
+    end
+    local slots = {}
+    for at = 0, 11 do
+        slots[at + 2] = data:byte(0x0B + at)
+    end
+    extended_job(18, sub, 0, slots, 14)
 end
 
 -- set_mob_name(id, name): the entity's name (by its server id or its index) as the game has it, for as long as it's
@@ -1748,7 +1916,47 @@ function windower.get_chat_filters()
     return {}
 end
 
+-- take_focus(): this game's window brought to the front, as Windower's does (switch_focus).
 function windower.take_focus()
+    for _, client in ipairs(vana.clients.list()) do
+        if client.self then
+            vana.clients.front(client.pid)
+            return
+        end
+    end
+end
+
+-- get_item_display(): the item the game is showing a description for, as Windower's table: its `id`, and `bag` and
+-- `index` when it's one of the player's own, with `signature` and `augment` where it has them; nil when no
+-- description is up. Read from the description window's own object, which the game keeps in one global (the window's
+-- draw loads it right before it prints the name): +0x14 says something is shown, +0x24 the id, +0x26 the index
+-- (0 for an item that isn't the player's) and +0x340 its bag, +0x2C the signature and +0x1B8 the augment, both
+-- strings that stop at a NUL, as Windower reads them.
+function windower.get_item_display()
+    local at = game_place('item_display', '66 8B 56 20 8D 4E 2C 51 8B 0D', 10)
+    if at == 0 then
+        return nil
+    end
+    local memory = vana.memory
+    local window = memory.read_uint32(at)
+    if window == 0 or memory.read_uint32(window + 0x14) == 0 then
+        return nil
+    end
+    local shown = { id = memory.read_uint16(window + 0x24) }
+    local index = memory.read_uint8(window + 0x26)
+    if index ~= 0 then
+        shown.bag = memory.read_uint8(window + 0x340)
+        shown.index = index
+    end
+    local signature = memory.read_string(window + 0x2C, 16)
+    if signature ~= '' then
+        shown.signature = signature
+    end
+    local augment = memory.read_string(window + 0x1B8, 24)
+    if augment ~= '' then
+        shown.augment = augment
+    end
+    return shown
 end
 
 -- get_camera(): the scene's camera this frame, as Windower's has it: `matrix` the view matrix and `projection_matrix`

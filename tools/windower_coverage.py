@@ -53,6 +53,15 @@ def strip_comments(text):
     return re.sub(r'--[^\n]*', '', text)
 
 
+def strip_strings(text):
+    """Every string literal blanked, its length kept. An API name is only one where it is code: linker's default
+    'http://windower.net/' read as a call to windower.net, and said so in the report for a year."""
+    def blank(m):
+        return re.sub(r'[^\n]', ' ', m.group(0))
+    text = re.sub(r'\[(=*)\[.*?\]\1\]', blank, text, flags=re.S)
+    return re.sub(r"'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"", blank, text)
+
+
 def lua_files(folder):
     for here, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith('.')]
@@ -73,16 +82,17 @@ class Uses:
 
     def scan(self, text):
         text = strip_comments(text)
+        code = strip_strings(text) # API names only count where they are code, not inside a string
         defined = set()
-        for m in DEFINE.finditer(text):
+        for m in DEFINE.finditer(code):
             defined.add(m.group(1) or m.group(2))
         found = set()
-        for m in USE.finditer(text):
+        for m in USE.finditer(code):
             first, second = m.group(1), m.group(2)
             found.add(f'{first}.{second}' if first in NAMESPACES and second else first)
-        for m in ALIAS.finditer(text):
+        for m in ALIAS.finditer(code):
             alias, ns = m.group(1), m.group(2)
-            for n in re.finditer(r'(?<![\w.:])%s\.([A-Za-z_]\w*)' % re.escape(alias), text):
+            for n in re.finditer(r'(?<![\w.:])%s\.([A-Za-z_]\w*)' % re.escape(alias), code):
                 found.add(f'{ns}.{n.group(1)}')
         self.defined |= defined
         self.api |= {p for p in found if p not in defined and not p.startswith('_')}

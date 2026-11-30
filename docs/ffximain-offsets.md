@@ -14,8 +14,8 @@ remove a pattern, change its row here in the same commit.
 - [How it survives retail](#how-it-survives-retail): what keeps a pattern working across builds
 - [Watch list](#watch-list): what the audit can't check, and what could break on the next patch
 - [Adding a signature](#adding-a-signature)
-- [The catalogue](#the-catalogue): every feature, its patterns and what it does with them (133 sections, 460
-  pattern rows: about 391 different patterns, some used by more than one feature or by Ashita's table too)
+- [The catalogue](#the-catalogue): every feature, its patterns and what it does with them (133 sections, 461
+  pattern rows: about 392 different patterns, some used by more than one feature or by Ashita's table too)
 
 ## How it works
 
@@ -2385,9 +2385,10 @@ Also `table[kCharacterSlots]` (entry 0xD3): reads the 32-bit address at +31 of t
 | `entity_pointer` (`windower.lua`, `game_place('entities')`) | the entity pointer array | `8B 56 0C 8B 04 2A 8B 04 85` | dword at +9 (just past the pattern); `[array + index*4]` is the entity, `set_mob_name` writes its name at +0x7C, `toggle_walk` the walk flag at `[entity+0xA0] + 0xFA` |
 | `auto_follow` (`game_place('autofollow')`) | the auto-follow structure (`run`, `follow`) | `8B CF E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B E8 85 ED 75 0C B9` | dword at +25 (just after the pattern's `B9`), as `compat/ashita/memory.cpp`'s `kAutoFollowPattern` |
 | `get_mob_list` (`game_place('mob_list')`, `'mob_list.count'`) | the zone's mob-name list and how many entries it has | `C1 E8 05 C1 E0 05 C1 EE 05 50 89 35 ?? ?? ?? ?? E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 83 C4 04 A3` | dword at +12 = the count global, dword at +31 = the list global. Both are set side by side where the game reads the zone's mob-name file: the size is rounded up to 32 (`shr 5` / `shl 5`), the count is the size / 32 (`shr esi,5`), then alloc, then the result into the list global. 32 bytes an entry: the name first (NUL-terminated, 28 at most), the server id at +0x1C, the target index its low 12 bits |
+| `get_item_display` (`game_place('item_display')`) | the item description window's object | `66 8B 56 20 8D 4E 2C 51 8B 0D` | dword at +10 = the global holding the window; `[global]` is the object. +0x14 non-zero while a description is up, +0x24 the item id (u16), +0x26 the index in its bag (0 when the item isn't the player's) and +0x340 the bag, +0x2C the signature and +0x1B8 the augment, both NUL-terminated |
 
-**CatsEyeXI address:** the mob-list pattern matched once, at `FFXiMain.dll+0x951F0` (list global `+0x485CF0`, count `+0x47E978`), 30 November 2026. The other two are as recorded for `memory.cpp`.
-**Retail:** `??` over every global; each operand is read back from the code. `tools/sigaudit.py` reads `.lua` too, so these three are in the audit. The mob-list offsets **+12 and +31 are fixed distances inside the pattern** (both operands are covered by it), so only a rewrite of that code would move them; the walk flag's `+0xA0` and `+0xFA` and the name's `+0x7C` are structure fields, not checked. Not found: `get_mob_list` returns an empty table, `toggle_walk` does nothing.
+**CatsEyeXI address:** the mob-list pattern matched once, at `FFXiMain.dll+0x951F0` (list global `+0x485CF0`, count `+0x47E978`), and the item-display pattern once, at `+0x12E323` (global `+0x576094`), 30 November 2026. The other two are as recorded for `memory.cpp`. Windower's own LuaCore.dll carries labelled patterns for the same two places (`MobList`, `ItemDisplay`); its mob-list pattern reads the same pair of globals as the one above, from a different function.
+**Retail:** `??` over every global; each operand is read back from the code. `tools/sigaudit.py` reads `.lua` too, so these four are in the audit. The mob-list offsets **+12 and +31, and the item display's +10, are fixed distances inside their patterns** (every operand is covered), so only a rewrite of that code would move them; the walk flag's `+0xA0` and `+0xFA`, the name's `+0x7C` and the description window's fields are structure fields, not checked. Not found: `get_mob_list` returns an empty table, `get_item_display` nil, `toggle_walk` does nothing.
 
 #### Gamepad: fixed addresses in FFXiMain (`src/core/input.cpp`, with `input_background.hpp`)
 
