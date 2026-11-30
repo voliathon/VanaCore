@@ -7,7 +7,8 @@ the /vana window open or not, in the same look (draw.lua).
                      settings file, so every game starts with none (ini.cpp session_only). Reflections (17), Reflection
                      ground (18, the zone's floors by kind) and Rain (31) have their colours under it. Shadow Layers beside
                      it (a part of the sun's shadows off, M.SUN_GATE), and Freeze rain under them ([graphics] rain.freeze,
-                     d3d8_rain.h rain_tick, never saved)
+                     d3d8_rain.h rain_tick, never saved). Normals under them is how a texture pack's normal maps are
+                     drawn (M.NMAP_VIEW), never saved either
   Collision          the zone's whole collision drawn over the world, see-through ([graphics] collision.show, floors.c):
                      walls red, floors by their kind of ground in Reflection ground's colours. Never saved either
   Grass              Mass Grass's view of the tufts a floor covers ([graphics] grass.cover.show, grass.c), with its
@@ -191,7 +192,7 @@ local function views_extra(view)
 end
 
 local function views_height()
-    return S(ROW_H) * 2 + views_extra(M.read(M.DEBUG_VIEW)) + S(4)
+    return S(ROW_H) * 3 + views_extra(M.read(M.DEBUG_VIEW)) + S(4)
 end
 
 -- the rain held still: its drops, splashes, streaks, ripples and lens beads stop where they are; never saved (ini.cpp session_only)
@@ -237,6 +238,22 @@ local function views_draw(dl, x, y, w, now)
                                         M.read(M.SUN_GATE), M.effects_available(), nil, true, true)
     if gate_moved then
         M.write(M.SUN_GATE, gate, true)
+    end
+
+    -- texture packs' normal maps as they're drawn (M.NMAP_VIEW), under them: the Effects page's Normals row till
+    -- 2026-11-30, where a "Normals as colour" left on drew Stone Relief's paving in its normals with Normals off
+    y = y + S(ROW_H)
+    ry = y + S(ROW_H) / 2
+    local nm_label = 'Normals'
+    local nm_w = M.measure(nm_label, fonts.text, BODY - 0.5) + S(10)
+    M.text_mid(dl, x, ry, nm_label, P.text, fonts.text, BODY - 0.5)
+    if M.over(x, ry - S(12), half, S(24)) then
+        M.tooltip(M.TIPS.rows['graphics.effects.normalmap_view'])
+    end
+    local nmap, nmap_moved = M.dropdown('##debug.normalmap', x + nm_w, ry, half - nm_w, M.NMAP_VIEW.options,
+                                        M.read(M.NMAP_VIEW), M.effects_available(), nil, true, true)
+    if nmap_moved then
+        M.write(M.NMAP_VIEW, nmap, true)
     end
 
     -- the rain held still, under them

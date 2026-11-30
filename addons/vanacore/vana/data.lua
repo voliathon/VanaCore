@@ -2458,7 +2458,7 @@ TIPS.rows = {
     ['graphics.effects.dof_focus'] = 'A fixed focus distance. 0 focuses on you.',
     ['graphics.effects.dof_sky'] = 'No blur on the sky, its clouds, the sun and the moon.',
     ['graphics.effects.normalmap_strength'] = 'How strongly the texture pack\'s bump detail shows in the light.',
-    ['graphics.effects.normalmap_view'] = 'How the texture pack\'s bump detail is shown.\n'
+    ['graphics.effects.normalmap_view'] = 'How the texture pack\'s bump detail is shown (the Debug window\'s own, never saved).\n'
         .. 'Lit: normal play.\n'
         .. 'Normals as colour: the bump maps as colours, for checking them.\n'
         .. 'Lit, Y flipped: try this if bumps look pushed in instead of out.',
@@ -5141,7 +5141,6 @@ local TABS = {
                 callout('In development', 'Needs normal maps generated with xi-tools.'),
                 note('Bends the sunlight on textures that have a normal map in a texture pack (textures= in vanacore.ini), where the sun is lit per pixel (Light). DirectX 12.'),
                 slider('Strength', FX, 'normalmap_strength', 1, 0, 4, 0.1),
-                choice('View', FX, 'normalmap_view', '0', { { '0', 'Lit' }, { '1', 'Normals as colour' }, { '2', 'Lit, Y flipped' } }),
                 -- the detail the maps add goes into a per-pixel normal target, which these effects read in place of the normal worked out from depth
                 choice('Reflections follow them', FX, 'normalmap_refl', '1', { { '0', 'Off' }, { '1', 'On' } }),
                 choice('Occlusion and sun shadows follow them', FX, 'normalmap_fx', '1', { { '0', 'Off' }, { '1', 'On' } }),
@@ -8338,6 +8337,11 @@ M.DEBUG_VIEW = needs_dx(choice('Debug view', FX, 'debug', '0', {
     { '28', 'Underside by smooth normal' },
     { header = 'World' },
     { '19', 'Character mask' }, { '26', 'Grass' } }))
+-- ... how a draw's normal maps are shown (the Effects page's Normals row till 2026-11-30: left there on
+-- "Normals as colour" it drew Stone Relief's paving in its normals with Normals itself off, SmartASCII). Never
+-- saved either (ini.cpp session_only)
+M.NMAP_VIEW = needs_dx(choice('Normals view', FX, 'normalmap_view', '0', {
+    { '0', 'Lit' }, { '1', 'Normals as colour' }, { '2', 'Lit, Y flipped' } }))
 -- ... and a part of the sun's shadows turned off (gfx_d3d12.c sun_gate, SG_* bits), to find the one that changes them as the
 -- camera moves; never saved either
 M.SUN_GATE = needs_dx12(choice('Shadow part off', FX, 'sun_gate', '0', {
