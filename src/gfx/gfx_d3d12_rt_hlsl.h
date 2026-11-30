@@ -61,35 +61,6 @@
      * from the camera, the texture's detail smaller than a pixel there; and with refl_bump_near (u.rbf.w, Surface Depth Fade: \
      * u.rbf.xyz the player's feet in view space) none at the player's feet, all of it that far from them - a clean mirror to \
      * stand in, the stones breaking it up farther off. The far fade starts later with it, so the whole of it is reached */ \
-    /* whether the zone's collision floor at a scene pixel (the floors' depth, input 8) is tilted from the surface drawn there (N) by \
-     * more than about 20 degrees: a stair, its treads drawn level over a ramp of collision. fx_ssr's floor test took a tread \
-     * wherever it happened to lie near the ramp, and which those were changed with every step of the camera: patches of reflection \
-     * coming and going over the steps (Whitegate, 2026-11-27). A sloped floor drawn as a slope is its own collision's slope. Each \
-     * way the side nearer in depth, so a collision edge isn't read as a slope */ \
-    "float floor_depth_at(int2 q) {\n" \
-    "  return view_z(texel(8, clamp(q, int2(u.vp.xy), int2(u.vp.xy + u.vp.zw) - 1)).r);\n" \
-    "}\n" \
-    "bool floor_tilted(int2 q, float3 N) {\n" \
-    "  float z0 = floor_depth_at(q);\n" \
-    "  if (z0 == 0.0) return false;\n" \
-    "  float zr = floor_depth_at(q + int2(2, 0)), zl = floor_depth_at(q - int2(2, 0));\n" \
-    "  float zd = floor_depth_at(q + int2(0, 2)), zu = floor_depth_at(q - int2(0, 2));\n" \
-    "  bool rx = zr != 0.0 && (zl == 0.0 || abs(zr - z0) <= abs(zl - z0)), ry = zd != 0.0 && (zu == 0.0 || abs(zd - z0) <= abs(zu - z0));\n" \
-    "  float2 c = float2(q) + 0.5;\n" \
-    "  float3 p0 = view_pos(c, z0);\n" \
-    "  float3 dx = rx ? view_pos(c + float2(2.0, 0.0), zr) - p0 : p0 - view_pos(c - float2(2.0, 0.0), zl);\n" \
-    "  float3 dy = ry ? view_pos(c + float2(0.0, 2.0), zd) - p0 : p0 - view_pos(c - float2(0.0, 2.0), zu);\n" \
-    "  if ((zr == 0.0 && zl == 0.0) || (zd == 0.0 && zu == 0.0)) return false;\n" \
-    "  float3 n = cross(dx, dy);\n" \
-    "  float nn = dot(n, n);\n" \
-    /* (... or from up by more than about 25 degrees: beside a character, N is worked out partly from the character's depth and \
-     * tilts, and lined up with the ramp by chance, the treads round their outline took the sky's reflection, a pale band hugging \
-     * them on a stair, Whitegate 2026-11-28. u.up is eased over frames, a few degrees off while the camera pitches: a stair's ramp \
-     * is 35 and more) */ \
-    "  if (!(nn > 1e-12)) return false;\n" \
-    "  n *= rsqrt(nn);\n" \
-    "  return abs(dot(n, N)) < 0.94 || abs(dot(n, u.up.xyz)) < 0.9;\n" \
-    "}\n" \
     "float bump_fade(float3 P, float dist) {\n" \
     "  float nr = u.rbf.w;\n" \
     "  float fo = 1.0 - smoothstep(max(25.0, nr + 10.0), max(70.0, nr + 55.0), dist);\n" \
@@ -99,38 +70,6 @@
     "  float lr = dot(texel(1, px + int2(s, 0)).rgb, LUMA), ll = dot(texel(1, px - int2(s, 0)).rgb, LUMA);\n" \
     "  float lu = dot(texel(1, px - int2(0, s)).rgb, LUMA), ld = dot(texel(1, px + int2(0, s)).rgb, LUMA);\n" \
     "  return (max(min(lr, ll), min(lu, ld)) - lc) / max(0.25 * (lr + ll + lu + ld), 0.04);\n" \
-    "}\n" \
-    /* 1 on a narrow strip of floor (fx_ssr's floor mask): 0.65 yalm either side of the pixel along the floor's own plane, across \
-     * some direction, the picture is off that plane on both - a drop, or something rising. A low wall's top, a rail's, a crate's \
-     * lid, a ledge along a wall is floor in the zone's collision, stone as often as not, and took a reflection - a strip of sky \
-     * along the top of a wall. A platform's edge, or a floor's foot against a wall, is off on one side only; what is under 1.3 \
-     * yalms across is no floor anyone walks. By the pixel's own normal, each place taken to the screen: measured along u.up, a \
-     * step of pixels either side, a floor far off was higher on one side and lower on the other whenever the camera pitched (up \
-     * is eased over frames) or the ground sloped, and the far half of the mask went black with every move of the camera. What \
-     * stands well nearer than the place (someone in front of it) says nothing of it */ \
-    /* (0 the floor goes on there, 1 it doesn't, 2 not known: off the picture. Counted as going on, a railing's top by the picture's \
-     * edge kept its reflection whenever one side's place fell off it, and lost it when it didn't: white streaks along the top that \
-     * came and went as the camera moved, Whitegate 2026-11-27. Now the side in the picture decides) */ \
-    "int strip_off(float3 Q, float3 P, float3 N) {\n" \
-    "  float3 q = to_px(Q);\n" \
-    "  if (!(q.z > 0.1) || !in_view(q.xy)) return 2;\n" \
-    "  float z = view_z(texel(0, int2(q.xy)).r);\n" \
-    "  if (z == 0.0) return 1;\n" \
-    "  float3 S = view_pos(floor(q.xy) + 0.5, z);\n" \
-    "  return abs(dot(S - P, N)) > 0.3 && z * u.hand.x > q.z - 1.5 ? 1 : 0;\n" \
-    "}\n" \
-    "float narrow_top(float3 P, float3 N) {\n" \
-    "  float3 t1 = cross(N, P);\n" \
-    "  if (dot(t1, t1) < 1e-8) return 0.0;\n" \
-    "  t1 = normalize(t1) * 0.65;\n" \
-    "  float3 t2 = cross(N, t1);\n" \
-    "  float nt = 0.0;\n" \
-    "  [unroll] for (int k = 0; k < 4; ++k) {\n" \
-    "    float3 d = k == 0 ? t1 : k == 1 ? t2 : (k == 2 ? t1 + t2 : t1 - t2) * 0.7071;\n" \
-    "    int sa = strip_off(P + d, P, N), sb = strip_off(P - d, P, N);\n" \
-    "    if (sa != 0 && sb != 0 && sa + sb < 4) nt = 1.0;\n" \
-    "  }\n" \
-    "  return nt;\n" \
     "}\n" \
     "float refl_relief(int2 px, float3 c, float dist) {\n" \
     "  float bump = min(u.elight2.y, 2.0) * 0.45 * bump_fade(view_pos(float2(px) + 0.5, dist * u.hand.x), dist);\n" \
@@ -313,6 +252,12 @@
      * foot or a step nearer than the tree's clean ray did - a speckle of the screen's reflection across the floor, each pixel \
      * dithered anew every frame, which flickered. So the tree is asked for the very point the screen found: a surface of its own \
      * there, and the tree's ray stands - its hit, or the sky where it met nothing: only what the tree hasn't is the screen's) */ \
+    /* (... and only where the screen's would show (conf, and its fade by the picture's edges): where it wouldn't - a ray coming back \
+     * at the camera, looked down on from close - the tree was turned down for nothing and the floor was bare, a pale patch by the \
+     * player's feet, Mount Zhayolm 2026-11-30) */ \
+    "      float2 he = (h.xy - u.vp.xy) / u.vp.zw;\n" \
+    "      he = smoothstep(0.0, 0.1, min(he, 1.0 - he));\n" \
+    "      nearer = nearer && conf * he.x * he.y > 0.3;\n" \
     "      if (nearer && !hchr) {\n" \
     "        float3 Hs = pos_at(0, h.xy) - P;\n" \
     "        float hl = max(length(Hs), 1e-3), ht_ = 0.35 + 0.02 * hl;\n" \

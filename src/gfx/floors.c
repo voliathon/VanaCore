@@ -9,7 +9,8 @@
  * over its bed, ground out of the player's reach) there's none.
  *
  * The triangles are laid in the world once a zone (each placement's, as the DAT has each mesh placed many times) and kept in
- * a static buffer: one draw a frame, the fixed function with the vertex colour alone, the kind in red.
+ * a static buffer: one draw a frame, the fixed function with the vertex colour alone, the kind in red and, in green, how much of
+ * the reflection the floor takes by its slope.
  *
  * Grass takes no part: grass ground is a kind the reflections never keep to, and grass the game lays over stone as cut-outs is
  * left to the reflections' colour test (fx_ssr). Those cut-outs were once drawn again into this layer, a copy of each kept as the
@@ -162,15 +163,17 @@ static struct
     uint32_t* kind;    /* each triangle's own colour (its kind of ground) */
     uint32_t* area;    /* each triangle's area (a triangle's number) */
     uint8_t* walk;     /* by area: walkable */
+    uint8_t* none;     /* by triangle: never reflects, narrow (walk_narrow) */
+    uint8_t* fade;     /* by corner: how much of the reflection the floor takes there, 0 to 255, by its slope (walk_fade) */
     WEntry* e;         /* the grid, by square then height */
     uint32_t ne, ntri; /* (0 entries: the rule isn't available for the zone, every floor reflects) */
-    int shown;         /* the colours in the buffer now: 1 the walkable rule's, 0 every floor's */
+    int shown;         /* the colours in the buffer now: 1 the walkable rule's, 0 every floor's, -1 as they were laid */
     uint32_t nwalk;    /* areas found walkable */
 } wk;
 
 static void walk_free(void)
 {
-    free(wk.v), free(wk.kind), free(wk.area), free(wk.walk), free(wk.e);
+    free(wk.v), free(wk.kind), free(wk.area), free(wk.walk), free(wk.none), free(wk.fade), free(wk.e);
     memset(&wk, 0, sizeof wk);
 }
 
@@ -268,14 +271,180 @@ static void walk_join_squares(uint32_t* p, uint32_t i, uint32_t i1, uint32_t j, 
     }
 }
 
-/* The floors' areas (wk), from the n vertices laid in v (which wk keeps): 0 left without them (too many, no memory) */
-static int walk_areas(FVert* v, uint32_t n)
+/* Floors that never reflect, whatever the camera sees of them (wk.none): the narrow ones, a low wall's top, a rail's, a ledge
+ * along a wall, a crate's lid: floor in the collision, but under about a yalm and a half across. By the grid: a square is broad
+ * where the eight round it have floor within NARROW_STEP of its own height, and so is what lies within two squares of a broad
+ * one at that height (a floor's edge); a triangle with no broad square is narrow. The shader worked it out per pixel from the
+ * picture's depths until 2026-11-30, and a character, the picture's edge or the camera's angle made a narrow strip of open
+ * floor: bare, pale patches with hard edges */
+#define NARROW_STEP 0.35f
+
+/* the entries with one of the square (dx, dz) over within NARROW_STEP of their height (one set in `from`, if given) take `bit` in
+ * `to`. The entries lie by square, so it's one pass */
+static void narrow_side(int dx, int dz, const uint8_t* from, uint8_t* to, uint8_t bit)
+{
+    uint32_t lo = 0;
+    for (uint32_t i = 0; i < wk.ne; ++i)
+    {
+        const uint32_t key = wk.e[i].key + (uint32_t)(dx * 0x10000 + dz);
+        const float y = wk.e[i].y;
+        while (lo < wk.ne && wk.e[lo].key < key)
+            lo++;
+        for (uint32_t j = lo; j < wk.ne && wk.e[j].key == key && wk.e[j].y <= y + NARROW_STEP; ++j)
+            if (wk.e[j].y >= y - NARROW_STEP && (!from || from[j]))
+            {
+                to[i] |= bit;
+                break;
+            }
+    }
+}
+
+/* a side's three squares in a row (the one before, itself, the one after), along z then along x: the eight round a square */
+static void narrow_row(int dx, int dz, const uint8_t* from, uint8_t* to)
+{
+    narrow_side(-dx, -dz, from, to, 1);
+    narrow_side(dx, dz, from, to, 2);
+}
+
+static void walk_narrow(const FVert* v)
+{
+    wk.none = (uint8_t*)calloc(wk.ntri ? wk.ntri : 1, 1);
+    uint8_t* a = (uint8_t*)calloc(wk.ne ? wk.ne : 1, 1);
+    uint8_t* b = (uint8_t*)calloc(wk.ne ? wk.ne : 1, 1);
+    if (!wk.none || !a || !b)
+    {
+        free(a), free(b);
+        return;
+    }
+    /* broad: floor on both sides along z, and along x on both sides a square that has */
+    narrow_row(0, 1, NULL, a);
+    for (uint32_t i = 0; i < wk.ne; ++i)
+        a[i] = a[i] == 3;
+    narrow_row(1, 0, a, b);
+    for (uint32_t i = 0; i < wk.ne; ++i)
+        a[i] = a[i] && b[i] == 3;
+    /* ... and two squares out from those */
+    for (int k = 0; k < 4; ++k)
+    {
+        memset(b, 0, wk.ne);
+        narrow_row(k & 1, !(k & 1), a, b);
+        for (uint32_t i = 0; i < wk.ne; ++i)
+            a[i] = a[i] || b[i];
+    }
+    memset(wk.none, 1, wk.ntri);
+    for (uint32_t i = 0; i < wk.ne; ++i)
+        if (a[i])
+            wk.none[wk.e[i].tri] = 0;
+    uint32_t narrow = 0;
+    for (uint32_t t = 0; t < wk.ntri; ++t)
+        narrow += wk.none[t];
+    free(a), free(b);
+    rt_log("[recomp] floors: %u narrow triangles of %u don't reflect\n", narrow, wk.ntri);
+}
+
+/* How much of the reflection a floor takes by its slope (wk.fade, each corner's, in the layer's green, so it runs smoothly across
+ * the triangles). A cave's floor curves up into its walls: there by the slope at the corner, the mean of the triangles that meet
+ * at it, all of it to 12 degrees and none from 28. Cut at one slope by the triangle, the wet floor of Mount Zhayolm's tunnels
+ * ended in hard-edged facets, and one whose slope lay at the cut came and went with the camera (2026-11-30). At a corner shared
+ * with something too steep to be in the layer, the rock wall the floor curves up to, sooner, from 8 degrees to 18: what was left
+ * of the reflection there stopped at the wall's foot in a line. (Not the walls' own slopes in the mean: a gentle street between
+ * houses lost its reflection, a third of Metalworks' slopes.) A corner that
+ * touches level floor, and steep, but nothing between the two is built, not natural - a stair's foot: cut by the triangle there
+ * (25 degrees), so a plaza is whole right up to the stair and the ramp under the treads takes none */
+#define FADE_LEVEL 0.9994f /* cos 2 degrees */
+#define FADE_CUT 0.9063f   /* cos 25 degrees */
+#define FADE_STEEP 0.8829f /* cos 28 degrees */
+
+/* the first corner at corner i's place (to a hundredth): the table of them by place, `mask` + 1 slots, each a corner's number + 1;
+ * none there yet, i itself with `add`, else UINT32_MAX */
+static uint32_t fade_corner(const FVert* v, uint32_t i, uint32_t* slot, uint32_t mask, int add)
+{
+    const int32_t x = (int32_t)lroundf(v[i].x * 100.0f), y = (int32_t)lroundf(v[i].y * 100.0f), z = (int32_t)lroundf(v[i].z * 100.0f);
+    uint32_t h = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)z * 83492791u;
+    for (h = (h ^ h >> 15) & mask;; h = (h + 1) & mask)
+    {
+        if (!slot[h])
+        {
+            if (add)
+                slot[h] = i + 1;
+            return add ? i : UINT32_MAX;
+        }
+        const FVert* w = &v[slot[h] - 1];
+        if ((int32_t)lroundf(w->x * 100.0f) == x && (int32_t)lroundf(w->y * 100.0f) == y && (int32_t)lroundf(w->z * 100.0f) == z)
+            return slot[h] - 1;
+    }
+}
+
+/* triangle t's normal, up (the world's y points down: its y taken positive), as long as twice its area; returns how level it is,
+ * the cosine of its slope */
+static float fade_normal(const FVert* v, uint32_t t, float n[3])
+{
+    const FVert *p = &v[t * 3], *q = p + 1, *r = p + 2;
+    const float ax = q->x - p->x, ay = q->y - p->y, az = q->z - p->z, bx = r->x - p->x, by = r->y - p->y, bz = r->z - p->z;
+    n[0] = ay * bz - az * by, n[1] = az * bx - ax * bz, n[2] = ax * by - ay * bx;
+    if (n[1] < 0.0f)
+        n[0] = -n[0], n[1] = -n[1], n[2] = -n[2];
+    const float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    return l > 1e-12f ? n[1] / l : 0.0f;
+}
+
+/* (nall: the vertices in v; those past the layer's are the triangles too steep for it) */
+static void walk_fade(const FVert* v, uint32_t nall)
+{
+    const uint32_t nc = wk.ntri * 3;
+    uint32_t cap = 1024;
+    while (cap < nc * 2)
+        cap *= 2;
+    uint32_t* slot = (uint32_t*)calloc(cap, sizeof(uint32_t));
+    uint32_t* at = (uint32_t*)malloc((size_t)(nc ? nc : 1) * sizeof(uint32_t));
+    float* sum = (float*)calloc(nc ? nc : 1, 4 * sizeof(float)); /* by first corner: the normals' sum; level floor less 100 for each between */
+    uint8_t* wall = (uint8_t*)calloc(nc ? nc : 1, 1); /* by first corner: shared with a triangle too steep for the layer */
+    wk.fade = (uint8_t*)malloc(nc ? nc : 1);
+    if (slot && at && sum && wall && wk.fade)
+    {
+        float n[3];
+        for (uint32_t i = 0; i < nc; ++i)
+        {
+            const float level = fade_normal(v, i / 3, n);
+            float* m = &sum[4 * (at[i] = fade_corner(v, i, slot, cap - 1, 1))];
+            m[0] += n[0], m[1] += n[1], m[2] += n[2], m[3] += level > FADE_LEVEL ? 1.0f : level > FADE_STEEP ? -100.0f : 0.0f;
+        }
+        for (uint32_t i = nc; i < nall; ++i)
+        {
+            const uint32_t k = fade_corner(v, i, slot, cap - 1, 0);
+            if (k != UINT32_MAX)
+                wall[k] = 1;
+        }
+        for (uint32_t i = 0; i < nc; ++i)
+        {
+            const float* m = &sum[4 * at[i]];
+            float f;
+            if (m[3] > 0.0f)
+                f = fade_normal(v, i / 3, n) >= FADE_CUT ? 1.0f : 0.0f;
+            else
+            {
+                const float slope = atan2f(sqrtf(m[0] * m[0] + m[2] * m[2]), m[1]) * 57.29578f;
+                f = wall[at[i]] ? (18.0f - slope) / 10.0f : (28.0f - slope) / 16.0f;
+                f = fminf(fmaxf(f, 0.0f), 1.0f);
+                f = f * f * (3.0f - 2.0f * f);
+            }
+            wk.fade[i] = (uint8_t)(f * 255.0f + 0.5f);
+        }
+    }
+    else
+        free(wk.fade), wk.fade = NULL;
+    free(slot), free(at), free(sum), free(wall);
+}
+
+/* The floors' areas (wk), from the n vertices laid in v (which wk keeps; those past them, to nall, are the triangles too steep for
+ * the layer): 0 left without them (too many, no memory) */
+static int walk_areas(FVert* v, uint32_t n, uint32_t nall)
 {
     const uint32_t nt = n / 3;
     uint64_t total = 0;
     for (uint32_t t = 0; t < nt && total <= WALK_MOST; ++t)
         total += walk_tri(v, t, NULL, 0);
-    wk.v = v, wk.ntri = nt;
+    wk.v = v, wk.ntri = nt, wk.shown = -1;
     if (total > WALK_MOST)
         return 0;
     wk.e = (WEntry*)malloc((size_t)total * sizeof(WEntry));
@@ -311,16 +480,20 @@ static int walk_areas(FVert* v, uint32_t n)
     for (uint32_t t = 0; t < nt; ++t)
         areas += (wk.area[t] = walk_root(wk.area, t)) == t;
     rt_log("[recomp] floors: %u triangles of floor joined into %u areas one can walk between (%u squares' heights)\n", nt, areas, wk.ne);
+    walk_narrow(v);
+    walk_fade(v, nall);
     return 1;
 }
 
-/* the layer's colours as the rule says (on: the walkable areas' floors their kind, the rest none; off: every floor its kind) */
+/* the layer's colours as the rule says (on: the walkable areas' floors their kind, the rest none; off: every floor its kind),
+ * the narrow and the steep none either way (walk_narrow) */
 static void walk_upload(int on)
 {
     for (uint32_t t = 0; t < wk.ntri; ++t)
     {
-        const uint32_t col = !on || wk.walk[wk.area[t]] ? wk.kind[t] : 0xFF000000u;
-        wk.v[t * 3].col = wk.v[t * 3 + 1].col = wk.v[t * 3 + 2].col = col;
+        const uint32_t col = (!on || wk.walk[wk.area[t]]) && !(wk.none && wk.none[t]) ? wk.kind[t] : 0xFF000000u;
+        for (uint32_t i = t * 3; i < t * 3 + 3; ++i)
+            wk.v[i].col = wk.fade ? (col & 0xFFFF00FFu) | (uint32_t)wk.fade[i] << 8 : col;
     }
     gfx_buf_upload(g.vb, wk.v, g.bytes);
     wk.shown = on;
@@ -387,7 +560,7 @@ void floors_set(const GrassFloors* f)
     FVert* v = (FVert*)malloc((size_t)total * 3 * sizeof(FVert));
     if (!v)
         return;
-    uint32_t n = 0;
+    uint32_t n = 0, steep = (uint32_t)total * 3; /* (the steep ones go in from the end: walk_fade) */
     double area[15] = { 0 }; /* the floors' area by kind, seen from above */
     double stone_level = 0.0; /* ... and the stone's that lies level (within 14 degrees) */
     for (uint32_t k = 0; k < f->npairs; ++k)
@@ -406,7 +579,11 @@ void floors_set(const GrassFloors* f)
              * the stairs' side. The reflections only take ground that faces up */
             const float nx = nv[0], ny = nv[1], nz = nv[2];
             if (4.0f * ny * ny < nx * nx + ny * ny + nz * nz)
+            {
+                if (steep >= n + 3)
+                    tri_verts(&v[steep -= 3], &w[0][0], col);
                 continue;
+            }
             area[kind] += 0.5 * fabs((double)ny);
             if (kind == 5 && ny * ny >= 0.9409f * (nx * nx + ny * ny + nz * nz)) /* stone (5), cos 14 degrees squared */
                 stone_level += 0.5 * fabs((double)ny);
@@ -433,7 +610,13 @@ void floors_set(const GrassFloors* f)
         for (uint32_t i = 0; i < n; ++i)
             if (v[i].col == (0xFF000000u | (6u * 16u) << 16))             /* stone (5) */
                 v[i].col = 0xFF000000u | ((snowy ? 5u : 2u) * 16u) << 16; /* ... as snow (4) or path (1) */
+    for (uint32_t i = 0; i < n; ++i)
+        v[i].col |= 0xFF00u; /* (green: all of the reflection, until walk_fade says) */
     g.bytes = n * (uint32_t)sizeof(FVert);
+    /* (each triangle placed is one or the other; any short leave a gap, closed up) */
+    const uint32_t nsteep = (uint32_t)total * 3 - steep;
+    if (steep > n)
+        memmove(&v[n], &v[steep], nsteep * sizeof(FVert));
     g.vb = gfx_buf_create(g.bytes);
     if (g.vb)
     {
@@ -444,7 +627,7 @@ void floors_set(const GrassFloors* f)
             snowy ? ", its stone as snow (the land is largely snow)"
                   : rough ? ", its stone as path (under half of it lies level: rock, not paving)" : "");
         /* ... and joined into the areas one can walk between (refl_walkable: walk_scene); kept, v with them */
-        if (!walk_areas(v, n))
+        if (!walk_areas(v, n, n + nsteep))
             walk_free(); /* (v with it: every floor reflects) */
         return;
     }
@@ -549,13 +732,13 @@ static void fvert_draw(GfxDraw* d, const GfxScene* s, const float* view)
     d->prim = GFX_TRIANGLELIST;
 }
 
-/* the floors: into red, with the scene's camera, depth-tested among themselves, no blending, no fog */
+/* the floors: into red (the kind) and green (walk_fade), with the scene's camera, depth-tested among themselves, no blending, no fog */
 static void floors_draw(const GfxScene* s)
 {
     static GfxDraw d;
     fvert_draw(&d, s, s->view);
     d.depth.zenable = 1, d.depth.zwrite = 1, d.depth.zfunc = 4; /* LESSEQUAL */
-    d.pipe.write_mask = 0x1; /* red */
+    d.pipe.write_mask = 0x3; /* red, green */
     d.count = g.ntris;
     d.buf[0] = g.vb, d.buf_off[0] = 0, d.size[0] = g.bytes;
     gfx_draw(&d);

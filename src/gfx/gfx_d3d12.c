@@ -53,7 +53,7 @@
 #include "gfx_shared.h"
 #include "gfx_d3d12_rt_hlsl.h" /* the ray-traced reflections' HLSL (FX_HLSL: RT_TRACE_HLSL, RT_SSR_HLSL, RT_BLUR_HLSL) */
 #include "gfx_d3d12_rays_hlsl.h" /* the god rays' (FX_RAYS_HLSL) */
-#include "gfx_d3d12_wet_hlsl.h" /* the rain's wet gloss (FX_HLSL: WET_FACTORS_HLSL, WET_LAYER_HLSL, WET_GLOSS_HLSL) */
+#include "gfx_d3d12_wet_hlsl.h" /* the rain's wet gloss (FX_HLSL: WET_FACTORS_HLSL, FLOOR_NORMAL_HLSL, WET_LAYER_HLSL, WET_GLOSS_HLSL) */
 #ifdef VANACORE
 #include "../dlss/dlss_ipc.h"
 #endif
@@ -6675,17 +6675,18 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  }\n"
     "  return float2(ok, occ);\n"
     "}\n"
-    /* one tap of the mask's feathering ring in fx_ssr (n 0 to 11: the angle by n / 3, the radius by n % 3, out to fr): floor_ok
-     * there, y 1 where the tap isn't to be counted (something stands over the floor, or the picture rises above the pixel's
-     * level) */
-    "float2 ring_tap(float2 px, float3 P, float hup, int rw, float fr, int n) {\n"
+    /* one tap of the mask's feathering ring in fx_ssr (n 0 to 11: the angle by n / 3, the radius by n % 3, out to fr), by the
+     * floors' layer alone and not the picture, so no one standing there, and nothing the camera's angle does, is a floor's end:
+     * x 1 where the floor there reflects, y 1 where the tap isn't to be counted (no floor, or one off the pixel's own plane: a
+     * drop, a crate's lid, collision the game draws nothing for) */
+    "float2 ring_tap(float2 px, float3 P, float3 N, float off, int rw, float fr, int n) {\n"
     "  float ang = float(n / 3) * 1.5707963 + float(n % 3) * 0.5235988;\n"
     "  float rr_ = fr * float(n % 3 + 1) * (1.0 / 3.0);\n"
     "  float2 q = clamp(floor(px + float2(cos(ang), sin(ang)) * rr_), u.vp.xy, u.vp.xy + u.vp.zw - 1.0);\n"
-    "  float2 fo = floor_ok(int2(q), rw);\n"
-    "  float zq = view_z(texel(0, int2(q)).r), dh = zq != 0.0 ? dot(view_pos(q + 0.5, zq) - P, u.up.xyz) : 0.0;\n"
-    "  if (fo.y > 1.5 || dh > abs(hup) || (hup < 0.0 && dh < hup)) fo = float2(0.0, 1.0);\n" /* (hup under 0: nor a tap below the pixel's level) */
-    "  return fo;\n"
+    "  float fz = view_z(texel(8, int2(q)).r);\n"
+    "  if (fz == 0.0 || abs(dot(view_pos(q + 0.5, fz) - P, N)) > off) return float2(0.0, 1.0);\n"
+    "  int t = int(texel(7, int2(q)).r * 15.9375 + 0.5) - 1;\n"
+    "  return float2(t >= 0 && ((rw >> 2) & (1 << t)) != 0 ? 1.0 : 0.0, 0.0);\n"
     "}\n"
     /* the reflections' layer, at the occlusion's size (u.size.zw): the reflected colour times its weight, plus the sun's glint
      * (rgb), the weight in a: laid over as c * (1 - a) + rgb. The floor: a wet surface, more mirror-like the lower it's seen
@@ -6722,47 +6723,50 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
      * straight boundary) and all of it a ring's width in. A pixel with something standing over the floor (a character, a crate)
      * isn't counted either way: the floor keeps its reflection right up to its outline, where the composite's depth weighting
      * keeps the edge, and there's no haze round a character the ring would otherwise take out */
-    /* (... nor anything else that rises above the floor's level at the pixel: a staircase's steps and sides are wood, or under
-     * the stairs' collision ramp, not floor that reflects, and counted, they took the reflection out of the stone beside the
-     * stairs and in front of the bottom step, a pale band all round them. Ground that changes kind does it at the floor's own
-     * level) */
-    "  float mw = 1.0;\n"
+    /* (... nor anything off the floor's own plane: ring_tap. A narrow strip of floor, a wall's top, and a steep one, a stair's ramp,
+     * take none by the layer itself: floors.c walk_narrow, walk_fade (its green, by the slope)) */
+    "  float mw = 1.0, slope = 1.0;\n"
     "  if (!chr && (rw >> 2) != 0) {\n"
     /* (a pixel the layer hides, floor_ok's y 2, is what the floor at its own level round it is: a wider ring, its taps at that level alone) */
-    "    float2 fc = floor_ok(int2(px), rw); if (dist < 40.0 && fc.x > 0.0 && floor_tilted(int2(px), N)) fc = float2(0.0, 0.0);\n" /* (a stair: floor_tilted) */
+    "    float2 fc = floor_ok(int2(px), rw);\n"
     "    float a = fc.x; bool hid = fc.y > 1.5;\n"
-    "    if (a <= 0.0 && !hid) return float4(0.0, 0.0, 0.0, 0.0);\n"
+    "    slope = hid ? 1.0 : texel(7, int2(px)).g;\n"
+    "    if ((a <= 0.0 && !hid) || slope <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n"
     "    float fr = (hid ? 0.08 : 0.04) * u.vp.w;\n"
     "    float sum = hid ? 0.0 : a, cnt = hid ? 0.0 : 1.0;\n"
-    "    float hup = (0.2 + 0.01 * dist) * (hid ? -1.0 : 1.0);\n"
+    "    float off = 0.2 + 0.01 * dist;\n"
     /* the outer ring first (n 2, 5, 8, 11): where the pixel and those four are all floor (or not counted), the share is 1 and
      * the other eight taps, most of the floor's interior, are not taken; a pixel with anything else near it takes all twelve */
     "    bool inside = !hid && a >= 0.999;\n"
     "    [unroll] for (int m = 0; m < 4; ++m) {\n"
-    "      float2 fo = ring_tap(px, P, hup, rw, fr, m * 3 + 2);\n"
+    "      float2 fo = ring_tap(px, P, N, off, rw, fr, m * 3 + 2);\n"
     "      sum += fo.x * (1.0 - fo.y); cnt += 1.0 - fo.y;\n"
     "      inside = inside && (fo.x >= 0.999 || fo.y > 0.5);\n"
     "    }\n"
     "    if (!inside) {\n"
     "      [unroll] for (int m = 0; m < 8; ++m) {\n"
-    "        float2 fo = ring_tap(px, P, hup, rw, fr, (m / 2) * 3 + (m % 2));\n"
+    "        float2 fo = ring_tap(px, P, N, off, rw, fr, (m / 2) * 3 + (m % 2));\n"
     "        sum += fo.x * (1.0 - fo.y); cnt += 1.0 - fo.y;\n"
     "      }\n"
     "    }\n"
-    "    mw = (cnt > 0.0 ? smoothstep(0.5, 0.95, sum / cnt) : 0.0) * (1.0 - narrow_top(P, N));\n"
+    "    mw = (cnt > 0.0 ? smoothstep(0.5, 0.95, sum / cnt) : 0.0);\n"
     "    if (mw <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n"
     "    flat_ *= mw;\n"
     "  }\n"
-    /* green ground (grass, moss): no reflection or glint on it, by the pixel's own colour */
+    /* green ground (grass, moss): no reflection or glint on it, by the colour there (the pixel's and four round it: by the one
+     * alone, a rock's few green texels were specks of bare floor that flickered) */
     "  if (!chr && (rw & 1) != 0) {\n"
-    "    float gr = c.g / max(c.r, 0.02), gb = c.g / max(c.b, 0.02);\n"
-    "    flat_ *= 1.0 - smoothstep(1.0, 1.12, gr) * smoothstep(1.12, 1.3, gb) * step(0.04, c.g);\n"
+    "    int gs = max(int(u.vp.w / 200.0), 2);\n"
+    "    float3 gc = c.rgb + texel(1, int2(px) + int2(gs, 0)).rgb + texel(1, int2(px) - int2(gs, 0)).rgb + texel(1, int2(px) + int2(0, gs)).rgb + texel(1, int2(px) - int2(0, gs)).rgb;\n"
+    "    gc *= 0.2; float gr = gc.g / max(gc.r, 0.02), gb = gc.g / max(gc.b, 0.02);\n"
+    "    flat_ *= 1.0 - smoothstep(1.0, 1.12, gr) * smoothstep(1.12, 1.3, gb) * step(0.04, gc.g);\n"
     "  }\n"
     /* Render visual 14: what the floor test made of the pixel (flat_, its facing, the floors' mask), fx_refl shows it as it is */
-    "  if (int(u.grade.w) == 14) return float4(flat_, NoV, mw, 1.0);\n"
+    "  if (int(u.grade.w) == 14) return float4(flat_ * slope, NoV, mw * slope, 1.0);\n"
     /* (seen at the lowest angles, where it's most a mirror: a cut at 0.05, about 3 degrees, left the far floor bare from a low
      * camera, a line across it that came nearer as the camera went down) */
     "  if (!(flat_ > 0.0 && NoV > 0.002)) return float4(0.0, 0.0, 0.0, 0.0);\n"
+    FLOOR_NORMAL_HLSL /* (gfx_d3d12_wet_hlsl.h: the smooth normal from here on) */
     "  flat_ *= smoothstep(0.002, 0.012, NoV);\n"
     "  float k = ign(px, u.refl2.w);\n"
     /* the floor's own brightness with the sun's shadows divided out (luma_at: l0.x), so a shadow doesn't change how much the floor
@@ -6788,6 +6792,9 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "    amt = lerp(amt, max(amt, saturate(wamt)), rwet);\n"
     "    wet = max(wet, rwet);\n"
     "  }\n"
+    /* the slope's fade on what shows, once the strength is in: a share of a high strength is a whole mirror still, and the fade
+     * ended in an edge */
+    "  amt = saturate(amt) * slope;\n"
     /* Render visual 30 (/vana debug's Puddles): the wet patches alone, for fx_refl to show in red */
     "  if (int(u.grade.w) == 30) return float4(rwet, 0.0, 0.0, 1.0);\n"
     /* a fake bump map: the floor's own picture (input 1, its sun shadows divided out: luma_at) read as a height, bright high and its
@@ -6905,12 +6912,12 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
      * (sun_dusk), so a wall or gate that blocks the real, lower sun but not the held one leaves the floor 'lit' in them. A
      * ray from the floor toward the sun, through the depth buffer, that meets a surface blocks the glint */
     /* (only where the glint would show: not in a shadow, which has taken it already, nor where it is under a 1024th) */
-    "    float gl = spec * vis * u.sunsh.w * smoothstep(0.0, 0.15, dot(u.sun.xyz, u.up.xyz)) * flat_ * u.refl.x * u.refl2.y * lerp(0.4, 1.0, wet) * 2.0;\n"
+    "    float gl = spec * vis * u.sunsh.w * smoothstep(0.0, 0.15, dot(u.sun.xyz, u.up.xyz)) * flat_ * slope * u.refl.x * u.refl2.y * lerp(0.4, 1.0, wet) * 2.0;\n"
     "    if (spec > 1e-4 && gl > 1.0 / 1024.0) {\n"
     "      float tts;\n"
     /* (half the steps: it only asks whether something blocks the sun) */
     "      float4 hs = refl_trace(P, u.sun.xyz, dist, k, max(u.refl.w, 100.0), max(min(ns_all, 16), ns_all / 2), tts);\n"
-    "      if (hs.w > 0.5 && hs.w < 1.5) gl = 0.0;\n"
+    "      if (hs.w > 0.5 && hs.w < 1.5 && !GLINT_GROUND(hs.xy)) gl = 0.0;\n"
     "    }\n"
     "    float3 hue = u.suncol.rgb / max(max(u.suncol.r, u.suncol.g), max(u.suncol.b, 0.1));\n"
     "    lay += hue * gl;\n"
