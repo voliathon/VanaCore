@@ -78,6 +78,7 @@ static struct
     double wind[4];            /* how far the wind has carried them (x, z), and their finer detail */
     uint64_t last_ns;          /* the last sky built */
     int clouds_drawn;          /* this frame's sky was drawn with its clouds: the game's left out */
+    int before;                /* something was drawn before the sky (sky_addon_draw) */
 } g = { .weather = -1 };
 
 void sky_weather(int weather) { g.weather = weather >= 0 && weather < 20 ? weather : -1; }
@@ -385,11 +386,14 @@ int sky_scene_draw(const GfxDraw* d, uint32_t prim, uint32_t nverts, uint32_t nu
     return 1;
 }
 
+void sky_addon_draw(void) { g.before = 1; }
+
 void sky_flush(void)
 {
     if (!g.taken)
         return;
     int drawn = 0;
+    g.sky.behind = g.before, g.before = 0;
     if (g.nring >= 2)
     {
         sky_build();

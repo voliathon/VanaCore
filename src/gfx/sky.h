@@ -38,6 +38,9 @@ void sky_set_look(const float slice[8][3], const float elev[8], float k);
 int sky_scene_draw(const GfxDraw* d, uint32_t prim, uint32_t nverts, uint32_t number, int round_camera);
 /* The sky drawn into the target bound now (the world's), from the dome's rings taken this frame */
 void sky_flush(void);
+/* An addon's or a plugin's 3D draw into the world's target as a scene begins or ends (d3d8.c d3d8_addon_scene): not one of the
+ * world's, so not counted among them, but there before the dome's. The next sky drawn goes behind it */
+void sky_addon_draw(void);
 /* A 3D draw (d3d8.c), its view and world matrices: 1 when it's one of the game's cloud layers and VanaCore's clouds were drawn
  * this frame: left out, as the game's (dishes wider than a zone round the camera, drawn after the world, blended and mostly
  * opaque) cover the whole sky over them. 0 draw it */

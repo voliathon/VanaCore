@@ -240,6 +240,7 @@ void d3d8_letter_draw(int on, int code, int x, int y, float sx, float sy);
 void d3d8_input_line(int on);
 void d3d8_set_input_line(const struct VanaLinePicture* line);
 void d3d8_drop_draws(int on);
+void d3d8_addon_scene(int on);
 void d3d8_chat_font_debug(int on);
 void d3d8_chat_font_report(char* text, unsigned size);
 int d3d8_text_area(int area);

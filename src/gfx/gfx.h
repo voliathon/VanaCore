@@ -624,6 +624,8 @@ typedef struct GfxSky
     float inv[16];  /* clip space to the dome's own: its world-view-projection inverted (D3D's row vectors, v * M) */
     float jitter[2]; /* DLSS's sub-pixel step its draws took (clip space, times w: GfxU.pad0's), taken back out */
     uint32_t vp[6]; /* the dome's viewport (D3DVIEWPORT8, as its draws had it) */
+    int behind;     /* 1: something is drawn already (an addon's, sky_addon_draw): the sky only where the depth is as cleared, as
+                     * the dome was tested against it */
     uint32_t nrings; /* 2 or more */
     float ring[GFX_SKY_RINGS];                    /* each ring's height, the sine of its elevation, from the lowest up */
     float color[GFX_SKY_RINGS][GFX_SKY_BEARINGS][4]; /* ... and its colour (rgba, 0..1) at each bearing: the first toward +z, then

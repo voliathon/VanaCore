@@ -845,6 +845,7 @@ void vanacore_gfx_letter_draw(int on, int code, int x, int y, float sx, float sy
 void vanacore_gfx_input_line(int on) { d3d8_input_line(on); }
 void vanacore_gfx_set_input_line(const VanaLinePicture* line) { d3d8_set_input_line(line); }
 void vanacore_gfx_drop_draws(int on) { d3d8_drop_draws(on); }
+void vanacore_gfx_addon_scene(int on) { d3d8_addon_scene(on); }
 void vanacore_gfx_chat_font_debug(int on) { d3d8_chat_font_debug(on); }
 void vanacore_gfx_chat_font_report(char* text, unsigned size) { d3d8_chat_font_report(text, size); }
 int vanacore_gfx_text_area(int area) { return d3d8_text_area(area); }

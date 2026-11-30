@@ -4589,6 +4589,15 @@ static void scene_char(const GfxDraw* d, uint32_t was)
 }
 #endif
 
+/* d3d8_addon_scene: plugins and addons are drawing at a scene's begin or end (vanacore_gfx_addon_scene). Their 3D into the world's
+ * target is none of the world's scene: LibraPlates draws its plates as the scene begins, before the game's dome, and counted as the
+ * world's first draws they kept VanaCore's sky from taking it (sky_scene_draw: the dome is the first), the game's sky and clouds
+ * drawn instead whenever a plate was shown (2026-11-30); the second of them, blended and writing no depth, would have ended the
+ * scene as an effect before there was a world */
+static int g_addon_scene;
+
+void d3d8_addon_scene(int on) { g_addon_scene += on ? 1 : (g_addon_scene > 0 ? -1 : 0); } /* (nested: an addon's own scene in a handler) */
+
 static void scene_note(GfxDraw* d, uint32_t nverts)
 {
     d->caster = 0;
@@ -4651,7 +4660,7 @@ static void scene_note(GfxDraw* d, uint32_t nverts)
          * ran before the sun was drawn and the god rays had none to start from (from XI on Anything,
          * rubymatrix/xi-on-anything da004ab). The game's own effects are drawn round the camera too: one of them ends the
          * scene, fogged or not (camera_effect). [graphics] effects.aftersky=0 ends them at the sky again. */
-        else if (!d->vs.rhw && c == g_scene.rt && d->depth.zenable && !d->depth.zwrite && d->pipe.blend)
+        else if (!g_addon_scene && !d->vs.rhw && c == g_scene.rt && d->depth.zenable && !d->depth.zwrite && d->pipe.blend)
         {
             const int round_camera = g_dev.cur.xf[2][12] == 0.0f && g_dev.cur.xf[2][13] == 0.0f && g_dev.cur.xf[2][14] == 0.0f;
             /* ... or an effect's own model near the camera, added (Hu'Xzoi's door glow), once most of the world is drawn
@@ -4706,6 +4715,13 @@ static void scene_note(GfxDraw* d, uint32_t nverts)
     if (d->vs.rhw || !d->depth.zenable || !obj(g_dev.ds) || face || level ||
         (!bg_sized && (uint64_t)rt->width * rt->height * 2 < (uint64_t)g_dev.pp[0] * g_dev.pp[1]))
         return;
+#ifdef VANACORE
+    if (g_addon_scene)
+    {
+        sky_addon_draw();
+        return;
+    }
+#endif
     for (int i = 0; i < 4; ++i)
         if (g_scene.tally[i].t == c || !g_scene.tally[i].t || i == 3)
         {

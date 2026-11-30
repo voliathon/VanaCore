@@ -31,7 +31,7 @@ static const char SKY_HLSL[] =
     "  float4 col[256]; // ring r's colour at bearing b (16 round it, the first toward +z, then toward +x): col[r * 16 + b]\n"
     "  float4 cloud;   // the clouds: cover (0 none to 1 all), dark (0 white to 1 storm), 1 / size, brightness\n"
     "  float4 cloud2;  // how far the wind has carried them, km (x, z); zw the detail's own drift\n"
-    "  float4 sun;     // toward the sun (or moon), the dome's space (y down)\n"
+    "  float4 sun;     // toward the sun (or moon), the dome's space (y down); w 1 the sky behind what's drawn already (sky_ps)\n"
     "  float4 suncol;  // its light\n"
     "  float4 frame;   // x this frame's number (0 to 1023), y how much of the frame before is kept (0 none), z the high wisps (0 none to 2), w their slow change (0 to 1, round)\n"
     "  float4 prevm[4]; // the dome's space to clip space the frame before, by rows\n"
@@ -298,6 +298,7 @@ static const char SKY_HLSL[] =
     "  return lerp(c, tx2[ti[0].y].SampleLevel(smp[si[0].x], puv, 0), frame.y);\n"
     "}\n"
     "float4 sky_ps(FO i) : SV_Target {\n"
+    "  if (sun.w > 0.5 && tx2[ti[0].y].Load(int3(i.pos.xy, 0)).r < 1.0) discard; // drawn before the sky: the depth isn't as cleared\n"
     "  float3 d = ray(i.uv);\n"
     "  float s = -d.y; // the game's y points down\n"
     "  uint n = (uint)info.z;\n"
@@ -510,6 +511,10 @@ int gfx_sky(const GfxSky* s)
     const D3D12_VIEWPORT v = viewport_for(s->vp);
     const int clouds = sky_clouds(&u, s, &v, tw, th);
     u.info[3] = clouds >= 0 ? 1.0f : 0.0f;
+    GfxTex* z = s->behind ? depth_attachment() : NULL; /* what's drawn already is kept, by the depth it wrote */
+    if (z && z->srv < 0)
+        z = NULL;
+    u.sun[3] = z ? 1.0f : 0.0f;
     const Alloc a = ring(sizeof u, D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT);
     if (!a.cpu)
     {
@@ -519,8 +524,11 @@ int gfx_sky(const GfxSky* s)
     memcpy(a.cpu, &u, sizeof u);
     tex_state(g_rt, D3D12_RESOURCE_STATE_RENDER_TARGET);
     const float vp[4] = { v.TopLeftX, v.TopLeftY, v.Width, v.Height };
+    if (z)
+        tex_state(z, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(list(), ROOT_U, a.gpu); /* (fx_draw sets none: u is NULL) */
-    fx_draw(target_view(g_rt, 0, 0), tw, th, g_fx.by_fmt[fmt].sky, vp, NULL, clouds >= 0 ? &clouds : NULL, clouds >= 0 ? 1 : 0, 0, 0);
+    const int32_t in[2] = { clouds, z ? z->srv : -1 };
+    fx_draw(target_view(g_rt, 0, 0), tw, th, g_fx.by_fmt[fmt].sky, vp, NULL, in, 2, 0, 0);
     sky_copy_take(); /* (the water's sky: gfx_sky_copy) */
     g_sk.rt = clouds >= 0 ? g_rt : NULL; /* what the sun and moon, and the god rays, take the clouds from */
     memcpy(g_sk.vp, vp, sizeof vp);

@@ -766,6 +766,10 @@ void vanacore_gfx_set_input_line(const VanaLinePicture* line);
  * game's state calls kept (gamewin.cpp: a window an addon hides by its layout's name, still drawn so that what it draws is
  * read) */
 void vanacore_gfx_drop_draws(int on);
+/* Around plugins' and addons' handlers of a scene's begin or end (overlay.cpp; 1 before, 0 after): the 3D they draw there isn't
+ * the world's. The game clears its world's target and then begins the scene, so what an addon draws at that (LibraPlates' plates)
+ * came before the world's first draw */
+void vanacore_gfx_addon_scene(int on);
 /* [client] truefont.debug: True Font's steps counted and the first of each kind of draw described (rt_log) */
 void vanacore_gfx_chat_font_debug(int on);
 /* True Font's state and the counts since the last report, one line into `text` (size bytes); the counts start again */

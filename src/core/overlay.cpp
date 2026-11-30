@@ -98,6 +98,7 @@
 #include "uiscale.hpp"
 #include "uispace.hpp"
 #include "window.hpp"
+#include "../gfx/vanacore_gfx.h"
 
 namespace vanacore::overlay {
 namespace {
@@ -194,6 +195,7 @@ HRESULT __stdcall begin_scene(void* device)
 {
     const HRESULT result = g_begin_scene(device);
     if (SUCCEEDED(result) && !g_in_present) {
+        vanacore_gfx_addon_scene(1);
         plugins::on_scene(device, true);
         if (addons::wants_scenes()) {
             const bool back = on_back_buffer(device);
@@ -201,6 +203,7 @@ HRESULT __stdcall begin_scene(void* device)
                 begin_gui_frame(device, back_buffer_size(device));
             addons::on_scene(true, back);
         }
+        vanacore_gfx_addon_scene(0);
     }
     return result;
 }
@@ -212,6 +215,7 @@ HRESULT __stdcall end_scene(void* device)
         // before plugins and addons draw over them (laid back in Present)
         if (raise::pending() && on_back_buffer(device))
             raise::take(device);
+        vanacore_gfx_addon_scene(1);
         plugins::on_scene(device, false);
         if (addons::wants_scenes()) {
             const bool back = on_back_buffer(device);
@@ -226,6 +230,7 @@ HRESULT __stdcall end_scene(void* device)
                 text::restore(device, state);
             }
         }
+        vanacore_gfx_addon_scene(0);
     }
     return g_end_scene(device);
 }
