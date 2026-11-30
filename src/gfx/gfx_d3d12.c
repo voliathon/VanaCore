@@ -7673,7 +7673,8 @@ static const char FX_HLSL_3[] =
     "}\n"
     /* the sky's colour, one texel (fog_color=sky): the average of the lowest sky pixel in each of 24 columns across the
      * top of the view (inputs: the scene, its depth, the last frame's colour), eased over the frames; held when there is
-     * too little sky in view (looking down), and a = 0 till there has been some */
+     * too little sky in view (looking down), following the zone's fog (u.refl.rgb, gfx_d3d12_rt.h SkyKeep); the fog's colour
+     * (u.refl2.rgb) and a = 0 till there has been some in this zone (u.refl.w 1: a new one) */
     SKY_MAP_HLSL "float4 fx_skycol(FO i) : SV_Target {\n  if (u.rtx.w > 0.5) return sky_map(i);\n" /* (the sky map: gfx_d3d12_rt_hlsl.h) */
     "  float3 acc = float3(0.0, 0.0, 0.0);\n"
     "  float n = 0.0;\n"
@@ -7685,6 +7686,9 @@ static const char FX_HLSL_3[] =
     "    }\n"
     "  }\n"
     "  float4 last = texel(2, int2(0, 0));\n"
+    "  if (u.refl.w > 0.5) last = float4(0.0, 0.0, 0.0, 0.0);\n"
+    "  if (last.a <= 0.0 && n < 4.0) return float4(u.refl2.rgb, 0.0);\n"
+    "  last.rgb = min(last.rgb * u.refl.rgb, 1.0);\n"
     "  if (n < 4.0) return last;\n"
     "  float3 now = acc / n;\n"
     "  return float4(last.a > 0.0 ? lerp(last.rgb, now, 0.04) : now, 1.0);\n"

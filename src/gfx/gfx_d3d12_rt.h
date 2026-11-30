@@ -16,6 +16,19 @@ static struct
     uint32_t ntex;
 } g_rtx;
 
+/* The kept sky (the one colour and the map below) as the zone's fog has it: what is kept was seen some time ago, and the sky it was
+ * darkens and brightens with the fog. The fog's colour is eased, as the height fog's (it's set per object, and the one a scene
+ * carries differs from frame to frame); each 2% it changes by, the kept sky is taken by the same ratio (in steps: a half float
+ * rounds a frame's own change away) */
+typedef struct SkyKeep
+{
+    int fresh;    /* a new zone: nothing is kept */
+    int have;     /* fog and ref are set */
+    float fog[3]; /* the zone's fog colour, eased */
+    float ref[3]; /* ... as of the last step */
+} SkyKeep;
+static SkyKeep g_skykeep = { 1 };
+
 static int g_rt_sky; /* the sky's colour was worked out this frame, for the reflections (the composite's pass: fx_skycol) */
 
 /* gfx.h: a tree (scene 0 the collision's, 1 the zone's meshes'); NULL or 0: let the last go */
@@ -26,7 +39,7 @@ void gfx_scene_rt_geometry(const void* data, uint32_t bytes, uint32_t node_bytes
         gfx_buf_destroy(g_rtx.bvh[k]), g_rtx.bvh[k] = NULL;
     g_rtx.node_bytes[k] = 0;
     if (k)
-        g_rtx.attr_at = 0, g_rtx.tex = NULL, g_rtx.ntex = 0;
+        g_rtx.attr_at = 0, g_rtx.tex = NULL, g_rtx.ntex = 0, g_skykeep.fresh = 1; /* (the zone's meshes go and come as it changes) */
     if (!data || !bytes || !g_dev)
         return;
     GfxBuf* b = gfx_buf_create(bytes);
@@ -98,6 +111,39 @@ static void rt_bind(ID3D12GraphicsCommandList* l, const GfxScene* s, int sky_ok)
 static FxTex g_skymap[2];
 static int g_skymap_i, g_skymap_ok;
 
+/* the kept sky's part of the sky passes' uniforms (a copy of the frame's: refl and refl2 are fx_ssr's): refl the ratio kept colours
+ * are taken by and w 1 in a new zone, refl2 the fog's colour and w how far the map's seen texels ease toward the one colour */
+static void sky_keep(FxU* u, const GfxScene* s)
+{
+    SkyKeep* k = &g_skykeep;
+    const int fogged = s && s->fog[2] != 0.0f;
+    if (k->fresh)
+    {
+        /* (whatever the scene carries till it draws something fogged: not the last zone's) */
+        if (s)
+            memcpy(k->fog, s->fogcolor, 12), memcpy(k->ref, s->fogcolor, 12);
+        k->have = 0;
+    }
+    if (fogged && !k->have)
+        memcpy(k->fog, s->fogcolor, 12), memcpy(k->ref, s->fogcolor, 12), k->have = 1;
+    int step = 0;
+    for (int j = 0; j < 3; ++j)
+    {
+        if (fogged)
+            k->fog[j] += (s->fogcolor[j] - k->fog[j]) * 0.04f;
+        u->refl[j] = (k->fog[j] + 0.02f) / (k->ref[j] + 0.02f);
+        step |= fabsf(u->refl[j] - 1.0f) > 0.02f;
+        u->refl2[j] = k->fog[j];
+    }
+    if (step)
+        memcpy(k->ref, k->fog, 12);
+    else
+        u->refl[0] = u->refl[1] = u->refl[2] = 1.0f;
+    u->refl[3] = k->fresh ? 1.0f : 0.0f;
+    u->refl2[3] = (g_serial & 63) == 0 ? 0.032f : 0.0f;
+    k->fresh = 0;
+}
+
 /* this frame's sky map from the last and the scene (inputs: the scene, its depth, the last map, this frame's one sky colour, as
  * fx_skycol's), by fx_skycol's pipeline with u.rtx.w 1 and the world's directions taken to the view's by the view's rotation in
  * u.rtx, u.rbf and u.bloom (a copy of the frame's uniforms: those are the pass's own) */
@@ -139,8 +185,11 @@ static void sky_colour_pass(FxU* u, int32_t depth_srv, int32_t* comp_in, const G
     fx_state(sky, D3D12_RESOURCE_STATE_RENDER_TARGET);
     float vp1[4] = { 0, 0, 1, 1 };
     const int32_t sky_in[3] = { g_fx.src.srv, depth_srv, last_sky->srv };
+    FxU ku = *u;
+    sky_keep(&ku, s);
+    ku.rtx[3] = 0.0f;
     gpu_part(GP_SKY);
-    fx_draw(heap_cpu(&g_rtv, sky->rtv), 1, 1, g_fx.skycol_pso, vp1, u, sky_in, 3, 0, 0);
+    fx_draw(heap_cpu(&g_rtv, sky->rtv), 1, 1, g_fx.skycol_pso, vp1, &ku, sky_in, 3, 0, 0);
     gpu_part(GP_REST);
     fx_state(sky, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     if (fogsky)
@@ -148,7 +197,7 @@ static void sky_colour_pass(FxU* u, int32_t depth_srv, int32_t* comp_in, const G
     g_rt_sky = rtsky;
     if (rtsky)
     {
-        sky_map_pass(u, depth_srv, sky, s);
+        sky_map_pass(&ku, depth_srv, sky, s);
         u->rtx[2] = g_skymap_ok ? 1.0f : 0.0f;
     }
 }

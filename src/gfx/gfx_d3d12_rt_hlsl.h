@@ -7,7 +7,10 @@
  * directions above the horizon (azimuth across from -pi, the zenith at the top row, the horizon at the bottom), and one column
  * more at x = SKYMAP_W: this frame's one sky colour (fx_skycol's). Each texel takes the screen's sky in its direction while the
  * picture shows it, and keeps it (alpha 1, seen) when the camera turns away; one never seen is the one colour (alpha 0), and a
- * seen one eases toward it very slowly, so a sky that changes while it's out of view doesn't stay as it was for ever. A ray
+ * seen one eases toward it very slowly, so a sky that changes while it's out of view doesn't stay as it was for ever. What is kept
+ * (a texel's, and the one colour while too little sky is in view) also follows the zone's fog as it changes (u.refl.rgb, SkyKeep),
+ * and a new zone (u.refl.w 1) starts with nothing kept: the sky of the zone before, or of the dusk, was laid over San d'Oria's
+ * floors at night as a flat bright wash that read as no reflection, 2026-11-29. A ray
  * that leaves the zone reads it (fx_ssr's input 11, u.rtx.z 1 while it's made): looking down from a stair, the sky over the
  * floor is above the picture, which had only the one colour for it, a flat grey under an overcast evening */
 #define SKYMAP_W 256
@@ -20,8 +23,9 @@
     "  float4 now = texel(3, int2(0, 0));\n" \
     "  if (t.x >= " SKYMAP_WS ") return float4(now.rgb, 1.0);\n" \
     "  float4 prev = texel(2, t);\n" \
-    "  float seen = prev.a;\n" \
-    "  float3 c = seen > 0.0 ? lerp(prev.rgb, now.rgb, 0.0005) : now.rgb;\n" \
+    "  float seen = u.refl.w > 0.5 ? 0.0 : prev.a;\n" \
+    /* (a step of 64 frames' worth every 64th frame, u.refl2.w: a half float rounded a frame's own away) */ \
+    "  float3 c = seen > 0.0 ? lerp(min(prev.rgb * u.refl.rgb, 1.0), now.rgb, u.refl2.w) : now.rgb;\n" \
     "  float az = (float(t.x) + 0.5) * (6.2831853 / " SKYMAP_WS ".0) - 3.1415927;\n" \
     "  float a = (1.0 - (float(t.y) + 0.5) / " SKYMAP_HS ".0) * 1.5707963;\n" \
     "  float3 dw = float3(cos(a) * cos(az), -sin(a), cos(a) * sin(az));\n" \
