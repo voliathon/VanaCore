@@ -1867,7 +1867,8 @@ local function draw_slider(row, id, sx, cy, enabled, alpha, width, value_w)
     local text = slider_text(row, value)
     local can_reset = M.differs(row, value)
     local v, moved, released, value_clicked, reset_clicked = M.slider(id, sx, cy, value, row.min, row.max, row.step, enabled,
-        { text = text, reset = not row.no_reset, can_reset = can_reset, marks = row.marks, alpha = alpha, width = width, value_w = value_w })
+        { text = text, reset = not row.no_reset, can_reset = can_reset, marks = row.marks, alpha = alpha, width = width, value_w = value_w,
+          curve = row.curve })
     if moved then
         if st.drag == nil and M.edit_note ~= nil then
             M.edit_note(row) -- (the setting as it is before the drag's first write; the HUD Manager's undo)
@@ -2000,8 +2001,13 @@ local function draw_control(page, sec, row, id, right, cy, enabled, alpha, label
             end
         end
     elseif row.kind == 'slider' then
-        -- (its own reset, before its track; the value's column the section's, section_value_w)
-        draw_slider(row, id, right - S(M.SLIDER_W), cy, enabled, alpha, nil, sec ~= nil and section_value_w(sec) or nil)
+        -- (its own reset, before its track; the value's column the section's, section_value_w; row.wide: longer than the rest
+        -- (data.lua's curved), as far as the row's name leaves room)
+        local width = S(M.SLIDER_W)
+        if row.wide ~= nil and label_end ~= nil then
+            width = math.max(width, math.min(S(row.wide), right - label_end - S(16)))
+        end
+        draw_slider(row, id, right - width, cy, enabled, alpha, width, sec ~= nil and section_value_w(sec) or nil)
     elseif row.kind == 'colour' then
         left = draw_colour(row, id, right, cy, enabled, alpha)
     end

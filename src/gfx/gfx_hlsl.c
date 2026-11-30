@@ -560,12 +560,12 @@ static void hgt_expr(char* out, size_t n, const char* coord)
 }
 
 /* VanaCore's parallax (GfxFsKey.pom): stage 0's coordinates walked into stage 6's height map along the view ray, the stones'
- * tops at the surface and the joints carved below it (pom thousandths of the texture's width deep), so what stands nearer
+ * tops at the surface and the joints carved below it (u.fogcolor.w of the texture's width deep), so what stands nearer
  * hides what is behind it; the coordinates the draw then reads (vin.t0) are where the ray met the stone. With pom_shadow, a
  * few steps from there toward the sun (sun: u.tfactor for the game's own shaders, the directional light for the lit pixel
  * function) find whether a nearer stone shades it (nm_shadow).
  * T and B are the cotangent frame emit_normal_map builds (the coordinates' gradients times |det|) */
-static void emit_pom(Sb* b, int pom, const char* sun)
+static void emit_pom(Sb* b, const char* sun)
 {
     char h0[160], h1[160], h2[160], h3[160];
     hgt_expr(h0, sizeof h0, "pc");
@@ -577,7 +577,7 @@ static void emit_pom(Sb* b, int pom, const char* sun)
                  "      float3 V = normalize(-pe);\n"
                  "      float vn = dot(V, Ng);\n"
                  "      if (vn > 0.03) {\n"
-                 "        float Dw = %.4f / max(length(Tg), 1e-12);\n"
+                 "        float Dw = u.fogcolor.w / max(length(Tg), 1e-12);\n"
                  "        float2 dO = -float2(dot(Tg, V), dot(Bg, V)) / max(vn, 0.2) * Dw;\n"
                  "        float ns = lerp(28.0, 8.0, vn);\n"
                  "        float st = 1.0 / ns;\n"
@@ -590,7 +590,7 @@ static void emit_pom(Sb* b, int pom, const char* sun)
                  "        float w = saturate(aft / min(aft - bef, -1e-5));\n"
                  "        float2 ph = lerp(pc, pp, w);\n"
                  "        float dh = lerp(ld, ld - st, w);\n",
-        pom / 1000.0, h0, h1, h2);
+        h0, h1, h2);
     if (sun)
         sb_printf(b, "        float3 Ls = normalize(%s);\n"
                      "        float ln = dot(Ls, Ng);\n"
@@ -631,7 +631,7 @@ static void emit_normal_map(Sb* b, int nmap, int pom, const char* sun)
               g_hlsl_uvrect ? "g_uvr_d1" : "ddx(uv)", g_hlsl_uvrect ? "g_uvr_d2" : "ddy(uv)");
     if (pom)
     {
-        emit_pom(b, pom, sun);
+        emit_pom(b, sun);
 #ifdef VANACORE
         if (gfx_hlsl_d3d11)
             sb_printf(b, g_hlsl_uvrect ? "    nmv = tx2_7.SampleGrad(smp_7, uvr_w(uv), du1, du2);\n" : "    nmv = tx2_7.SampleGrad(smp_7, uv, du1, du2);\n");

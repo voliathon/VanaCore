@@ -3522,7 +3522,7 @@ static void prewarm_pipelines(void)
         ok = ok && fread(&nps, 4, 1, f) == 1 && nps <= 65536;
         if (ok && nps)
             ps = (uint32_t*)malloc(4u * nps), ok = fread(ps, 4, nps, f) == nps;
-        if (ok)
+        if (ok && k.lib.fs.pom <= 1) /* (over 1: a depth of its own, as the key had it before 2026-11-30: the same functions as 1) */
             queue_job(&k, vs, nvs, ps, nps, 0, 1), n++;
         free(vs);
         free(ps);
@@ -3636,7 +3636,7 @@ static ID3D12PipelineState* pipeline(const GfxDraw* d, GfxTex* ds)
     /* the normal map bends the lit pixel function's normal: nothing to bend without it. The game's own shaders (a vertex shader and
      * a pixel shader) are lit again by it instead, from the vertex shader's clip-space position (gfx_hlsl.c emit_normal_relight) */
     gfx_nmap_key(&k.lib.vs, &k.lib.fs, g_fxs.normalmap, g_fxs.normalmap_view); /* (Stone Relief's paving's lit with normalmap off: gfx_pom.h) */
-    gfx_pom_key(&k.lib.fs, g_fxs.pom, g_fxs.pom_depth, g_fxs.pom_shadow); /* the parallax, with the map (gfx_pom.h) */
+    gfx_pom_key(&k.lib.fs, g_fxs.pom, g_fxs.pom_shadow); /* the parallax, with the map (gfx_pom.h) */
     if (g_nout && k.lib.fs.nmap) /* the detail pass: the bent normal and z into the detail target, tested against the scene's depth */
     {
         k.lib.fs.nmap = k.lib.fs.nmap == 3 ? 5 : 4, k.lib.fs.pom = k.lib.fs.pom_shadow = 0; /* (5: the maps' Y turned over, as lit) */
@@ -4359,8 +4359,8 @@ static void draw_encode(const GfxDraw* d)
     if (!u.cpu)
         return;
     memcpy(u.cpu, &d->u, need);
-    if (d->fs.nmap) /* the normal maps' strength, in the fog density's neighbour */
-        ((GfxU*)u.cpu)->params2[1] = g_fxs.normalmap_strength;
+    if (d->fs.nmap) /* the normal maps' strength and the parallax's depth (gfx_pom.h) */
+        gfx_nmap_u((GfxU*)u.cpu, g_fxs.normalmap_strength, g_fxs.pom_depth);
     ID3D12GraphicsCommandList_SetGraphicsRootConstantBufferView(l, ROOT_U, u.gpu);
 #ifdef VANACORE
     if (g_enc_take)

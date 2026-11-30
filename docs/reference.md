@@ -401,7 +401,7 @@ In `[graphics.effects]` (xi-on-mac's `fx.txt` keys; each 0 turns that effect off
 |-----|---------|--------|
 | `ao` | 0.8 | Ambient occlusion's strength |
 | `pom` | 1 | Stone Relief's parallax (with `[graphics] relief=1`; the Stone Relief panel's **Depth**): a texture pack's height maps (`.h.dds`) make the paving's stones stand up and hide what is behind them. `0` leaves the paving flat, lit by its normal maps |
-| `pom_depth` | 0.02 | How deep the joints are, as a share of the texture's width |
+| `pom_depth` | 0.02 | How deep the joints are, as a share of the texture's width (0 to 0.255) |
 | `pom_shadow` | 1 | The stones shading one another from the sun, a few steps toward it |
 | `radius` | 2.0 | Its thickness (its reach), in world units. **Thickness** |
 | `ao_chars` | 1.0 | How much of the occlusion's strength characters take, against the world: 1 the same, 0 none, 2 twice as much. Their pixels are told from the world exactly, by the stencil their draws mark (DirectX 12). /vana > Graphics > Ambient occlusion > **Characters Strength** |

@@ -1913,7 +1913,7 @@ static void draw_main(const GfxDraw* d)
     if (g_fxs.fx != 0.0f && g_fxs.light != 0.0f && d->vs.lighting && !d->vs.rhw && !d->vs.prog && !d->vs.flat)
         k.vs.pixel = g_fxs.light >= 2.0f ? 2 : 1; /* 1: the sun per pixel, the game's torches per vertex */
     gfx_nmap_key(&k.vs, &k.fs, g_fxs.normalmap, g_fxs.normalmap_view); /* as Direct3D 12 has them, no detail pass (gfx_pom.h) */
-    gfx_pom_key(&k.fs, g_fxs.pom, g_fxs.pom_depth, g_fxs.pom_shadow);
+    gfx_pom_key(&k.fs, g_fxs.pom, g_fxs.pom_shadow);
     Shaders* sh = shaders_for(&k, d->vs_tokens, d->ps_tokens);
     if (!sh && k.vs.pixel)
     {
@@ -2073,8 +2073,8 @@ static void draw_main(const GfxDraw* d)
     uint32_t uoff = 0;
     const GfxU* du = &d->u;
     GfxU un;
-    if (k.fs.nmap) /* the normal maps' strength, in the fog density's neighbour (as gfx_d3d12.c has it) */
-        memcpy(&un, &d->u, need), un.params2[1] = g_fxs.normalmap_strength, du = &un;
+    if (k.fs.nmap) /* the normal maps' strength and the parallax's depth (gfx_pom.h) */
+        memcpy(&un, &d->u, need), gfx_nmap_u(&un, g_fxs.normalmap_strength, g_fxs.pom_depth), du = &un;
     GfxU* cu; /* its uniforms kept in memory too, as drawn (caster_with_u) */
     rec = caster_with_u(rec, need, &cu);
     if (rec)

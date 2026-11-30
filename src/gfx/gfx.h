@@ -177,8 +177,8 @@ typedef struct GfxFsKey
                    * the wet ground (gfx_hlsl_rain.h emit_rain_fs) */
     uint8_t pom;  /* VanaCore's parallax (gfx_hlsl.c emit_pom), with a normal map (nmap 1 to 3): stage 6 holds stage 0's height map
                    * (the height in its alpha, 1 the top) and stage 0's coordinates are walked into it along the view, so stones
-                   * stand up and hide what is behind them. d3d8.c sets 1 where there is a map; the back end makes it the depth in
-                   * thousandths of the texture's width ([graphics.effects] pom, pom_depth), or 0 */
+                   * stand up and hide what is behind them. d3d8.c sets 1 where there is a map; the back end makes it 0 with
+                   * [graphics.effects] pom off. The depth (pom_depth) is u.fogcolor.w (gfx_pom.h gfx_nmap_u) */
     uint8_t pom_shadow; /* ... and the stones shade what is behind them from the sun (the game's own shaders: u.tfactor toward it) */
     uint8_t uvrect; /* VanaCore's world-laid paving in one rectangle of an atlas (d3d8_kerb.h uvw_*): n, the first coordinate slot
                      * the draw leaves unused - vin.t<n> the world's coordinates in repeats of the rectangle (xy) and its corner
@@ -226,7 +226,7 @@ typedef struct GfxU
     float params[4];  /* material power, alpha ref (0..255), fog start, fog end */
     float ambient[4]; /* D3DRS_AMBIENT */
     float tfactor[4];
-    float fogcolor[4];
+    float fogcolor[4]; /* (a normal-mapped draw's w: the parallax's depth, gfx_pom.h gfx_nmap_u) */
     float params2[4]; /* fog density */
     float vp[4];      /* viewport x, y, width, height: the XYZRHW mapping */
     int32_t vofs, pad0[3];

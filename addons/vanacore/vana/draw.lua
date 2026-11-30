@@ -780,13 +780,18 @@ end
 
 -- A slider. `opts`: text (the value as shown), reset (a reset icon before the track, lit when `can_reset`), marks
 -- ({ { value, name }, ... } under the track), alpha, width (the whole, SLIDER_W unless given) and value_w (the value's
--- column, 48 unless given). Returns value, changed (while dragged), released (the drag ended), value_clicked (the
+-- column, 48 unless given), curve (the power its value goes up by along the track: 2 gives the low end more of it; straight
+-- unless given). Returns value, changed (while dragged), released (the drag ended), value_clicked (the
 -- value's text pressed: a typed number), reset_clicked.
 function M.slider(id, x, cy, value, min, max, step, enabled, opts)
     opts = opts or {}
     local dl = imgui.GetWindowDrawList()
     local alpha = (enabled and 1 or 0.4) * (opts.alpha or 1)
     local changed, released, value_clicked, reset_clicked = false, false, false, false
+    local curve = opts.curve or 1
+    local function along(v) -- where a value is on the track, 0 to 1
+        return math.max(0, math.min(1, (v - min) / (max - min))) ^ (1 / curve)
+    end
     if opts.reset then
         reset_clicked = M.reset_icon(id .. '.reset', x, cy, opts.can_reset, enabled, opts.alpha)
         x = x + S(M.RESET_W)
@@ -798,10 +803,12 @@ function M.slider(id, x, cy, value, min, max, step, enabled, opts)
     -- past it) is the slider's and not the window's background (a press there dragged the window)
     local hovered, _, active = hit(id, x - S(4), cy - h / 2, track_w + S(4) + S(8), h)
     local was_active = M.st.sliding == id
+    local held = nil -- (a curved one's knob goes with the mouse while it's held: its low values' steps are far apart on the track)
     if active and enabled then
         local mx = imgui.GetMousePos()
         local f = math.max(0, math.min(1, (mx - x) / track_w))
-        local v = min + (max - min) * f
+        held = opts.curve ~= nil and f or nil
+        local v = min + (max - min) * f ^ curve
         if step and step > 0 then
             v = math.floor((v - min) / step + 0.5) * step + min
         end
@@ -815,8 +822,7 @@ function M.slider(id, x, cy, value, min, max, step, enabled, opts)
         M.st.sliding = nil
         released = true
     end
-    local f = (value - min) / (max - min)
-    f = math.max(0, math.min(1, f))
+    local f = held or along(value)
     local th = S(4)
     fill(dl, x, cy - th / 2, track_w, th, P.off, th / 2, 0, alpha)
     if f > 0 then
@@ -826,8 +832,7 @@ function M.slider(id, x, cy, value, min, max, step, enabled, opts)
         -- a tick at each mark; its name under it when it doesn't run into the one before
         local last_right = -1
         for _, mark in ipairs(opts.marks) do
-            local mf = math.max(0, math.min(1, (mark[1] - min) / (max - min)))
-            local mx = x + track_w * mf
+            local mx = x + track_w * along(mark[1])
             M.vline(dl, mx, cy + S(4), cy + S(7), P.faint, alpha)
             local tw = measure(mark[2], fonts.text, SMALL - 2.5)
             local tx = math.max(x, math.min(x + track_w - tw, mx - tw / 2))

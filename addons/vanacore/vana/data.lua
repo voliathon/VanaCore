@@ -112,6 +112,9 @@ local function header(text) return { kind = 'header', text = text } end
 -- A slider that takes any number typed into its value box, beyond the slider's ends (the slider then shows its end); `low` and
 -- `high`, when given, are as far as the setting itself goes (what VanaCore reads from vanacore.ini)
 local function free(row, low, high) row.free = true; row.low = low; row.high = high; return row end
+-- A slider with more of its track for its low values (draw.lua M.slider's curve: the power its value goes up by along it), and
+-- that track longer than the rest, `wide` across with its value
+function M.curved(row, curve, wide) row.curve = curve; row.wide = wide; return row end
 -- A slider's value as its digits need, no zeros after the point (6.25, 5, 10)
 local function trimmed(row) row.format = function (v) return (string.format('%.2f', v):gsub('0+$', ''):gsub('%.$', '')) end; return row end
 -- A slider shown in other units than vanacore.ini keeps it in: shown = kept * a + b (Mass Grass's Range in tens of yalms, its
@@ -5035,7 +5038,7 @@ local TABS = {
                 callout('In development', 'Its textures are a download from VanaStore (Downloads), and show after a restart. Towns and some dungeons so far; expect it to change.', 'warning'),
                 needs_dx(status('Textures', function () return M.relief_status and M.relief_status() or '?' end)),
                 needs_dx(toggle('Depth', FX, 'pom', true)), -- (its normal maps are its own: lit with Normals off, gfx_pom.h gfx_nmap_lit)
-                needs_dx(slider('How deep', FX, 'pom_depth', 0.02, 0.005, 0.05, 0.005, '%.3f')),
+                needs_dx(M.curved(slider('How deep', FX, 'pom_depth', 0.02, 0.001, 0.05, 0.0001, '%.4f'), 2, 400)),
                 needs_dx(toggle('Stones shade each other', FX, 'pom_shadow', true)),
                 -- True Sky (src/gfx/sky.c, gfx_d3d12_sky.h): VanaCore's sky in place of the game's dome, with its own clouds moving
                 -- with the wind, as many and as dark as the weather makes them; Direct3D 12 alone. Shown on the Mods page (vana.lua

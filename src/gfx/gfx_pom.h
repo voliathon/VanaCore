@@ -3,18 +3,25 @@
 #pragma once
 
 /* the parallax on a draw's key (gfx_hlsl.c emit_pom): only with its normal map lit (nmap 1-3) and [graphics.effects] pom on (the default: it is drawn only on
- * Stone Relief's paving, with [graphics] relief on);
- * its depth in thousandths of the texture's width (pom_depth), and the stones' shade from the sun (pom_shadow) */
-static inline void gfx_pom_key(GfxFsKey* fs, float pom, float depth, float shadow)
+ * Stone Relief's paving, with [graphics] relief on), and the stones' shade from the sun (pom_shadow). Its depth is a uniform
+ * (gfx_nmap_u): in the key, each depth the slider passed was pipelines of its own, the paving flat while they built */
+static inline void gfx_pom_key(GfxFsKey* fs, float pom, float shadow)
 {
     if (fs->nmap < 1 || fs->nmap > 3 || !fs->pom || pom < 0.5f)
     {
         fs->pom = fs->pom_shadow = 0;
         return;
     }
-    const float dp = depth * 1000.0f + 0.5f;
-    fs->pom = (uint8_t)(dp < 1.0f ? 1.0f : dp > 255.0f ? 255.0f : dp);
+    fs->pom = 1;
     fs->pom_shadow = shadow >= 0.5f;
+}
+
+/* what a normal-mapped draw's functions read of the settings, in its uniforms as they're put in: the maps' strength in the fog
+ * density's neighbour, the parallax's depth (pom_depth, a share of the texture's width) in the fog colour's alpha (not read) */
+static inline void gfx_nmap_u(GfxU* u, float strength, float depth)
+{
+    u->params2[1] = strength;
+    u->fogcolor[3] = depth < 0.0f ? 0.0f : depth > 0.255f ? 0.255f : depth;
 }
 
 /* a draw's normal map is lit: with [graphics.effects] normalmap on (the Normals panel), or as Stone Relief's own paving whatever
