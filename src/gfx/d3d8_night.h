@@ -1,5 +1,5 @@
-/* The world's light through the Vana'diel night ([graphics.effects] night), brighter (night_bright, indoor_bright: d3d8_brighten)
- * and its least ambient (ambient_force): night_light, on each lit draw of the world's scene.
+/* The world's light through the Vana'diel night ([graphics.effects] night), brighter or darker (night_bright, indoor_bright,
+ * indoor_dark: d3d8_brighten) and its least ambient (ambient_force): night_light, on each lit draw of the world's scene.
  * d3d8.c includes this just after character_light, after g_gfx_night, d3d8_night, obj, g_dev, g_scene and surface_gpu, whose
  * names it uses. It is no file of its own. */
 #pragma once
@@ -14,7 +14,9 @@
  * ambient (the shadows' share of the light, sun_direct) stays the game's. The moonlight's colour is laid last (night_moon).
  * The other way, brighter (d3d8_sun.c d3d8_brighten): night_bright the moon's light raised as strong as a sun's (its General
  * lighting, night_bright_ambient, the ambient), day_bright the sun's by day, indoor_bright the ambient and the zone's fixed light
- * indoors; the lamps' lights left. With night on as well, both apply. ambient_force (g_gfx_ambient_force, 0 to 1) last: the draw's ambient raised, each
+ * indoors; the lamps' lights left. With night on as well, both apply. indoor_dark (Dark interiors) goes the same way as night,
+ * over the indoors instead of the night: the ambient to 1 - 0.85 x it and the zone's fixed light to 1 - 0.5 x it, so what lights
+ * a cave or a dungeon is its lamps and torches, whose own lights this leaves whole. ambient_force (g_gfx_ambient_force, 0 to 1) last: the draw's ambient raised, each
  * channel by the same amount, until its brightest is at least that (its tint kept), by day and night, indoors and out -
  * Windower's game_forceambientlight, Ashita's /ambient, which put a fixed ambient on everything the game lights, so dark places
  * show; at 1 the vertex colours are lit full */

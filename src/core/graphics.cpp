@@ -95,7 +95,7 @@ constexpr const char* kEffectKeys[] = {"ao", "tex_sharp",      "radius",      "g
                                        "midtones", "whites", "rolloff", "light_tint", "hue",
                                        "clarity", "elight", "elight_radius", "elight_warp", "elight_lantern", "elight_dim", "elight_actor",
                                        "ao_quality", "ao_chars", "ao_soft_chars", "sun_rings", "sun_ring_spacing", "sun_detail", "sun_far_hold", "sun_near_hold", "sun_roll", "sun_plants", "sun_plants_still", "sun_fade", "normalmap", "normalmap_strength", "normalmap_view", "normalmap_refl", "normalmap_fx", "pom", "pom_depth", "pom_shadow",
-                                       "moon_size", "moon_brightness", "night", "night_moon", "night_bright", "night_bright_ambient", "day_bright", "indoor_bright", "ambient_force", "day_night_warmth", "player_light", "player_light_radius", "player_light_warm", "player_light_day", "textbatch", "batch"};
+                                       "moon_size", "moon_brightness", "night", "night_moon", "night_bright", "night_bright_ambient", "day_bright", "indoor_bright", "indoor_dark", "ambient_force", "day_night_warmth", "player_light", "player_light_radius", "player_light_warm", "player_light_day", "textbatch", "batch"};
 
 std::wstring g_ini;
 std::wstring g_dir;          // VanaCore.exe's folder: relative paths start here

@@ -721,9 +721,11 @@ extern float g_gfx_moon_size, g_gfx_moon_bright;
  * renderer (gfx_fx_set, gfx_dispatch.c); night_bright, 0 to 3 (0 off), how much brighter instead (the moon's light raised) */
 extern float g_gfx_night, g_gfx_night_bright;
 /* [graphics.effects] indoor_bright, 0 to 5 (0 off): how much brighter the world's light is indoors (the ambient and the zone's
- * fixed light raised: d3d8_night.h night_light); ambient_force, 0 to 1 (0 off): the least ambient light every lit draw of the
- * world has, day and night, indoors and out (Windower's game_forceambientlight, Ashita's /ambient) */
-extern float g_gfx_indoor_bright, g_gfx_ambient_force;
+ * fixed light raised: d3d8_night.h night_light); indoor_dark, 0 to 1 (0 off), the other way, Dark interiors: the same two lowered
+ * instead, so a cave or dungeon is lit by its lamps and torches (their own lights are left) rather than by the zone's own glow;
+ * ambient_force, 0 to 1 (0 off): the least ambient light every lit draw of the world has, day and night, indoors and out
+ * (Windower's game_forceambientlight, Ashita's /ambient) */
+extern float g_gfx_indoor_bright, g_gfx_indoor_dark, g_gfx_ambient_force;
 /* [graphics.effects] night_bright_ambient, 0 to 3 (0 off): Bright night's General lighting, the night's ambient raised (night_bright
  * itself raises the moon's light: d3d8_sun.c d3d8_brighten); with night_bright's switch (graphics.cpp) */
 extern float g_gfx_night_bright_ambient;

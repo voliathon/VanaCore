@@ -414,7 +414,7 @@ int gfx_wait_progress(unsigned bit, unsigned* done, unsigned* total) { return g_
 int gfx_wait_step(unsigned bit, char* words, int size) { return g_backend->wait_step(bit, words, size); }
 float g_gfx_moon_size = 1.0f, g_gfx_moon_bright = 1.0f;
 float g_gfx_night = 0.0f, g_gfx_night_bright = 0.0f;
-float g_gfx_indoor_bright = 0.0f, g_gfx_ambient_force = 0.0f, g_gfx_night_bright_ambient = 0.0f;
+float g_gfx_indoor_bright = 0.0f, g_gfx_indoor_dark = 0.0f, g_gfx_ambient_force = 0.0f, g_gfx_night_bright_ambient = 0.0f;
 float g_gfx_day_bright = 0.0f;
 
 /* (the moon's two settings and night are the draw preparation's, d3d8.c moon_adjust and night_light, and textbatch is this
@@ -504,6 +504,8 @@ void gfx_fx_set(const char* key, float v)
         g_gfx_day_bright = v == v ? fminf(fmaxf(v, 0.0f), 3.0f) : 0.0f;
     else if (!strcmp(key, "indoor_bright"))
         g_gfx_indoor_bright = v == v ? fminf(fmaxf(v, 0.0f), 5.0f) : 0.0f;
+    else if (!strcmp(key, "indoor_dark"))
+        g_gfx_indoor_dark = v == v ? fminf(fmaxf(v, 0.0f), 1.0f) : 0.0f;
     else if (!strcmp(key, "ambient_force"))
         g_gfx_ambient_force = v == v ? fminf(fmaxf(v, 0.0f), 1.0f) : 0.0f;
     else if (!strcmp(key, "textbatch"))

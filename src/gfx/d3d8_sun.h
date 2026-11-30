@@ -16,10 +16,10 @@ int d3d8_sun_world(float dir[3], float color[4]);
 /* How far into the Vana'diel night it is, outdoors, 0 by day to 1 ([graphics.effects] night: d3d8.c night_light), as the last
  * d3d8_sun_pick eased it */
 float d3d8_night(void);
-/* Indoors, 0 to 1 ([graphics.effects] indoor_bright: d3d8_night.h night_light): a Mog House, a zone lit by a fixed light alone (its
- * DAT, or its sun not moving with the clock for 10 seconds), as the last d3d8_sun_pick eased it */
+/* Indoors, 0 to 1 ([graphics.effects] indoor_bright and indoor_dark: d3d8_night.h night_light): a Mog House, a zone lit by a fixed
+ * light alone (its DAT, or its sun not moving with the clock for 10 seconds), as the last d3d8_sun_pick eased it */
 float d3d8_inside(void);
 /* The world's lit draws' light raised by night_bright, night_bright_ambient (through the night), day_bright (through the sun's
- * hours) and indoor_bright (indoors): kd the directional lights' factor, ka the ambient's, 1 each for none (d3d8_night.h
- * night_light; GfxScene.brighten for sun_direct) */
+ * hours) and indoor_bright (indoors), and lowered by indoor_dark (indoors): kd the directional lights' factor, ka the ambient's,
+ * 1 each for none (d3d8_night.h night_light; GfxScene.brighten for sun_direct, which takes the raising alone) */
 void d3d8_brighten(float* kd, float* ka);

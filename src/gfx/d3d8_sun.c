@@ -205,7 +205,12 @@ float d3d8_inside(void)
  * 1.06, its ambient 0.24 already about the day's share of it (0.38 to 1.06) - so slopes and walls the moon faces stand out from
  * those it doesn't, and the moon's shadows (sun_direct, GfxScene.brighten) come in as the sun's do. The ambient, which lit
  * everything the same and washed it out, only by night_bright_ambient (General lighting): 1 + 0.75 x it. indoor_bright: the
- * ambient to 1 + 0.75 x it and the zone's fixed light to 1 + 0.5 x it, indoors (d3d8_inside). day_bright (Sun strength): the
+ * ambient to 1 + 0.75 x it and the zone's fixed light to 1 + 0.5 x it, indoors (d3d8_inside). indoor_dark (Dark interiors) is
+ * the other way, over the same indoors: the ambient to 1 - 0.85 x it and the zone's fixed light to 1 - 0.5 x it, so a cave or a
+ * dungeon goes near black between its lamps - the lamps' and torches' own lights (point and spot) are left whole by night_light,
+ * so their pools stay as bright and are all that lights the place. Both apply if both are set. Its darkening doesn't reach
+ * sun_direct: GfxScene.brighten goes below 0 and gfx_shared.c holds it at 0, as the night's own darkening is held.
+ * day_bright (Sun strength): the
  * sun's light to 1 + day_bright through its hours outdoors (g_day) - Batallia's 1.06 to 2.12 at 1 over an ambient of 0.38 left as
  * it is, so what faces the sun reaches full light sooner and the shade stays where it was; the lit colour is clamped at full
  * (gfx_hlsl.c emit_lighting), so past that a face is as bright as its texture gets. kd the directional lights' factor, ka the
@@ -213,9 +218,9 @@ float d3d8_inside(void)
 void d3d8_brighten(float* kd, float* ka)
 {
     const float moon = g_gfx_night_bright * g_night, general = g_gfx_night_bright_ambient * g_night;
-    const float in = g_gfx_indoor_bright * g_inside;
-    *kd = (1.0f + 2.5f * moon) * (1.0f + 0.5f * in) * (1.0f + g_gfx_day_bright * g_day) * g_turn;
-    *ka = (1.0f + 0.75f * general) * (1.0f + 0.75f * in);
+    const float in = g_gfx_indoor_bright * g_inside, dark = g_gfx_indoor_dark * g_inside;
+    *kd = (1.0f + 2.5f * moon) * (1.0f + 0.5f * in) * (1.0f - 0.5f * dark) * (1.0f + g_gfx_day_bright * g_day) * g_turn;
+    *ka = (1.0f + 0.75f * general) * (1.0f + 0.75f * in) * (1.0f - 0.85f * dark);
 }
 
 /* 1 through the moon's hours (clock_body: the sun from 06:00 to 18:00), outdoors: the shadows' night settings (gfx_sun_hours). A

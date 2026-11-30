@@ -2309,7 +2309,10 @@ TIPS.rows = {
         .. '1 doubles it; higher blows the sunlit places out to full brightness. Lower Bloom\'s threshold as well for a blown-out look.',
     ['graphics.effects.indoor_bright'] = 'How much brighter indoor zones are: Mog Houses, caves, dungeons and other zones with no sun in the sky. '
         .. 'Outdoor zones are left as they are. 0 is off. Only works in zones the game counts as indoors.',
-    ['graphics.effects.player_light'] = 'How bright the light round you is at night. Needs Dark night on.',
+    ['graphics.effects.indoor_dark'] = 'How dark indoor zones get: caves, dungeons, Mog Houses and other zones with no sun in the sky. '
+        .. 'Lamps, torches and fires keep their own light, so they light the place instead. 0 is off, 1 the darkest. '
+        .. 'Outdoor zones are left as they are.',
+    ['graphics.effects.player_light'] ='How bright the light round you is at night. Needs Dark night on.',
     ['graphics.effects.player_light_radius'] = 'How wide the pool of light round you is.',
     ['graphics.effects.player_light_warm'] = 'The light\'s colour: 0 is white, 1 a torch\'s orange.',
     ['graphics.effects.player_light_day'] = 'By day, how much darker the world round the pool is, so the light still shows. 0 is no pool by day.',
@@ -4592,6 +4595,11 @@ local TABS = {
                 -- fixed light alone (caves, dungeons, rooms), or one whose sun hasn't moved 10 s after zoning in; lamps and effects left.
                 -- Up here with no heading or switch too (2026-11-24)
                 M.unswitched(slider('Indoor Brightness', FX, 'indoor_bright', 0, 0, 5, 0.05), 'indoor_bright'),
+                -- and the other way (2026-11-30): the same two lowered instead, so a cave or dungeon is lit by its lamps and
+                -- torches (their own lights are left whole) rather than by the zone's own glow. No heading or switch, and no
+                -- M.unswitched either: that clears a leftover <key>.enabled=0 from when a row had a switch, and this key
+                -- never had one
+                slider('Dark Interiors', FX, 'indoor_dark', 0, 0, 1, 0.05),
                 -- the light on players, NPCs and monsters (VanaCore's renderer): they come up out of the dark, the zone stays as it is.
                 -- Under these since 2026-11-24 (they were the Characters sub-panel's rows)
                 needs_dx(free(slider('Character brightness', 'graphics', 'characters.brightness', 1, 0.5, 3, 0.05, '%.2f'), 0, 10)),
@@ -7521,6 +7529,7 @@ local layers = {
         { 'Dark night', FX, 'night' },
         { 'Bright night', FX, 'night_bright' },
         { 'Indoor light', FX, 'indoor_bright', value = { off = 0, on = 1 } },
+        { 'Dark interiors', FX, 'indoor_dark', value = { off = 0, on = 0.6 } },
         { 'Player light', FX, 'player_light' },
         { 'Temperature', FX, 'day_night_warmth', value = { off = 0, on = 1 } },
         -- a slider, not a switch: off is the game's 1x, the level it had kept ([vana] layers.value.<id>) for on
