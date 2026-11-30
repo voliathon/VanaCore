@@ -569,10 +569,20 @@ the reason (trustme loads; its login-campaign cipher fetch, which wraps its own 
 - **`windower.ffxi`**: `get_player`, `get_party`, `get_party_info`, `get_info`,
   `get_mob_by_target` (`t`, `st`, `me`, `pet`, `p0`–`p5`, `a10`–`a25`), `get_mob_by_index`,
   `get_mob_by_id`, `get_mob_by_name` and `get_mob_array`, in Windower's table shapes.
+  `get_mob_list([name])` is the client's own list of every mob and NPC the zone has, `{ [index] = name }`,
+  built when the zone loads from the zone's own file: it names the ones no entity is loaded for, which is
+  what widescan and superwarp's menus read. Found by pattern (the list and its count, 32 bytes an entry);
+  empty where the pattern misses.
+  `drop_item`, `lot_item`, `pass_item`, `wide_scan_track_index` and `wide_scan_stop_tracking` send the
+  packets the game sends (0x028, 0x041, 0x042, 0x0F5); `toggle_walk` writes the player's own walk flag.
   `get_abilities`, `get_spells`, `get_key_items`, `get_ability_recasts`, `get_spell_recasts` and
   `get_items` read the game's own data: the abilities' bits are packet 0xAC's (weapon skills, job
   abilities, pet commands and traits, 512, 512, 512 and 256 of them; Windower's ids are the bit,
   the bit less 512, and the bit less 1536 for traits).
+- **`windower.get_camera`**: the scene's camera this frame from `vana.world.camera()` (the Direct3D view and
+  projection the game drew with), as Windower's table: `matrix`, `matrix_inverse` and `projection_matrix`
+  (four rows of four), `x`/`y`/`z` and the `orientation_*` quaternion, `aspect`, `fov_v`, `fov_h`, `valid`.
+  `valid` is false with identity matrices at the title screen and while a zone loads.
 - **Primitives** (`windower.prim.*`, which Windower's `images` library drives) are VanaCore boxes:
   a rectangle of its colour, or with a texture the picture tinted by its colour (its opacity
   drawn with it), fit to the texture or at its size, repeated across it.
