@@ -2888,10 +2888,12 @@ static int pack_streams(GfxDraw* d, uint32_t first, uint32_t count)
 
 /* The keys and uniforms for the current state; 0 when the state cannot be drawn. */
 /* The moon, for [graphics.effects] moon_size and moon_brightness. FFXI places its sun and moon from the camera, each a model
- * made once and drawn blended, unfogged and without writing depth, in a view with no translation (XiArea::SetSunMoonTime: the
- * sun 900 units from the eye, the moon 1000). Taken here by that distance: one draw of the sky's layers nearer than a world
- * but not an effect (camera_effect's 500). Its model is centred on its world matrix's translation, so scaling the matrix's
- * axes grows it where it stands; the brightness goes into the texture factor the sky's blending reads. */
+ * made once and drawn blended, unfogged and without writing depth, in a view with no translation (XiArea::SetSunMoonTime): the
+ * moon 900 units from the eye, its disc and the phase's lit part over it, the sun 1000 (La Theine at 19:45, 2026-11-30: the body
+ * ahead, where the game laid the moon's glow, was at 899 and the one under the ground at 1001; they were taken the other way
+ * round till then, and these settings were the sun's). Taken here by that distance: not an effect (camera_effect's 500). Its
+ * models are centred on their world matrix's translation, so scaling the matrix's axes grows them where they stand; the
+ * brightness goes into the texture factor the sky's blending reads. */
 static void moon_adjust(GfxDraw* d, const State* s)
 {
     if (g_gfx_moon_size == 1.0f && g_gfx_moon_bright == 1.0f)
@@ -2903,7 +2905,7 @@ static void moon_adjust(GfxDraw* d, const State* s)
         return;
     const float* W = s->xf[24];
     const float r2 = W[12] * W[12] + W[13] * W[13] + W[14] * W[14];
-    if (r2 < 950.0f * 950.0f || r2 > 1050.0f * 1050.0f)
+    if (r2 < 850.0f * 850.0f || r2 > 950.0f * 950.0f)
         return;
     if (g_gfx_moon_size != 1.0f)
     {
