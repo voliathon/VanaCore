@@ -1054,14 +1054,14 @@ void addon_link(Addon& addon)
 // exec <name> <lua>, info <name>, link <name>.
 bool is_required(std::string_view name, bool plugin); // below, with the scripts
 
-// The addons that load at start without a boot.txt line: VanaCore's window (/vana), which [addons] vana=0 switches off
-// (default 1); the key binds window (keybinds), which is always on: /addon unload leaves it alone (reload works); and
-// VanaStore (vanastore), the addon store, which [addons] vanastore=0 switches off like /vana. VanaStore isn't in this
+// The addons that load at start without a boot.txt line: VanaCore's window (/vana), which is always on: /addon unload
+// leaves it alone (reload works); the key binds window (keybinds), which [addons] keybinds=0 switches off (default 1); and
+// VanaStore (vanastore), the addon store, which [addons] vanastore=0 switches off the same way. VanaStore isn't in this
 // repository: CatsAndBoats/cexi-addons publishes it into the launcher's VanaCore build (addons\vanacore\vanastore), and
 // an install without it skips it. Every other one, freecam and loadscreen too, is boot.txt's like any addon: the
 // default boot.txt loads them for a new install, and nothing adds them to an existing one (they're on once switched on).
 constexpr const char* kOwnDefaults[] = {"vana", "keybinds", "vanastore"};
-constexpr const char* kOwnAlwaysOn[] = {"keybinds"};
+constexpr const char* kOwnAlwaysOn[] = {"vana"};
 
 bool is_own_default(std::string_view name)
 {
@@ -1124,7 +1124,7 @@ void persist_boot(const std::string& name, bool on, bool plugin = false)
 {
     if (!plugin && is_always_on(name))
         return;
-    // VanaCore's window and VanaStore load by themselves at start, unless switched off: [addons] <name>=0 remembers
+    // the key binds window and VanaStore load by themselves at start, unless switched off: [addons] <name>=0 remembers
     // that. Off also takes out a boot.txt line from before (VanaStore switched on before it loaded by itself), which
     // would load it again at login
     if (!plugin && is_own_default(name)) {
@@ -1213,7 +1213,7 @@ void persist_boot(const std::string& name, bool on, bool plugin = false)
         say(name + (on ? " is in scripts\\" + boot + ": it loads at the next start" : " is out of scripts\\" + boot));
 }
 
-// /addon unload of CatsEyeXI's required addon or keybinds (always on), said so; and an old boot.txt line loading one that
+// /addon unload of CatsEyeXI's required addon or vana (always on), said so; and an old boot.txt line loading one that
 // loaded at start already (keybinds; vanastore, switched on before it loaded by itself), without a word. True: leave
 // `name` as it is.
 bool stays_as_is(const std::string& action, const std::string& name, bool loaded, bool typed)
@@ -3129,8 +3129,8 @@ void on_frame()
     }
     if (!g_booted) {
         g_booted = true;
-        // VanaCore's own window (/vana) and VanaStore, unless switched off ([addons] vana=0, vanastore=0; one whose
-        // folder isn't there is skipped), and keybinds, always, before what boot.txt loads
+        // VanaCore's own window (/vana), always, then keybinds and VanaStore, unless switched off ([addons] keybinds=0,
+        // vanastore=0; one whose folder isn't there is skipped), before what boot.txt loads
         std::string display;
         for (const char* name : kOwnDefaults) {
             const std::wstring key(name, name + strlen(name));

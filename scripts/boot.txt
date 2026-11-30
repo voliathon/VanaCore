@@ -27,6 +27,6 @@
 # /addon load distanceplus
 # /addon load tparty
 
-# VanaCore's own addons (keybinds and the /vana window are always loaded)
+# VanaCore's own addons (the /vana window, keybinds and VanaStore load by themselves)
 /addon load freecam vanacore
 /addon load loadscreen vanacore

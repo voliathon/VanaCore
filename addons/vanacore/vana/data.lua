@@ -1141,9 +1141,9 @@ local function extension_rows(what)
     if loaded == nil then
         return { header(plural), note("This VanaCore can't say what is loaded: update it.") }
     end
-    -- first in their list whatever the name; keybinds (always on) and the ones CatsEyeXI requires have no switch
+    -- first in their list whatever the name; vana (always on) and the ones CatsEyeXI requires have no switch
     local first = { addon = { vana = 1, keybinds = 2, customcolors = 3 }, plugin = { cexidats = 1, cexislots = 2 } }
-    local fixed = { addon = { keybinds = true, customcolors = true }, plugin = { cexidats = true, cexislots = true } }
+    local fixed = { addon = { vana = true, customcolors = true }, plugin = { cexidats = true, cexislots = true } }
     local wanted = query[what]:lower()
     local on, off = {}, {}
     for _, entry in ipairs(folder_extensions(what)) do
@@ -7208,11 +7208,11 @@ local BOOT = vana.paths.boot or vana.paths.install .. '\\scripts\\boot.txt' -- (
 -- name what loads, a kind last. On adds a line unless one loads it; off takes it out of each line that does.
 local function persist(row, on)
     local command = row.what == 'addon' and 'addon' or 'plugin'
-    -- VanaCore's own window (/vana) and VanaStore load by themselves at start unless [addons] vana=0 or vanastore=0, not
-    -- by a boot.txt line (keybinds too, always, and has no switch; src/core/addons.cpp's kOwnDefaults); every other
+    -- the key binds window and VanaStore load by themselves at start unless [addons] keybinds=0 or vanastore=0, not
+    -- by a boot.txt line (vana too, always, and has no switch; src/core/addons.cpp's kOwnDefaults); every other
     -- addon, freecam and loadscreen too, is a boot.txt line. Off also takes out a boot.txt line from before (VanaStore
     -- switched on before it loaded by itself), which would load it again at login
-    local own = { vana = true, vanastore = true }
+    local own = { keybinds = true, vanastore = true }
     if command == 'addon' and own[row.name:lower()] then
         vana.config.set('addons', row.name:lower(), on and '1' or '0')
         if on then
