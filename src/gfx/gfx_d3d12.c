@@ -5549,8 +5549,8 @@ static const char FX_HLSL_1[] =
     /* the samples turned and scaled by one of 16 steps, a 4x4 ordered pattern over the pixels (the blur
      * averages exactly one 4x4 block, fx_blur), and a turn each frame the temporal pass evens out: k, above */
     "  float sh = 1.0, mp = 1.0;\n"
-    "  if (u.shadow.x > 0.0 && u.sun.w > 0.0 && (gate & 32) == 0) sh = sun_shadow(P, N, dist, k);\n"
     "  float4 Ns = (gate & 1) == 0 ? smooth_at(px, P) : float4(0.0, 0.0, 0.0, 0.0);\n"
+    "  if (u.shadow.x > 0.0 && u.sun.w > 0.0 && (gate & 32) == 0) sh = sun_shadow(P, normalize(lerp(N, Ns.xyz, Ns.w > 0.0 ? smoothstep(0.75, 0.88, dot(Ns.xyz, N)) : 0.0)), dist, k);\n" /* (by the smooth normal: each facet faded on its own) */
     "  if (u.smap.x > 0.0 && u.sun.w > 0.0) {\n"
     "    g_minc = sun_char(px, P, dist) > 0.0 ? 0.5 : 0.0;\n"
     "    g_lift = Ns.w > 0.0 ? LIFT_AT(px) : float3(0.0, 0.0, 0.0);\n"
@@ -9060,17 +9060,14 @@ static const char ZN_HLSL[] =
     "  uint k = vid % 3, t = vid - k;\n"
     "  o.b = float3(k == 0 ? 1.0 : 0.0, k == 1 ? 1.0 : 0.0, k == 2 ? 1.0 : 0.0);\n"
     "  float3 q[3], m[3];\n"
-    "  float least = 1.0;\n"
     "  for (uint j = 0; j < 3; ++j) {\n"
     "    q[j] = mul(zn_view, float4(asfloat(zn_p.Load3((t + j) * 12)), 1.0)).xyz;\n"
     "    float4 nj = asfloat(zn_n.Load4((t + j) * 16));\n"
     "    float3 w = mul(zn_view, float4(nj.xyz, 0.0)).xyz;\n"
     "    m[j] = w * rsqrt(max(dot(w, w), 1e-12));\n"
-    "    least = min(least, nj.w);\n"
     "  }\n"
-    /* a triangle with a flat corner is no curved surface's (a wall's, between its own flat corners and a moulding's curved
-     * ones: curved by the pixel, it was shaded in bands down the wall, Southern San d'Oria under a high sun) */
-    "  o.cv *= saturate(4.0 * least);\n"
+    /* (by the corner, and so across the triangle: one whole sharp-cornered triangle left out was a hard shard on a cliff. Walls
+     * and their mouldings are told apart by the mesh, zonemesh.cpp curve_of) */
     "  o.n0 = m[0]; o.n1 = m[1]; o.n2 = m[2];\n"
     "  o.d = float3(dot(q[0], m[0]), dot(q[1], m[1]), dot(q[2], m[2]));\n"
     /* (Direct3D 8's pixel centres, as the game's own draws are moved: gfx_hlsl.c) */

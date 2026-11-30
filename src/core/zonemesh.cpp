@@ -167,6 +167,7 @@ void curve_of(MeshDef& m)
     };
     std::unordered_map<Key, At, Hash> least;
     std::size_t total = 0, curved = 0;          // the mesh's corners, and those curved
+    std::size_t flat = 0, gentle = 0;           // ... those flat, and those a few degrees (5 to 15) off a face
     for (int pass = 0; pass < 2; ++pass)
         for (Part& part : m.parts)
             for (std::size_t t = 0; t + 15 <= part.tris.size() && (t / 5 + 3) * 4 <= part.nrm.size(); t += 15) {
@@ -202,6 +203,7 @@ void curve_of(MeshDef& m)
                         float& curve = part.nrm[(t / 5 + static_cast<std::size_t>(c)) * 4 + 3]; // (n[c][3])
                         curve = it == least.end() ? 0.0f : step(1.5f, 5.0f, off) * (1.0f - step(36.0f, 44.0f, off));
                         total++, curved += curve > 0.5f;
+                        flat += it != least.end() && off < 1.5f, gentle += it != least.end() && off >= 5.0f && off < 15.0f;
                         if (it != least.end() && off < 5.0f)
                             curve = -1.0f - curve; // (flat: settled below)
                         // the bulge's height there (Place::normal's `lift`): the mean edge's length by the mean slope its
@@ -225,6 +227,17 @@ void curve_of(MeshDef& m)
     // over whole faces), and shaded by them a wall under a high sun went dark in bands where the maps and sun_map's edge-on fade
     // had it lit (Southern San d'Oria, 2026-11-11)
     const bool rock = total > 0 && curved * 10 >= total * 6;
+    // Between the two, a mesh half rock and half not (the Crag of Holla's arm and its pillared base are one, 45% curved): its gently
+    // curved corners 15% of them and its flat ones a fifth at most (San d'Oria's houses: 9 and 26). There a triangle counts only
+    // where all three of its corners are curved; a wall's, between flat corners or averaged ones, stays as the maps have it
+    const bool mixed = !rock && total > 0 && curved * 10 >= total * 4 && gentle * 20 >= total * 3 && flat * 5 <= total;
+    if (mixed)
+        for (Part& part : m.parts)
+            for (std::size_t i = 0; i + 12 <= part.nrm.size(); i += 12) {
+                float* n = &part.nrm[i];
+                if (n[3] < 0.5f || n[7] < 0.5f || n[11] < 0.5f)
+                    n[3] = n[7] = n[11] = 0.0f;
+            }
     for (Part& part : m.parts)
         for (std::size_t i = 3; i < part.nrm.size(); i += 4) {
             float* n = &part.nrm[i - 3];
@@ -233,6 +246,8 @@ void curve_of(MeshDef& m)
                     n[3] = 1.0f;
                 continue;
             }
+            if (mixed && n[3] > 0.0f)
+                continue;
             const float l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             for (int k = 0; k < 3; ++k)
                 n[k] = l > 1e-6f ? n[k] / l : 0.0f; // (no bulge's height either)
