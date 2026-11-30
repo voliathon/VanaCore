@@ -1,6 +1,14 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.15
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.16
+
+### New
+- Reflections' kept sky: a new zone starts with none, and what's kept follows the zone's fog
+
+### Changed
+- Reflections fade in over 10 seconds after a zone change
+
+## 0.9.15
 
 ### Changed
 - /vana stats <seconds>: a stats recording that stops by itself
