@@ -169,7 +169,7 @@ static const char SKY_HLSL[] =
     "    float2 c = b + float2(n % 3, n / 3) - 1.0;\n"
     "    float3 h = float3(pcg3(uint3(int3(c, seed)))) / 4294967295.0, k = float3(pcg3(uint3(int3(c, seed + 50)))) / 4294967295.0;\n"
     "    float life = frac(frame.w * 2.0 + k.z);\n"
-    "    float on = saturate((high * 0.9 - h.z) * 10.0) * smoothstep(0.0, 0.3, life) * (1.0 - smoothstep(0.7, 1.0, life));\n"
+    "    float on = saturate((high * 0.8 - h.z) * 10.0) * smoothstep(0.0, 0.3, life) * (1.0 - smoothstep(0.7, 1.0, life));\n"
     "    if (on <= 0.0) continue;\n"
     // its own plane: along it (u) and across (w), the head at u -0.34; the twirl (less away from the head), then the spine's bend
     "    float2 l = turn(q - (c + 0.25 + 0.5 * h.xy), (0.5 - k.x) * 0.9);\n"
@@ -211,7 +211,7 @@ static const char SKY_HLSL[] =
     "  float f3 = st(n3.g * 0.625 + n3.b * 0.25 + n3.a * 0.125, 0.30, 0.70);\n"
     "  f2 = lerp(f2, 0.5, saturate((t - 20.0) / 25.0)), f3 = lerp(f3, 0.5, saturate((t - 8.0) / 12.0));\n"
     "  float f = f1 * 0.3 + f2 * 0.35 + f3 * 0.35;\n"
-    "  float comb = saturate((e - (0.60 - 0.25 * min(frame.z, 1.5)) - 0.45 * (1.0 - f)) / 0.5);\n"
+    "  float comb = saturate((e - (0.65 - 0.25 * min(frame.z, 1.5)) - 0.45 * (1.0 - f)) / 0.5);\n"
     "  comb = comb * comb * (3.0 - 2.0 * comb) * lerp(0.3, 1.0, f) * 0.85 * saturate(frame.z * 5.0);\n"
     "  float2 w = float2(s.x + 5.0 * sin(s.y / 31.0 + 1.0) + 1.6 * sin(s.y / 11.3 + s.x / 17.0),\n"
     "  s.y + 7.0 * sin(s.x / 43.0 + s.y / 90.0) + 1.4 * sin(s.x / 9.7 - s.y / 15.0 + 2.0));\n"
