@@ -20,7 +20,7 @@ namespace {
 constexpr wchar_t kReleases[] = L"https://api.github.com/repos/" VCAPP_GITHUB_REPO L"/releases?per_page=30";
 constexpr wchar_t kReleasesPage[] = L"https://github.com/" VCAPP_GITHUB_REPO L"/releases";
 constexpr std::size_t kMost = 4u << 20;
-constexpr int kVanaCore = 1, kApp = 1; // how many of each the tab shows: the latest
+constexpr int kVanaCore = 4, kApp = 4; // how many of each the tab shows: the latest
 
 void append_utf8(std::string& out, unsigned code)
 {
@@ -108,7 +108,7 @@ std::wstring day(const SYSTEMTIME& t)
 
 } // namespace
 
-// Reads GitHub's releases on a thread: the newest VanaCore's notes, then the newest App's
+// Reads GitHub's releases on a thread: the newest few VanaCores' notes, then the newest Apps'
 void Home::fetch_news()
 {
     {
