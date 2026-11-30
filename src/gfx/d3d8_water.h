@@ -65,6 +65,7 @@ static uint64_t g_water_last_ns;  /* when it was last moved on */
 #define WATER_FOOT_WIDE 40.0f
 static float g_water_feet[2][WATER_FEET][4]; /* x, z, radius, the foot's height: [0] being gathered, [1] in use */
 static uint32_t g_water_nfeet[2];
+static uint32_t g_water_nbeds; /* this frame's tiles noted as beds (d3d8_water_over.h) */
 
 static void water_foot_note(const float lo[3], const float hi[3])
 {
@@ -83,6 +84,7 @@ static void water_feet_turn(void)
 {
     memcpy(g_water_feet[1], g_water_feet[0], sizeof g_water_feet[0]);
     g_water_nfeet[1] = g_water_nfeet[0], g_water_nfeet[0] = 0;
+    g_water_nbeds = 0;
 }
 
 /* the feet at this water's height (3 yalms either way) over its extent (its radius to spare), the first three, into matrix
@@ -507,6 +509,8 @@ static int water_ground_under(const float lo[3], const float hi[3]);            
  *   Returns 2 for a draw made VanaCore's water that the pass can draw again at the scene's end (water_keepable): draw_packet
  *     keeps it (water_keep) once the world's light is on it, in place of drawing it. */
 static uint32_t water_floors_zone(void); /* below: the zone whose floors are held (0 none) */
+static int water_bed(const float lo[3], const float hi[3]); /* d3d8_water_over.h: a tile that's the bed under a surface; the surface */
+static int water_over(const GfxDraw* d, uint32_t prim, uint32_t count, uint32_t nverts, uint32_t up_data);
 /* water_draw's debug view: a water model's level surface magenta, its other draws orange, a tile found by its shape green, and the
  * ground's water cyan (water_ground_pass) */
 static void water_draw_view(GfxDraw* d, uint32_t prim, uint32_t count, uint32_t nverts, uint32_t up_data, int model, int shape)
@@ -523,6 +527,8 @@ static int water_draw_other(GfxDraw* d, uint32_t prim, uint32_t count, uint32_t 
 {
     if (g_water_mode != 1 || g_water_set.detect != 2 || model)
         return 0;
+    if (water_over(d, prim, count, nverts, up_data))
+        return 1;
     const int sheet = water_sheet(d, prim, nverts, up_data);
     if (!sheet)
         water_ground(d, prim, count, nverts, up_data);
@@ -586,6 +592,8 @@ static int water_draw(GfxDraw* d, uint32_t prim, uint32_t count, uint32_t nverts
     {
         /* a water model's solid surface is a tile only as a tile is: untextured, not alpha-tested. Foam, lily pads, a flat
          * rock in a waterfall's model are the game's */
+        if (shape && water_bed(tlo, thi))
+            return 0;
         if (!shape && (obj(g_dev.cur.tex[0]) || g_dev.cur.rs[15] /* D3DRS_ALPHATESTENABLE */))
             return 0;
         if (g_water_mode == 0)
@@ -910,7 +918,7 @@ typedef struct WaterBake
     float lo[3], hi[3]; /* its box in the world (with water) */
     uint32_t gen;      /* the sea's generation it was baked at (g_sea.gen): one without water is looked at again once the sea's level is known */
     float t[3];        /* where it was drawn: its world matrix's translation (bake_find: one mesh at several places, an entry each) */
-    int seed;          /* 1 an additive layer, 2 a pond's surface: its pond flooded from it (bake_flood), its own triangles not the water */
+    int seed;          /* 1 an additive layer, 2 a pond's surface: its pond flooded from it (bake_flood), its own triangles not the water; 3 a surface over a bed (d3d8_water_over.h) */
     int wet;           /* in g_bake_wet */
     int moved;         /* its mesh is a model the game moves: no water (bake_moving) */
 } WaterBake;
@@ -1144,6 +1152,7 @@ said:;
 }
 
 #include "d3d8_water_bake.h" /* the ground's draws looked at and found again (bake_find), bake_one_sheet, water_ground_under */
+#include "d3d8_water_over.h" /* a surface over a bed of tiles (water_over, water_bed) */
 
 /* From water_draw, for a draw that's neither a tile, a water model's nor a sheet: a lit static chunk of the zone's ground
  * reaching the collision's water, looked at once at each place it's drawn (the cache by its vertices, indices and place), and
