@@ -1,6 +1,11 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.16
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.17
+
+### Changed
+- Stone Relief: reflections and shadows on its paving with the game's Bump Mapping on
+
+## 0.9.16
 
 ### New
 - Reflections' kept sky: a new zone starts with none, and what's kept follows the zone's fog
