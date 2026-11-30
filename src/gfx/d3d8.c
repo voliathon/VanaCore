@@ -3209,7 +3209,7 @@ static int build_draw(GfxDraw* d)
             if (shaders) /* the shader's own constants stay; these the draw's functions don't read otherwise */
             {
                 memcpy(d->u.tfactor, g_sun_view, sizeof g_sun_view);
-                d->u.params2[2] = 1.0f / proj[0], d->u.params2[3] = 1.0f / proj[5];
+                d->u.params2[2] = 1.0f / proj[0], d->u.params2[3] = 1.0f / proj[5], d->u.tfactor[3] = proj[11] < 0.0f ? -1.0f : 1.0f;
             }
         }
         else if (n0 && n0->kind == O_TEXTURE && n0->nrm)

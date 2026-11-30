@@ -652,12 +652,14 @@ static void emit_normal_map(Sb* b, int nmap, int pom, const char* sun)
  * projection's scales (u.params2.zw, d3d8.c); the surface it is on from how that changes pixel to pixel; and the map bends it
  * as emit_normal_map does. The shader's colour is then lit again by the sun (u.tfactor.xyz, toward it): scaled by how much more
  * (or less) the bent normal faces it than the flat one, so a flat map changes nothing and the game's own look stays. With the
- * parallax's shadow, darker where a nearer stone stands between it and the sun */
+ * parallax's shadow, darker where a nearer stone stands between it and the sun. The view's z has the projection's hand
+ * (u.tfactor.w; FFXI's -1): as w alone every normal was mirrored, and a floor tilted by twice the camera's pitch lost its
+ * reflections (fx_ssr's floor tests) and its shadows (fx_ao), with the game's Bump Mapping on, 2026-11-30 */
 static void emit_normal_relight(Sb* b, int nmap, int pom, int shadow)
 {
     sb_printf(b, "  float nm_gain = 1.0;\n  float nm_shadow = 1.0;\n  float3 nm_view = float3(0.5, 0.5, 1.0);\n  float3 nm_N = float3(0.0, 0.0, 0.0);\n"
                  "  if (u.params2.z > 0.0) {\n"
-                 "    float3 pe = float3(vin.cp.xy / vin.cp.w * u.params2.zw * vin.cp.w, vin.cp.w);\n"
+                 "    float3 pe = float3(vin.cp.xy * u.params2.zw, vin.cp.w * u.tfactor.w);\n"
                  "    float3 N = normalize(cross(ddx(pe), ddy(pe)));\n"
                  "    if (dot(N, pe) > 0.0) N = -N;\n"
                  "    float3 Ng0 = N;\n");
