@@ -9,6 +9,7 @@
 #include <cstring>
 #include <cwchar>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "imports.hpp"
@@ -150,6 +151,9 @@ struct Twins {
     std::vector<std::uint8_t> listed, hidden;
     std::vector<std::uint8_t> cap;       // portal caps (find_caps): never drawn past the lists
     std::vector<std::uint8_t> backdrop;  // backdrop pieces (find_backdrops): drawn only where the camera's list has them
+    std::vector<std::uint8_t> far_piece; // a piece made to be seen from afar (empty: nothing to hold back, below)
+    std::vector<std::uintptr_t> indoors; // the lists that hold no far piece (find_far_pieces)
+    bool camera_indoors = false;         // the camera's is one of them
 };
 Twins g_twins[2];
 bool g_node_searched = false;
@@ -361,6 +365,34 @@ void find_backdrops(Twins& t)
                    backdrops);
 }
 
+// Far scenery indoors. Mount Zhayolm's mountains (kazan02a) reach into the tunnels under them: 4 of its 57 lists, the
+// tunnels', hold no far piece at all, and past the lists a slope of one stood across the tunnel of the home point as a
+// blank wall (2026-11-30). From a list without one far piece no far piece is drawn that it leaves out; the rest of what
+// it leaves out still is. Only in a zone where such lists are under half: where they're most (Wajaom Woodlands: 41 of
+// 48), the few far pieces are a landmark's.
+constexpr std::uint8_t kFarPiece = 2; // kChunkFar (1 on some nearer pieces, which count in a list but are never held back)
+
+void find_far_pieces(Twins& t)
+{
+    const auto far_byte = [](std::uintptr_t chunk) { return *reinterpret_cast<const std::uint8_t*>(chunk + kChunkFar); };
+    std::vector<std::uintptr_t> without;
+    for (const std::uintptr_t start : t.starts) {
+        const int n = *reinterpret_cast<const int*>(start);
+        const auto* chunk = reinterpret_cast<const std::uintptr_t*>(start + 4);
+        if (n > 0 && std::all_of(chunk, chunk + n, [&](std::uintptr_t c) { return far_byte(c) == 0; }))
+            without.push_back(start);
+    }
+    if (without.empty() || without.size() * 2 >= t.starts.size())
+        return;
+    log::write(L"Graphics: %d of this zone's %d view lists hold no far scenery (indoors); from those, none is drawn past "
+               L"them ([graphics] drawdistance)",
+               static_cast<int>(without.size()), static_cast<int>(t.starts.size()));
+    t.far_piece.resize(t.count);
+    for (int i = 0; i < t.count; ++i)
+        t.far_piece[i] = far_byte(t.chunks + static_cast<std::uintptr_t>(i) * kChunkSize) == kFarPiece;
+    t.indoors = std::move(without);
+}
+
 // The zone the player is in (the zone-in packet's until the party list has it)
 std::uint16_t player_zone()
 {
@@ -421,6 +453,7 @@ void find_twins(Twins& t, std::uintptr_t slot)
     }
     find_caps(t, held);
     find_backdrops(t);
+    find_far_pieces(t);
     // Pieces in a list and with a mesh, by the 64-unit squares (x, z) their boxes cover
     std::vector<Box> boxes(count);
     std::unordered_map<std::uint64_t, std::vector<int>> squares;
@@ -489,6 +522,7 @@ void pick_twins(Twins& t, std::uintptr_t camera)
 {
     t.camera = camera;
     t.camera_known = false;
+    t.camera_indoors = std::find(t.indoors.begin(), t.indoors.end(), camera) != t.indoors.end();
     std::fill(t.listed.begin(), t.listed.end(), std::uint8_t{0});
     std::fill(t.hidden.begin(), t.hidden.end(), std::uint8_t{0});
     for (const std::uintptr_t start : t.starts) {
@@ -600,6 +634,8 @@ bool __stdcall twin_hidden(std::uintptr_t renderer, std::uintptr_t chunk)
         if (!t.cap.empty() && t.cap[i] != 0)
             return true;
         if (!t.backdrop.empty() && t.backdrop[i] != 0 && t.camera_known && !t.listed[i])
+            return true;
+        if (t.camera_indoors && t.camera_known && t.far_piece[i] != 0 && !t.listed[i])
             return true;
         if (!t.hidden.empty() && t.hidden[i] != 0)
             return true;
