@@ -267,8 +267,14 @@ void remember(bool incoming, const std::uint8_t* packet, size_t length)
 {
     if (length < 4 || length > kMaxPacket)
         return;
-    if (incoming && (word(packet) & 0x1FF) == 0x00B)
-        g_zone_out_at = GetTickCount64(), g_warp_at = 0;
+    // The zone-out's byte 4 is its type: 2 a zone change (the new zone's server follows it), 1 the character leaving play
+    // (the title screen, /shutdown). Only a zone change is a gap to wait through; a logout is a logout at once, so the
+    // login status doesn't read "between zones" for two minutes at the title screen.
+    if (incoming && (word(packet) & 0x1FF) == 0x00B) {
+        const bool zone_change = length <= 4 || packet[4] == 2;
+        g_zone_out_at = zone_change ? GetTickCount64() : 0;
+        g_warp_at = 0;
+    }
     // (the option's low 16 bits: its high ones are the destination; a home point's menu is event 8700 to 8703 - 8701 in
     // Lower Jeuno - so another NPC's option 2 isn't taken for one)
     if (!incoming && (word(packet) & 0x1FF) == 0x05B && length >= 0x14 && word(packet + 0x08) == 2 &&

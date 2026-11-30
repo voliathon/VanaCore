@@ -1199,9 +1199,26 @@ local function poll()
         was.known = false
         return
     end
+    -- Between zones the game reads no player at all, which is not a logout: on Windower a zone change raises 'zone
+    -- change' and nothing else, and its logout is the character leaving play. Hold everything (the zone included, so
+    -- the new one is compared against the old) until the player is back, or addons tear down and set themselves up
+    -- again at every zone line: GearSwap reloads the character's file at 'login', running its file_unload.
+    if game.zoning() then
+        return
+    end
     local id, zone, main_job, main_job_level, sub_job, sub_job_level, status, target, hp, mp, tp, hpp, mpp = game.self()
     -- logged in once the job is read; through the zoning moments it reads none
     local logged_in = id ~= nil and (main_job ~= 0 or was.logged_in == true)
+    -- The player's entity goes a moment before the zone-out packet is in (the zoning above), so a gap of under a
+    -- second isn't a logout yet: it's the start of one, or of a zone change (as gameevents.cpp's kLogoutAfter).
+    if was.known and was.logged_in == true and not logged_in then
+        was.gone_since = was.gone_since or os.clock()
+        if os.clock() - was.gone_since < 1 then
+            return
+        end
+    else
+        was.gone_since = nil
+    end
     if not was.known then
         was.known, was.logged_in, was.id = true, logged_in, id
         was.name = logged_in and my_name() or nil
