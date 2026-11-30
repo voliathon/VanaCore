@@ -601,6 +601,10 @@ typedef struct FxSettings
      * reaches only what is near it on screen. Strength (0 off), how far it reaches in world units, and how much the walls
      * between take off it (0: it goes through them) */
     float elight_spell, elight_spell_radius, elight_spell_block;
+    /* ... and the lamp lights (the same passes): each of the zone's own light sources - a torch, a lantern, a brazier,
+     * a crystal (d3d8_lamps.h lamp_note) - as a light where it stands in the world. Strength (0 off), how far one reaches
+     * in world units, and how much what stands between takes off it (its shadows; 0 none) */
+    float elight_lamp, elight_lamp_radius, elight_lamp_shadow;
 #endif
     /* VanaCore's glow round trusts and avatars (gfx_glow), whatever the effects: how strong (a multiple of the game's
      * tint's alpha, 1 as it was) and how wide (a multiple of the blur's step) */
@@ -5040,6 +5044,9 @@ static const char FX_HLSL_1[] =
     "  float4 rbf;    // the floor's relief by distance (refl_bump_near): the player's feet in view space, w how far from them it is whole (0: everywhere)\n"
     "  float4 slc;    // VanaCore's spell lights (elight_spell): how many, their strength, how far each reaches (world units), how much a wall between takes off (0: none)\n"
     "  float4 slight[4]; // ... each one: where the spell is in view space, w how far it is faded in (0..1)\n"
+    "  float4 llc;    // VanaCore's lamp lights (elight_lamp): how many, their strength, how far each reaches, how much what stands between takes off\n"
+    "  float4 llc2;   // ... x how much of the surface's own colour they light (over 1: what Dark interiors took given back), y how much of the light itself\n"
+    "  float4 llight[8]; // ... each one: where the lamp is in view space, w how far it is faded in\n"
     "};\n"
     "cbuffer CU : register(b0) { FxU u; };\n"
     "cbuffer FB : register(b1) { uint4 fti[2]; uint4 fsi[2]; };\n"
@@ -6578,6 +6585,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     /* ... and the spell lights on top (elight_spell), in the world and not on the screen: the surface's own colour under
      * the light's, with a little of the light itself so near-black ground still shows it */
     "  if (u.slc.x > 0.0) add += spell_lights(rp, view_pos(rp, z)) * (s + 0.08);\n"
+    "  if (u.llc.x > 0.0) add += lamp_lights(rp, view_pos(rp, z)) * (s * u.llc2.x + u.llc2.y);\n"
     "  if (dbg) return float4(saturate(e + add), c.a);\n"
     "  return float4(c.rgb + add, c.a);\n"
     "}\n"
@@ -7931,7 +7939,8 @@ typedef struct FxU
         lmatm[16], smapm[4], smapm2[4], /* the middle map (sun_mid, gfx_sun_mid.h) */
         toon4[4], /* the lines on VanaCore's grass (outline_grass): share of the lines' strength, width, threshold, fade */
         rtx[4], rbf[4], /* the ray-traced reflections (refl_rt_blur): x the blur's radius in texels of their layer; rbf: refl_bump_near */
-        slc[4], slight[GFX_SPELL_LIGHTS][4]; /* the spell lights (el_run, fx_els, fx_elc) */
+        slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
+        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS][4]; /* the lamp lights (the same) */
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 
@@ -8351,6 +8360,9 @@ static const struct
     { "elight_spell", offsetof(FxSettings, elight_spell), 0.0f },
     { "elight_spell_radius", offsetof(FxSettings, elight_spell_radius), 12.0f },
     { "elight_spell_block", offsetof(FxSettings, elight_spell_block), 1.0f },
+    { "elight_lamp", offsetof(FxSettings, elight_lamp), 0.0f },
+    { "elight_lamp_radius", offsetof(FxSettings, elight_lamp_radius), 14.0f },
+    { "elight_lamp_shadow", offsetof(FxSettings, elight_lamp_shadow), 1.0f },
 #endif
 };
 
@@ -10809,6 +10821,7 @@ static struct
     uint32_t taken;                /* the additive draws taken as lights this frame (el_emit), for the toggle finder */
     uint64_t ran_serial;           /* the frame el_run last lit a scene */
     float view[16];                /* the scene's view as el_note had it: the spell lights' world places into view space */
+    float brighten[2];             /* ... and its GfxScene.brighten: under 0 with Dark interiors, which the lamp lights give back */
     FxTex sl[2];                   /* the spell lights' colours, one pixel each (fx_els): written and read in turn, so a
                                     * light keeps the colour it had while its spell draws nothing (its fade out) */
     int sl_turn;
@@ -10855,6 +10868,7 @@ static void el_note(GfxTex* color, GfxTex* depth, int fmt, const GfxScene* s, in
         return;
     g_el.color = color, g_el.depth = depth, g_el.fmt = fmt;
     memcpy(g_el.view, s->view, sizeof g_el.view); /* the spell lights' world places into view space (el_run) */
+    g_el.brighten[0] = s->brighten[0], g_el.brighten[1] = s->brighten[1];
     g_el.present_w = s->present_w, g_el.present_h = s->present_h;
     g_el.warping = s->warping;
     g_el.pend_serial = light ? g_serial : 0;
@@ -10877,6 +10891,7 @@ static void el_off(void)
     /* the spell lights' places let go, and the draws stop gathering them; their two colour pixels stay (4x1 each, and
      * fx_els gives nothing for a light that isn't there, so none of what they hold is read again) */
     gfx_spell_lights_want(0);
+    gfx_lamp_lights_want(0);
 }
 
 /* The share each part's light is taken at: 0 the lanterns' (elight_lantern), 1 the dimmed effects' (elight_dim). The
@@ -11160,25 +11175,53 @@ static void el_run(GfxTex* onto, const float ovp[4])
      * there: nothing, and fx_elc's u.slc.x of 0 leaves the pass as it was. */
     memset(u->slc, 0, sizeof u->slc);
     memset(u->slight, 0, sizeof u->slight);
+    memset(u->llc, 0, sizeof u->llc);
+    memset(u->llc2, 0, sizeof u->llc2);
+    memset(u->llight, 0, sizeof u->llight);
     GfxTex* sp_part = g_el.part[2] && g_el.part_serial[2] == g_serial ? g_el.part[2] : NULL;
     const float sl_strength = fmaxf(g_fxs.elight_spell, 0.0f) * g_el.warp_k;
+    /* ... and the lamp lights (elight_lamp): the zone's own light sources the same way (gfx_lamp_lights), their colours
+     * from all the effects' picture (emit), in the same pass's pixels 4 to 11 */
+    const float ll_strength = fmaxf(g_fxs.elight_lamp, 0.0f) * g_el.warp_k;
     /* the draws gather their places only while this reads them (the next frame on, which is when the strength changed) */
     gfx_spell_lights_want(g_fxs.elight_spell > 0.0f && g_fx.pso[FX_ELS] != NULL);
-    if (sl_strength > 0.0f && sp_part && g_fx.pso[FX_ELS] && g_el.view[15] != 0.0f)
+    gfx_lamp_lights_want(g_fxs.elight_lamp > 0.0f && g_fx.pso[FX_ELS] != NULL);
+    const int sl_on = sl_strength > 0.0f && sp_part;
+    if ((sl_on || ll_strength > 0.0f) && g_fx.pso[FX_ELS] && g_el.view[15] != 0.0f)
     {
-        float at[GFX_SPELL_LIGHTS][4];
-        const unsigned live = gfx_spell_lights(at);
         const float* V = g_el.view;
-        for (unsigned i = 0; i < GFX_SPELL_LIGHTS; ++i)
+        unsigned live = 0, lamps = 0;
+        if (sl_on)
         {
-            if (!(at[i][3] > 0.0f))
-                continue;
-            for (int j = 0; j < 3; ++j)
-                u->slight[i][j] = at[i][0] * V[j] + at[i][1] * V[4 + j] + at[i][2] * V[8 + j] + V[12 + j];
-            u->slight[i][3] = fminf(at[i][3], 1.0f);
+            float at[GFX_SPELL_LIGHTS][4];
+            live = gfx_spell_lights(at);
+            for (unsigned i = 0; i < GFX_SPELL_LIGHTS; ++i)
+            {
+                if (!(at[i][3] > 0.0f))
+                    continue;
+                for (int j = 0; j < 3; ++j)
+                    u->slight[i][j] = at[i][0] * V[j] + at[i][1] * V[4 + j] + at[i][2] * V[8 + j] + V[12 + j];
+                u->slight[i][3] = fminf(at[i][3], 1.0f);
+            }
         }
+        if (ll_strength > 0.0f)
+        {
+            float at[GFX_LAMP_LIGHTS][4];
+            lamps = gfx_lamp_lights(at);
+            for (unsigned i = 0; i < GFX_LAMP_LIGHTS; ++i)
+            {
+                if (!(at[i][3] > 0.0f))
+                    continue;
+                for (int j = 0; j < 3; ++j)
+                    u->llight[i][j] = at[i][0] * V[j] + at[i][1] * V[4 + j] + at[i][2] * V[8 + j] + V[12 + j];
+                u->llight[i][3] = fminf(at[i][3], 1.0f);
+            }
+        }
+        const uint32_t sl_w = GFX_SPELL_LIGHTS + GFX_LAMP_LIGHTS;
         const int sl_fresh = !g_el.sl[0].res || !g_el.sl[1].res;
-        if (live && fx_tex(&g_el.sl[0], RGBA, GFX_SPELL_LIGHTS, 1) && fx_tex(&g_el.sl[1], RGBA, GFX_SPELL_LIGHTS, 1))
+        /* (with the lamp lights on the pass runs with no lamp lit too: a place just taken is given at 0 once, and that is
+         * the frame its pixel lets go of the colour the slot's last lamp had) */
+        if ((live || ll_strength > 0.0f) && fx_tex(&g_el.sl[0], RGBA, sl_w, 1) && fx_tex(&g_el.sl[1], RGBA, sl_w, 1))
         {
             /* just made: cleared, so the colour fx_els keeps from the frame before isn't whatever was in that memory */
             if (sl_fresh)
@@ -11190,19 +11233,36 @@ static void el_run(GfxTex* onto, const float ovp[4])
                     ID3D12GraphicsCommandList_ClearRenderTargetView(list(), heap_cpu(&g_rtv, g_el.sl[k].rtv), black, 0, NULL);
                 }
             }
-            u->slc[0] = (float)live, u->slc[1] = sl_strength;
-            u->slc[2] = fminf(fmaxf(g_fxs.elight_spell_radius, 1.0f), 60.0f);
-            u->slc[3] = fminf(fmaxf(g_fxs.elight_spell_block, 0.0f), 1.0f);
-            tex_state(sp_part, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            if (live)
+            {
+                u->slc[0] = (float)live, u->slc[1] = sl_strength;
+                u->slc[2] = fminf(fmaxf(g_fxs.elight_spell_radius, 1.0f), 60.0f);
+                u->slc[3] = fminf(fmaxf(g_fxs.elight_spell_block, 0.0f), 1.0f);
+            }
+            if (lamps)
+            {
+                u->llc[0] = (float)lamps, u->llc[1] = ll_strength;
+                u->llc[2] = fminf(fmaxf(g_fxs.elight_lamp_radius, 1.0f), 60.0f);
+                u->llc[3] = fminf(fmaxf(g_fxs.elight_lamp_shadow, 0.0f), 1.0f);
+                /* the surface they light is the scene's as drawn, which Dark interiors made darker (GfxScene.brighten under
+                 * 0: the directional light's and the ambient's share off, about half of the picture each): the lamps light
+                 * it as it was before that, so a lamp gives back what the dark took and its pool reads as light on stone,
+                 * not as a tint on black; and 0.06 of the light itself, so the blackest ground still shows it */
+                const float dark = 1.0f + fminf(0.5f * (g_el.brighten[0] + g_el.brighten[1]), 0.0f);
+                u->llc2[0] = 1.0f / fmaxf(dark, 0.2f), u->llc2[1] = 0.06f;
+            }
+            if (sp_part)
+                tex_state(sp_part, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             /* written and read in turn: a light whose spell draws nothing this frame keeps the colour it had */
             g_el.sl_turn ^= 1;
             FxTex* to = &g_el.sl[g_el.sl_turn];
             FxTex* was = &g_el.sl[g_el.sl_turn ^ 1];
             fx_state(was, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-            const int32_t s_in[2] = { sp_part->srv, was->srv };
-            fx_pass(to, FX_ELS, u, s_in, 2, 0, 0);
+            const int32_t s_in[3] = { sp_part ? sp_part->srv : emit->srv, was->srv, emit->srv };
+            fx_pass(to, FX_ELS, u, s_in, 3, 0, 0);
         }
         gfx_watch_value("light from the effects: spell lights", u->slc[0]);
+        gfx_watch_value("light from the effects: lamp lights", u->llc[0]);
     }
     fx_pass(&g_el.x, FX_ELX, u, x_in, 5, 0, 0);
     for (int k = 0; k < n; ++k)
@@ -11228,7 +11288,7 @@ static void el_run(GfxTex* onto, const float ovp[4])
     int32_t c_in[10] = { zup ? zup->srv : depth->srv, -1, -1, -1, -1, -1, emit->srv, copy->srv, -1, depth->srv };
     for (int k = first; k < n && k < first + 5; ++k)
         c_in[1 + k - first] = g_el.lv[k].srv;
-    if (u->slc[0] > 0.0f)
+    if (u->slc[0] > 0.0f || u->llc[0] > 0.0f)
         c_in[8] = g_el.sl[g_el.sl_turn].srv;
     tex_state(lit, D3D12_RESOURCE_STATE_RENDER_TARGET);
     const float vp[4] = { u->vp[0], u->vp[1], u->vp[2], u->vp[3] };

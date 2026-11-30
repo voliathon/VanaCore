@@ -159,6 +159,22 @@ void gfx_spell_light_add(const float p[3]);
 unsigned gfx_spell_lights(float out[GFX_SPELL_LIGHTS][4]);
 void gfx_spell_lights_forget(void);
 
+/* VanaCore's lamp lights ([graphics.effects] elight_lamp; the same passes as the spell lights): each of the zone's own light
+ * sources - a torch's or a lantern's flame, a brazier, a crystal's glow: an additive draw of the world's that is no wider than
+ * a lamp and on no character (d3d8_lamps.h lamp_note) - is a light where it stands in the world, in place of the bleed round
+ * its sprite on the screen. Gathered as the spell lights are, into at most GFX_LAMP_LIGHTS places, the draws within
+ * LAMP_LIGHT_MERGE world units of one another counting as one lamp (a flame, its halo and its embers). A lamp is drawn every
+ * frame it is in view, so its place is also eased toward where its draws are (a flame's sprites move) and with all the places
+ * taken, a lamp nearer the camera than the farthest kept takes that one's place.
+ * add: a draw's place in the world and how far it is from the camera, squared. lights: as gfx_spell_lights; a place taken
+ * this frame comes out once at w = 0, so the GPU lets the colour it kept for the slot's last lamp go. */
+#define GFX_LAMP_LIGHTS 8
+#define LAMP_LIGHT_MERGE 2.5f
+void gfx_lamp_lights_want(int on);
+void gfx_lamp_light_add(const float p[3], float far2);
+unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4]);
+void gfx_lamp_lights_forget(void);
+
 /* The ink lines on VanaCore's grass ([graphics.effects] outline_grass, outline_width_grass, outline_depth_grass, outline_fade_grass;
  * the composite's toon4), with the grass apart from the world's (outline_nograss): toon4 = how dark (a share of the lines'
  * strength, toon.x; 0 none), their width in pixels on a scene vh lines high (as wide on a 1080-line screen), the silhouette's

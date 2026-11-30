@@ -206,10 +206,14 @@ float d3d8_inside(void)
  * those it doesn't, and the moon's shadows (sun_direct, GfxScene.brighten) come in as the sun's do. The ambient, which lit
  * everything the same and washed it out, only by night_bright_ambient (General lighting): 1 + 0.75 x it. indoor_bright: the
  * ambient to 1 + 0.75 x it and the zone's fixed light to 1 + 0.5 x it, indoors (d3d8_inside). indoor_dark (Dark interiors) is
- * the other way, over the same indoors: the ambient to 1 - 0.85 x it and the zone's fixed light to 1 - 0.5 x it, so a cave or a
- * dungeon goes near black between its lamps - the lamps' and torches' own lights (point and spot) are left whole by night_light,
- * so their pools stay as bright and are all that lights the place. Both apply if both are set. Its darkening doesn't reach
- * sun_direct: GfxScene.brighten goes below 0 and gfx_shared.c holds it at 0, as the night's own darkening is held.
+ * the other way: the ambient to 1 - 0.85 x it and the zone's fixed light to 1 - 0.5 x it, so a cave or a dungeon goes near black
+ * between its lamps - the lamps' and torches' own lights (point and spot) are left whole by night_light, so their pools stay as
+ * bright and are all that lights the place. Both apply if both are set. Its darkening doesn't reach sun_direct: GfxScene.brighten
+ * goes below 0 and gfx_shared.c holds it at 0, as the night's own darkening is held.
+ * Deliberately NOT times d3d8_inside, unlike indoor_bright (2026-11-30, Josh's call): that is 1 only in a Mog House, in a zone
+ * whose DAT says it is lit by a fixed light, or for the first 10 seconds in one whose sun hasn't moved yet. The Eldieme
+ * Necropolis fails all three - its light turns with the clock - so the setting did nothing there, and indoor_bright at 5 did
+ * nothing either. So this one applies everywhere, and darkens the open world too: the player sets it where they want it.
  * day_bright (Sun strength): the
  * sun's light to 1 + day_bright through its hours outdoors (g_day) - Batallia's 1.06 to 2.12 at 1 over an ambient of 0.38 left as
  * it is, so what faces the sun reaches full light sooner and the shade stays where it was; the lit colour is clamped at full
@@ -218,7 +222,7 @@ float d3d8_inside(void)
 void d3d8_brighten(float* kd, float* ka)
 {
     const float moon = g_gfx_night_bright * g_night, general = g_gfx_night_bright_ambient * g_night;
-    const float in = g_gfx_indoor_bright * g_inside, dark = g_gfx_indoor_dark * g_inside;
+    const float in = g_gfx_indoor_bright * g_inside, dark = g_gfx_indoor_dark;
     *kd = (1.0f + 2.5f * moon) * (1.0f + 0.5f * in) * (1.0f - 0.5f * dark) * (1.0f + g_gfx_day_bright * g_day) * g_turn;
     *ka = (1.0f + 0.75f * general) * (1.0f + 0.75f * in) * (1.0f - 0.85f * dark);
 }

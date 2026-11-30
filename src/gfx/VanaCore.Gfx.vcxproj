@@ -111,6 +111,7 @@
     <ClInclude Include="d3d8_chatfont_wide.h" />
     <ClInclude Include="d3d8_chatfont_jp.h" />
     <ClInclude Include="d3d8_chatfont_labels.h" />
+    <ClInclude Include="d3d8_lamps.h" />
     <ClInclude Include="d3d8_night.h" />
     <ClInclude Include="d3d8_sun.h" />
     <ClInclude Include="d3d8_tips.h" />

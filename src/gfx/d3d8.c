@@ -4415,6 +4415,7 @@ static int camera_near(void)
 #endif
 
 #ifdef VANACORE
+#include "d3d8_lamps.h" /* effect_world; the zone's light sources for the lamp lights (lamp_note) */
 /* An effect drawn on a character - a spell, an ability, a weapon skill - and not the zone's (a lamp, a crystal, a fire):
  * where the effect is (the middle of its vertices through its world and view matrices, then back out of the scene's view:
  * an effect drawn round the camera, as FFXI draws its effects, has an identity view and its world matrix places it in view
@@ -4428,41 +4429,9 @@ static int character_effect(const GfxDraw* d, uint32_t nverts, float where[3])
 {
     if (!g_nchars)
         return 0;
-    const float* W = g_dev.cur.xf[24];
-    const float* V = g_dev.cur.xf[2];
-    /* the middle of the vertices (up to 32 of them, spread over the draw), in the effect's own space */
-    float m[3] = { 0.0f, 0.0f, 0.0f };
-    const GfxElem* e = &d->vs.el[GFX_R_POSITION];
-    const uint32_t st = e->stream;
-    const uint32_t stride = e->used && st < GFX_NSTREAMS ? (uint32_t)d->u.stride[st] : 0;
-    if (nverts && stride >= 12 && d->cpu[st] && d->cpu_size[st] >= (nverts - 1) * stride + 12u)
-    {
-        const uint8_t* p0 = (const uint8_t*)d->cpu[st] + d->u.offset[GFX_R_POSITION];
-        const uint32_t step = nverts > 32 ? nverts / 32 : 1;
-        uint32_t n = 0;
-        for (uint32_t i = 0; i < nverts; i += step, ++n)
-        {
-            float v[3];
-            memcpy(v, p0 + (size_t)i * stride, 12);
-            m[0] += v[0], m[1] += v[1], m[2] += v[2];
-        }
-        m[0] /= (float)n, m[1] /= (float)n, m[2] /= (float)n;
-    }
-    else if (W[12] == 0.0f && W[13] == 0.0f && W[14] == 0.0f)
+    float p[3];
+    if (!effect_world(d, nverts, p, NULL))
         return 0;
-    /* through the world and the view as the draw has them: into view space (an effect drawn round the camera has an
-     * identity view, so its world matrix puts it straight into view space: -z ahead of the camera, -y below it); then back
-     * out through the scene's own view (its inverse: less its translation, times its rotation's transpose) */
-    float q[3], pv[3], p[3];
-    const float* S = g_scene.s.view;
-    if (S[15] == 0.0f)
-        return 0;
-    for (int j = 0; j < 3; ++j)
-        q[j] = m[0] * W[j] + m[1] * W[4 + j] + m[2] * W[8 + j] + W[12 + j];
-    for (int j = 0; j < 3; ++j)
-        pv[j] = q[0] * V[j] + q[1] * V[4 + j] + q[2] * V[8 + j] + V[12 + j];
-    for (int j = 0; j < 3; ++j)
-        p[j] = (pv[0] - S[12]) * S[j * 4] + (pv[1] - S[13]) * S[j * 4 + 1] + (pv[2] - S[14]) * S[j * 4 + 2];
     float character = 1e30f, fixture = 1e30f; /* the nearest of each it's on (squared, across the ground) */
     for (unsigned i = 0; i < g_nchars; ++i)
     {
@@ -6065,6 +6034,9 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t 
     fw_draw(d);
     d->rain_fx = (uint8_t)rain_game_tex(d, g_dev.cur.tex[0]); /* (the game's own rain: rain_fx) */
     d->fx_wide = (uint8_t)fx_wide(d, nverts);
+#ifdef VANACORE
+    lamp_note(d, nverts); /* one of the zone's light sources: a lamp light (d3d8_lamps.h) */
+#endif
     if (rain_game_skip(d, g_dev.cur.tex[0])) /* the game's own rain left out under VanaCore's (rain.game) */
         return;
     if (water_keep(d, prim, count, water_kept)) /* VanaCore's water to keep: lit as the world is by now; drawn at the scene's end (water_pass) */

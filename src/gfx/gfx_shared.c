@@ -140,6 +140,119 @@ unsigned gfx_spell_lights(float out[GFX_SPELL_LIGHTS][4])
     return n;
 }
 
+/* The lamp lights (gfx_shared.h): as the spell lights above, for the zone's own light sources. `far2` how far from the camera
+ * the lamp's last draw was (squared), `born` the place was taken since the last gfx_lamp_lights. */
+static struct
+{
+    float at[3], sum[3], in, far2;
+    unsigned seen;
+    int live, born;
+} g_lamp[GFX_LAMP_LIGHTS];
+static uint64_t g_lamp_ns;
+static int g_lamp_want;
+
+void gfx_lamp_lights_forget(void)
+{
+    memset(g_lamp, 0, sizeof g_lamp);
+    g_lamp_ns = 0;
+}
+
+void gfx_lamp_lights_want(int on)
+{
+    if (!on && g_lamp_want)
+        gfx_lamp_lights_forget();
+    g_lamp_want = on != 0;
+}
+
+void gfx_lamp_light_add(const float p[3], float far2)
+{
+    if (!g_lamp_want)
+        return;
+    int at = -1;
+    float best = LAMP_LIGHT_MERGE * LAMP_LIGHT_MERGE;
+    for (int i = 0; i < GFX_LAMP_LIGHTS; ++i)
+    {
+        if (!g_lamp[i].live)
+            continue;
+        const float dx = p[0] - g_lamp[i].at[0], dy = p[1] - g_lamp[i].at[1], dz = p[2] - g_lamp[i].at[2];
+        const float d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < best)
+            best = d2, at = i;
+    }
+    if (at < 0)
+    {
+        /* a place of its own: a free one; else the faintest no draw has reached this frame (a lamp gone out of view); else,
+         * all eight lit this frame, the farthest from the camera, if this one is well nearer (by 30%: two lamps as far as
+         * each other don't take turns) */
+        float faintest = 1e30f, farthest = 0.0f;
+        int far_at = -1;
+        for (int i = 0; i < GFX_LAMP_LIGHTS; ++i)
+        {
+            if (g_lamp[i].seen)
+            {
+                if (g_lamp[i].far2 > farthest)
+                    farthest = g_lamp[i].far2, far_at = i;
+                continue;
+            }
+            const float k = g_lamp[i].live ? g_lamp[i].in : -1.0f;
+            if (k < faintest)
+                faintest = k, at = i;
+        }
+        if (at < 0 && far_at >= 0 && far2 < 0.5f * farthest)
+            at = far_at;
+        if (at < 0)
+            return;
+        memset(&g_lamp[at], 0, sizeof g_lamp[at]);
+        g_lamp[at].live = 1, g_lamp[at].born = 1;
+        memcpy(g_lamp[at].at, p, 3 * sizeof(float));
+    }
+    for (int j = 0; j < 3; ++j)
+        g_lamp[at].sum[j] += p[j];
+    g_lamp[at].far2 = far2;
+    ++g_lamp[at].seen;
+}
+
+unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4])
+{
+    /* in over a quarter of a second, out over half of one; its place follows its draws' middle at 6 a second, so a flame's
+     * sprites coming and going don't shake the light and the shadows it casts */
+    const uint64_t now = gfx_now_ns();
+    const float dt = g_lamp_ns && now > g_lamp_ns ? fminf((float)((double)(now - g_lamp_ns) * 1e-9), 0.1f) : 0.0f;
+    g_lamp_ns = now;
+    unsigned n = 0;
+    memset(out, 0, GFX_LAMP_LIGHTS * 4 * sizeof(float));
+    for (int i = 0; i < GFX_LAMP_LIGHTS; ++i)
+    {
+        if (!g_lamp[i].live)
+            continue;
+        if (g_lamp[i].seen)
+        {
+            const float k = fminf(dt * 6.0f, 1.0f);
+            for (int j = 0; j < 3; ++j)
+                g_lamp[i].at[j] += (g_lamp[i].sum[j] / (float)g_lamp[i].seen - g_lamp[i].at[j]) * k;
+            g_lamp[i].in = fminf(g_lamp[i].in + dt * 4.0f, 1.0f);
+        }
+        else
+            g_lamp[i].in -= dt * 2.0f;
+        g_lamp[i].sum[0] = g_lamp[i].sum[1] = g_lamp[i].sum[2] = 0.0f;
+        g_lamp[i].seen = 0;
+        if (g_lamp[i].born)
+        {
+            g_lamp[i].born = 0, g_lamp[i].in = 0.0f; /* out once at 0: the slot's last lamp's colour is let go (fx_els) */
+            continue;
+        }
+        if (!(g_lamp[i].in > 0.0f))
+        {
+            g_lamp[i].live = 0, g_lamp[i].in = 0.0f;
+            continue;
+        }
+        memcpy(out[i], g_lamp[i].at, 3 * sizeof(float));
+        out[i][3] = g_lamp[i].in;
+        ++n;
+    }
+    return n;
+}
+
 void gfx_grass_lines(float strength, float width, float depth, float fade, float vh, const float toon[4], const float toon2[4],
     float toon4[4])
 {

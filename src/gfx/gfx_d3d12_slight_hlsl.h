@@ -25,7 +25,12 @@
  * scene's depth, input 9 - one per polygon, so never the whole of it); and where the depth between the pixel and the
  * light stands in the way, the light is taken off (elight_spell_block: seven steps along the way, jittered. A
  * screen-space shadow, so it knows only what the camera can see - a wall off the screen blocks nothing). The colours are
- * fx_els's (input 8). Pixels out of every light's reach leave before the normal is read. */
+ * fx_els's (input 8). Pixels out of every light's reach leave before the normal is read.
+ *
+ * The lamp lights ([graphics.effects] elight_lamp) are the same again for the zone's own light sources (d3d8_lamps.h; u.llight,
+ * u.llc: eight of them): fx_els's pixels 4 to 11, their colours read from all the effects' picture (input 2) over 2.5 world
+ * units round the lamp, eased over frames so a flame's flicker is a soft one, and brought nearer full brightness than a spell's
+ * (a small flame is little of those nine taps); lamp_lights the light they add, sl_one the one light both are made of. */
 #pragma once
 
 #define FX_SLIGHT_HLSL \
@@ -37,21 +42,52 @@
     "float4 fx_els(FO i) : SV_Target {\n" \
     "  uint k = (uint)i.pos.x;\n" \
     "  float4 was = texel(1, int2(k, 0));\n" \
+    "  bool lamp = k >= 4u;\n" \
     "  float4 L = u.slight[min(k, 3u)];\n" \
-    "  if (k >= 4u || L.w <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "  if (lamp) L = u.llight[min(k - 4u, 7u)];\n" \
+    "  if (k >= 12u || L.w <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n" \
     "  float3 at = sl_px(L.xyz);\n" \
-    "  float rpx = clamp(u.slc.z * u.proj.y * 0.5 * u.vp.w / max(at.z, 1e-4), 4.0, 96.0) * 0.5;\n" \
+    "  float rpx = clamp((lamp ? 2.5 : u.slc.z) * u.proj.y * 0.5 * u.vp.w / max(at.z, 1e-4), 4.0, 96.0) * 0.5;\n" \
     "  if (!(at.z > 0.05) || any(at.xy < u.vp.xy - rpx) || any(at.xy >= u.vp.xy + u.vp.zw + rpx)) return was;\n" \
     "  float3 sum = float3(0.0, 0.0, 0.0);\n" \
     "  [unroll] for (int t = 0; t < 9; ++t) {\n" \
     "    float2 o = float2(float(t % 3) - 1.0, float(t / 3) - 1.0) * rpx;\n" \
-    "    float2 q = clamp(at.xy + o, u.vp.xy, u.vp.xy + u.vp.zw - 1.0);\n" \
-    "    sum += texel(0, int2(q)).rgb;\n" \
+    "    int2 q = int2(clamp(at.xy + o, u.vp.xy, u.vp.xy + u.vp.zw - 1.0));\n" \
+    "    if (lamp) sum += texel(2, q).rgb; else sum += texel(0, q).rgb;\n" \
     "  }\n" \
     "  float3 c = sum / 9.0;\n" \
     "  float l = dot(c, LUMA);\n" \
     "  if (!(l > 1e-4)) return was;\n" \
-    "  return float4((c / l) * (l / (1.0 + l)), 1.0);\n" \
+    "  if (!lamp) return float4((c / l) * (l / (1.0 + l)), 1.0);\n" \
+    "  float4 now = float4((c / l) * (l / (0.15 + l)), 1.0);\n" \
+    "  return was.a > 0.0 ? lerp(was, now, 0.2) : now;\n" \
+    "}\n" \
+    "float3 sl_one(float4 L, float3 col, float3 P, float4 Nn, float jit, float R, float block) {\n" \
+    "  float3 dv = L.xyz - P;\n" \
+    "  float dd = length(dv);\n" \
+    "  if (L.w <= 0.0 || !(dd < R) || !(dot(col, LUMA) > 1e-5)) return float3(0.0, 0.0, 0.0);\n" \
+    "  float3 dir = dv / max(dd, 1e-4);\n" \
+    "  float t = dd / R, t2 = t * t;\n" \
+    "  float win = saturate(1.0 - t2 * t2);\n" \
+    "  float fall = win * win / (1.0 + 16.0 * t2);\n" \
+    "  float face = Nn.w > 0.0 ? lerp(0.35, 1.0, saturate(dot(Nn.xyz, dir))) : 1.0;\n" \
+    "  float vis = 1.0;\n" \
+    "  if (block > 0.0) {\n" \
+    "    float3 leg = dv * (1.0 / 8.0);\n" \
+    "    float blocked = 0.0;\n" \
+    "    [unroll] for (int s = 1; s <= 7; ++s) {\n" \
+    "      float3 at = sl_px(P + leg * (float(s) + jit - 0.5));\n" \
+    "      if (any(at.xy < u.vp.xy + 1.0) || any(at.xy >= u.vp.xy + u.vp.zw - 1.0)) continue;\n" \
+    "      float zs = view_z(texel(9, int2(at.xy)).r);\n" \
+    "      if (zs == 0.0) continue;\n" \
+    /* a surface nearer the camera than the way is, but not the far side of something thicker than the light's reach: a \
+     * distant wall is not between a light and the ground beside it */ \
+    "      float thick = at.z - zs * u.hand.x;\n" \
+    "      if (thick > 0.1 + 0.012 * at.z && thick < 0.5 * R) blocked = 1.0;\n" \
+    "    }\n" \
+    "    vis = 1.0 - saturate(block) * blocked;\n" \
+    "  }\n" \
+    "  return col * (L.w * fall * face * vis);\n" \
     "}\n" \
     "float3 spell_lights(float2 px, float3 P) {\n" \
     "  float3 sum = float3(0.0, 0.0, 0.0);\n" \
@@ -63,36 +99,21 @@
     "  if (!(nearest < R)) return sum;\n" \
     "  float4 Nn = normal_depth(9, px, P);\n" \
     "  float jit = frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453);\n" \
-    "  [unroll] for (uint k = 0; k < 4; ++k) {\n" \
-    "    float4 L = u.slight[k];\n" \
-    "    if (L.w <= 0.0) continue;\n" \
-    "    float3 dv = L.xyz - P;\n" \
-    "    float dd = length(dv);\n" \
-    "    if (!(dd < R)) continue;\n" \
-    "    float3 col = texel(8, int2(k, 0)).rgb;\n" \
-    "    if (!(dot(col, LUMA) > 1e-5)) continue;\n" \
-    "    float3 dir = dv / max(dd, 1e-4);\n" \
-    "    float t = dd / R, t2 = t * t;\n" \
-    "    float win = saturate(1.0 - t2 * t2);\n" \
-    "    float fall = win * win / (1.0 + 16.0 * t2);\n" \
-    "    float face = Nn.w > 0.0 ? lerp(0.35, 1.0, saturate(dot(Nn.xyz, dir))) : 1.0;\n" \
-    "    float vis = 1.0;\n" \
-    "    if (u.slc.w > 0.0) {\n" \
-    "      float3 leg = dv * (1.0 / 8.0);\n" \
-    "      float blocked = 0.0;\n" \
-    "      [unroll] for (int s = 1; s <= 7; ++s) {\n" \
-    "        float3 at = sl_px(P + leg * (float(s) + jit - 0.5));\n" \
-    "        if (any(at.xy < u.vp.xy + 1.0) || any(at.xy >= u.vp.xy + u.vp.zw - 1.0)) continue;\n" \
-    "        float zs = view_z(texel(9, int2(at.xy)).r);\n" \
-    "        if (zs == 0.0) continue;\n" \
-    /* a surface nearer the camera than the way is, but not the far side of something thicker than the light's reach: a \
-     * distant wall is not between a spell and the ground beside it */ \
-    "        float thick = at.z - zs * u.hand.x;\n" \
-    "        if (thick > 0.1 + 0.012 * at.z && thick < 0.5 * R) blocked = 1.0;\n" \
-    "      }\n" \
-    "      vis = 1.0 - saturate(u.slc.w) * blocked;\n" \
-    "    }\n" \
-    "    sum += col * (u.slc.y * L.w * fall * face * vis);\n" \
-    "  }\n" \
-    "  return sum;\n" \
+    "  [unroll] for (uint k = 0; k < 4; ++k)\n" \
+    "    sum += sl_one(u.slight[k], texel(8, int2(k, 0)).rgb, P, Nn, jit, R, u.slc.w);\n" \
+    "  return sum * u.slc.y;\n" \
+    "}\n" \
+    "float3 lamp_lights(float2 px, float3 P) {\n" \
+    "  float3 sum = float3(0.0, 0.0, 0.0);\n" \
+    "  float R = u.llc.z;\n" \
+    "  if (!(u.llc.x > 0.0) || !(u.llc.y > 0.0) || !(R > 0.0)) return sum;\n" \
+    "  float nearest = 1e30;\n" \
+    "  [unroll] for (uint j = 0; j < 8; ++j)\n" \
+    "    if (u.llight[j].w > 0.0) nearest = min(nearest, length(u.llight[j].xyz - P));\n" \
+    "  if (!(nearest < R)) return sum;\n" \
+    "  float4 Nn = normal_depth(9, px, P);\n" \
+    "  float jit = frac(sin(dot(px, float2(12.9898, 78.233))) * 43758.5453);\n" \
+    "  [unroll] for (uint k = 0; k < 8; ++k)\n" \
+    "    sum += sl_one(u.llight[k], texel(8, int2(4 + k, 0)).rgb, P, Nn, jit, R, u.llc.w);\n" \
+    "  return sum * u.llc.y;\n" \
     "}\n"
