@@ -378,12 +378,38 @@ bool effect_word(const char* key, const std::wstring& text, float& value)
     return !std::isnan(value);
 }
 
+// The zones nothing reflects in (no_refl_zone): the setting as it is (NaN: not set), given back in the next zone
+float g_refl = NAN;
+bool g_refl_off = false;
+
 // An effect setting to the renderer, debug's kept as it has it (render_visual: the composite takes it as int(debug))
 void fx_set(const char* key, float value)
 {
+    if (std::strcmp(key, "refl") == 0) {
+        g_refl = value;
+        if (g_refl_off)
+            value = 0.0f;
+    }
     vanacore_gfx_fx_set(key, value);
     if (std::strcmp(key, "debug") == 0)
         g_render_visual = std::isnan(value) ? 0 : static_cast<int>(value); // not set: the renderer's default, off
+}
+
+// Promyvion (Holla, Dem, Mea, Vahzl): a black sky and dark sheets for a ceiling, which the reflections laid over the pale
+// floor, all of it black (Promyvion - Mea, 2026-11-30)
+bool no_refl_zone(unsigned zone)
+{
+    return zone == 16 || zone == 18 || zone == 20 || zone == 22;
+}
+
+// each frame, before the floors and the meshes the reflections want are asked for
+void track_refl_zone(unsigned zone)
+{
+    if (no_refl_zone(zone) == g_refl_off)
+        return;
+    g_refl_off = !g_refl_off;
+    fx_set("refl", g_refl);
+    log::write(g_refl_off ? L"Graphics: zone %u: reflections left off there (Promyvion)" : L"Graphics: zone %u: reflections as the settings have them", zone);
 }
 
 // aspect=auto|off|<w:h>
@@ -2220,6 +2246,7 @@ void track_focus()
                    zone);
         apply_live(When::Quiet); // sun_casters and the game's own character shadows, as this zone has them
     }
+    track_refl_zone(zone);
     const bool fixed = track_fixed_light(zone);
     track_rain_weathers(zone); // rain in thunder weather only where the zone has rain (graphics_rain.h)
     // dry grass outdoors only: not in a Mog House (the party list names the city there) or a zone with no sky (its DAT's fixed light)
