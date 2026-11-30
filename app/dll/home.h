@@ -4,25 +4,34 @@
 // foot. Right of it, the server picked: its name and line, its tabs (Overview, Accounts, Addons, Pivot, Graphics; Errors,
 // red, when something's wrong) and their page, and a glass bar at the bottom: the account (a private server's) and START.
 // The pages: home_pages.cpp (Overview, Graphics, Pivot), home_servers.cpp (the servers, Accounts, Add a server: Directory,
-// From an install, By hand), home_addons.cpp, home_settings.cpp and home_profiles.cpp (VanaCore's Settings and Logs; Errors).
+// From an install, By hand), home_addons.cpp, home_settings.cpp and home_profiles.cpp (VanaCore's Settings and Logs; Errors),
+// home_bundled.cpp (the bundled addons, on the Addons tab).
 
 #include <windows.h>
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
 #include "app_api.h"
+#include "bundled.h"
 #include "migrate.h"
 #include "ui.h"
 
 namespace vcapp {
 
+namespace net {
+class Http;
+}
+
 // `path`'s ProductVersion (its version resource's string), "" when it has none
 std::wstring product_version(const std::wstring& path);
+// `dir`'s VanaCore in use: its VanaCore.exe running, or VanaCore.Core.dll in a game (home_update.cpp)
+bool vanacore_in_use(const std::wstring& dir);
 
 class Home {
 public:
@@ -44,7 +53,7 @@ private:
         kRailApp,    // the rail's VanaCore settings
         kTab = 10,   // + the server's Tab
         kAddTab = 18, // + the Add a server tab (kDirectory, kInstall, kByHand)
-        kAppTab = 21, // + VanaCore's tab (0 Settings, 1 Logs)
+        kAppTab = 21, // + VanaCore's tab (AppTab)
         kLocate = 24,
         kPad,
         kFfxiFolder,
@@ -82,6 +91,7 @@ private:
         kFromWindower,
         kOpenBoot,
         kOpenAddons,
+        kBundledCheck = 5920, // the Addons tab's: a bundled addon's status, to check again
         kLogRow = 6000,     // the Logs tab's rows: + the log
         kRail = 8000,       // the rail's servers: + the server (0 Retail)
         kAddonRow = 9000,   // the Addons tab's switches: + the addon
@@ -99,6 +109,7 @@ private:
     enum View { kServerView, kAddView, kAppView };
     enum Tab { kOverview, kUpdates, kAccounts, kAddons, kPivot, kGraphics, kConfig, kErrors, kTabs }; // (Config: a private server's own)
     enum AddTab { kDirectory, kInstall, kByHand };
+    enum AppTab { kAppSettings, kAppLogs, kAppTabs };
     // The text fields: the server form's, then the account form's
     enum Field { kFieldName, kFieldHost, kFieldLink, kFieldUser, kFieldPassword, kFields };
     // A log file (logs\, chatlogs\: .txt and .csv): its path from the app's folder, when it was last written, its size
@@ -164,6 +175,10 @@ private:
     struct Addon {
         std::wstring name, kind;
         bool plugin = false, on = false;
+        int rank = 0;          // VanaCore comes with it: its place at the list's top, 1 on; 0 any other
+        int bundled = -1;      // its place in bundled::list() (the App keeps it up to date), -1: not there
+        bool at_start = false; // it loads by itself, unless [addons] <name>=0 (not a boot script's line)
+        bool locked = false;   // always on (/vana)
     };
     // What From an install found in another launcher's folder
     struct Scan {
@@ -225,7 +240,26 @@ private:
         bool fresh = false;   // no VanaCore beside the app: installing it, not updating it
         bool applied = false; // (kDone: the head's version read again)
     };
+    // home_bundled.cpp: the bundled addons (bundled.h), checked after VanaCore on the same thread
+    struct Bundled {
+        enum Stage { kNone, kChecking, kUnknown, kCurrent, kDownloading, kInstalling, kWaiting, kFailed }; // (kUnknown: no feed)
+        struct Item {
+            Stage stage = kNone;
+            std::wstring installed, version, note; // the version there ("" none), the newest, what went wrong
+            float progress = 0;
+        };
+        std::mutex mutex;
+        std::vector<Item> items = std::vector<Item>(bundled::list().size());
+        std::atomic<bool> busy{false};
+    };
     void check_update();
+    void start_updates(bool vanacore);
+    static void update_vanacore(const std::shared_ptr<Update>& state, bool fresh, const std::wstring& installed, const std::wstring& dir, HWND window);
+    static Bundled::Item update_bundled(net::Http& http, const std::wstring& dir, std::size_t index, const std::function<bool(const Bundled::Item&)>& set);
+    static void run_bundled(const std::shared_ptr<Bundled>& state, const std::wstring& dir, HWND window);
+    std::wstring bundled_line(float& share, bool& failed) const;
+    void draw_bundled(int index, float right, float cy);
+    bool press_bundled(int hit);
     bool draw_update(float x, float w, float h, float mid);
     bool updating() const;
     bool up_to_date() const;
@@ -284,6 +318,7 @@ private:
     std::wstring boot_name(const Server& s) const;
     void ensure_boot(const Server& s, bool fresh);
     void load_addons();
+    bool ini_on(const std::wstring& name) const;
     void toggle_addon(int index);
     void start_migrate(migrate::Kind kind);
     void run_migrate(std::vector<std::shared_ptr<migrate::Found>> found, const std::wstring& boot);
@@ -309,6 +344,7 @@ private:
     std::wstring vanacore_;            // its version (VanaCore.Core.dll's ProductVersion), "" when it has none
     std::wstring error_;               // what went wrong starting it (the Errors tab says)
     std::shared_ptr<Update> update_ = std::make_shared<Update>(); // (shared with its threads, which may outlive the window)
+    std::shared_ptr<Bundled> bundled_ = std::make_shared<Bundled>();
     std::shared_ptr<News> news_ = std::make_shared<News>();
     int news_scroll_ = 0;     // the Updates tab scrolled this many DIPs (clamped when drawn), its content's height
     float news_height_ = 0;

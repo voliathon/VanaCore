@@ -307,7 +307,7 @@ void Home::draw_page(const D2D1_RECT_F& r)
         return;
     }
     if (view_ == kAppView) {
-        if (app_tab_ == 0)
+        if (app_tab_ == kAppSettings)
             page_settings(in);
         else
             page_logs(in);

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <iterator>
 #include <thread>
 
 namespace vcapp {
@@ -61,18 +62,31 @@ std::vector<std::string> words(const std::string& line)
     return out;
 }
 
-// Not on the list: the ones that load at start by themselves (VanaCore's window, its keybinds, VanaStore) and what isn't an
-// addon (libs)
+// The addons VanaCore comes with, the list's top in this order (as src\core\addons.cpp's kOwnDefaults and kOwnAlwaysOn have the
+// first three: they load at start without a boot script's line, /vana always)
+struct Own {
+    const wchar_t* name;
+    bool at_start, locked;
+};
+constexpr Own kOwn[] = {{L"vana", true, true},        {L"vanastore", true, false},   {L"keybinds", true, false},
+                        {L"freecam", false, false},   {L"loadscreen", false, false}, {L"actorscale", false, false},
+                        {L"apiexplorer", false, false}, {L"mcp", false, false},      {L"sendkey", false, false}};
+
+// Not on the list: what isn't an addon (libs)
 bool listed(const std::wstring& kind, const std::wstring& name)
 {
     if (_wcsicmp(name.c_str(), L"libs") == 0 || _wcsicmp(name.c_str(), L"res") == 0)
         return false;
     if (kind != L"vanacore")
         return true;
-    for (const wchar_t* own : {L"vana", L"keybinds", L"vanastore", L"vanacore"})
-        if (_wcsicmp(name.c_str(), own) == 0)
-            return false;
-    return true;
+    return _wcsicmp(name.c_str(), L"vanacore") != 0;
+}
+
+// In addons\vanacore
+template <class A>
+bool is_own(const A& a)
+{
+    return !a.plugin && a.kind == L"vanacore";
 }
 
 // A boot script's lines (UTF-8, its BOM taken off), whether it had one and its line ends were CRLF
@@ -173,7 +187,8 @@ void Home::ensure_boot(const Server& s, bool fresh)
         write_script(path, Script{});
 }
 
-// The collection, each with whether the server's boot script loads it
+// The collection, each with whether the server's boot script loads it, the ones VanaCore comes with first (a bundled one there
+// yet or not): those that load by themselves are on unless the server's settings file has [addons] <name>=0
 void Home::load_addons()
 {
     addons_.clear();
@@ -203,7 +218,22 @@ void Home::load_addons()
         } while (FindNextFileW(find, &found));
         FindClose(find);
     }
+    for (const bundled::Addon& b : bundled::list())
+        if (std::none_of(addons_.begin(), addons_.end(), [&](const Addon& a) { return is_own(a) && _wcsicmp(a.name.c_str(), b.name) == 0; }))
+            addons_.push_back({b.name, L"vanacore", false, false});
+    for (Addon& a : addons_) {
+        for (int i = 0; i < static_cast<int>(std::size(kOwn)) && is_own(a); ++i)
+            if (_wcsicmp(a.name.c_str(), kOwn[i].name) == 0)
+                a.rank = i + 1, a.at_start = kOwn[i].at_start, a.locked = kOwn[i].locked;
+        for (int i = 0; i < static_cast<int>(bundled::list().size()) && is_own(a); ++i)
+            if (_wcsicmp(a.name.c_str(), bundled::list()[static_cast<std::size_t>(i)].name) == 0)
+                a.bundled = i;
+        if (a.at_start)
+            a.on = a.locked || ini_on(a.name);
+    }
     std::sort(addons_.begin(), addons_.end(), [](const Addon& a, const Addon& b) {
+        if (a.rank != b.rank)
+            return a.rank != 0 && (b.rank == 0 || a.rank < b.rank);
         const int c = _wcsicmp(a.name.c_str(), b.name.c_str());
         return c != 0 ? c < 0 : a.plugin < b.plugin;
     });
@@ -215,7 +245,7 @@ void Home::load_addons()
             if (!load_line(line, plugin, names, kind))
                 continue;
             for (Addon& a : addons_) {
-                if (a.plugin != plugin || (!kind.empty() && kind != utf8(a.kind)))
+                if (a.at_start || a.plugin != plugin || (!kind.empty() && kind != utf8(a.kind)))
                     continue;
                 for (const std::string& n : names)
                     if (lower(n) == lower(utf8(a.name)))
@@ -224,15 +254,25 @@ void Home::load_addons()
         }
 }
 
+// The [addons] <name> in the server's settings file of one that loads by itself: on unless it's 0 (VanaCore's default)
+bool Home::ini_on(const std::wstring& name) const
+{
+    return GetPrivateProfileIntW(L"addons", name.c_str(), 1, ini_.c_str()) != 0;
+}
+
 // One switched: on, a `/addon load <name> <kind>` (or /plugin) line at the boot script's end; off, its name taken out of each
-// line that loads it (a line left with nothing but its kind taken out)
+// line that loads it (a line left with nothing but its kind taken out). One that loads by itself: [addons] <name>=1 or 0,
+// and off takes out such a line too (it'd load it after all); /vana isn't switched.
 void Home::toggle_addon(int index)
 {
     if (index < 0 || index >= static_cast<int>(addons_.size()))
         return;
     Addon& a = addons_[index];
+    if (a.locked)
+        return;
     const std::wstring path = dir_ + L"\\scripts\\" + boot_name(current());
     Script script = read_script(path);
+    bool changed = false;
     const std::string name = utf8(a.name), kind = utf8(a.kind), word = a.plugin ? "plugin" : "addon";
     if (a.on) {
         for (std::size_t i = script.lines.size(); i-- > 0;) {
@@ -240,10 +280,11 @@ void Home::toggle_addon(int index)
             std::string line_kind;
             if (!load_line(script.lines[i], a.plugin, names, line_kind) || (!line_kind.empty() && line_kind != kind))
                 continue;
-            const auto before = names.size();
+            const auto had = names.size();
             names.erase(std::remove_if(names.begin(), names.end(), [&](const std::string& n) { return lower(n) == lower(name); }), names.end());
-            if (names.size() == before)
+            if (names.size() == had)
                 continue;
+            changed = true;
             if (names.empty()) {
                 script.lines.erase(script.lines.begin() + static_cast<std::ptrdiff_t>(i));
             } else {
@@ -253,10 +294,18 @@ void Home::toggle_addon(int index)
                 script.lines[i] = "/" + word + " load" + rest + (line_kind.empty() ? "" : " " + line_kind);
             }
         }
-    } else {
+    } else if (!a.at_start) {
         while (!script.lines.empty() && script.lines.back().empty()) // (the file's last line end, not an empty line between)
             script.lines.pop_back();
         script.lines.push_back("/" + word + " load " + name + " " + kind);
+    }
+    if (a.at_start) {
+        const std::wstring value = a.on ? L"0" : L"1";
+        ini_set(L"addons", a.name.c_str(), &value);
+        if (changed)
+            write_script(path, script);
+        a.on = ini_on(a.name);
+        return;
     }
     CreateDirectoryW((dir_ + L"\\scripts").c_str(), nullptr);
     if (write_script(path, script))
@@ -393,17 +442,21 @@ void Home::page_addons(const D2D1_RECT_F& r)
             const Addon& a = addons_[i];
             const float cy = top + k * row + row / 2;
             const bool over = hover_ == kAddonRow + i;
-            if (over)
+            if (over && !a.locked)
                 canvas_.fill(r.left - 6, cy - row / 2 + 1, r.right - r.left + 12, row - 2, 4, ui::rgb(ui::pal::white, 0.04f));
-            canvas_.toggle(r.left, cy, a.on, over);
-            canvas_.text(canvas_.fit(a.name, ui::Font::Body, 220, false), ui::Font::Body, r.left + 42, cy - 1, ui::rgb(a.on ? ui::pal::text : ui::pal::text2));
-            const std::wstring kind = std::wstring(a.kind == L"ashita" ? L"Ashita" : a.kind == L"windower" ? L"Windower" : L"VanaCore") +
+            canvas_.toggle(r.left, cy, a.on, over && !a.locked, !a.locked);
+            const std::wstring name = a.bundled >= 0 ? bundled::list()[static_cast<std::size_t>(a.bundled)].title : a.name;
+            canvas_.text(canvas_.fit(name, ui::Font::Body, 220, false), ui::Font::Body, r.left + 42, cy - 1, ui::rgb(a.on ? ui::pal::text : ui::pal::text2));
+            const std::wstring kind = a.rank > 0 ? L"Bundled" : std::wstring(a.kind == L"ashita" ? L"Ashita" : a.kind == L"windower" ? L"Windower" : L"VanaCore") +
                                       (a.plugin ? L" plugin" : L" addon");
-            const float kw = canvas_.text_width(kind, ui::Font::Small) + 14, kx = r.left + 272;
+            const float kw = canvas_.text_width(kind, ui::Font::Small) + 14, kx = a.rank > 0 ? r.left + 150 : r.left + 272;
             canvas_.outline(kx, cy - 9, kw, 18, 9, ui::rgb(ui::pal::white, 0.14f));
             canvas_.text(kind, ui::Font::Small, kx + 7, cy, ui::rgb(ui::pal::dim));
+            if (a.bundled >= 0) // (its status first: it lies on the row)
+                draw_bundled(a.bundled, r.right, cy);
             hits_.add(kAddonRow + i, D2D1::RectF(r.left - 6, cy - row / 2, r.right + 6, cy + row / 2));
-            tip(kAddonRow + i, a.on ? L"Loads when " + s.name + L" starts: click to stop it" : L"Click to load it when " + s.name + L" starts");
+            tip(kAddonRow + i, a.locked ? std::wstring(L"VanaCore's own window: always on")
+                               : a.on ? L"Loads when " + s.name + L" starts: click to stop it" : L"Click to load it when " + s.name + L" starts");
         }
         if (count > rows) { // where in the list
             const float hh = foot - top;

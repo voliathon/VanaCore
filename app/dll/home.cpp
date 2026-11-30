@@ -164,7 +164,7 @@ void Home::render()
     draw_footer();
     if (menu_)
         draw_menu();
-    const bool drops = (view_ == kServerView && tab_ == kGraphics) || (view_ == kAppView && app_tab_ == 0) ||
+    const bool drops = (view_ == kServerView && tab_ == kGraphics) || (view_ == kAppView && app_tab_ == kAppSettings) ||
                        (view_ == kAddView && add_tab_ == kByHand) || (view_ == kServerView && tab_ == kConfig);
     if (drop_ >= 0 && drops)
         draw_drop();
@@ -443,7 +443,7 @@ void Home::draw_tabs(float x, float y)
             items.push_back({kAddTab + t, kNames[t], add_tab_ == t, false});
     } else {
         static const wchar_t* const kNames[] = {L"SETTINGS", L"LOGS"};
-        for (int t = 0; t < 2; ++t)
+        for (int t = 0; t < kAppTabs; ++t)
             items.push_back({kAppTab + t, kNames[t], app_tab_ == t, false});
     }
     // each tab's name 14 in from its pill's ends, less when they'd run past the card's edge: to 6, then the gaps between them
@@ -551,7 +551,7 @@ void Home::press(int hit)
             close_form(false);
         view_ = kAppView;
         field_ = -1;
-        if (app_tab_ == 1)
+        if (app_tab_ == kAppLogs)
             load_logs();
     } else if (hit >= kTab && hit < kTab + kTabs) {
         tab_ = static_cast<Tab>(hit - kTab);
@@ -562,11 +562,11 @@ void Home::press(int hit)
             load_addons();
     } else if (hit >= kAddTab && hit < kAddTab + 3) {
         add_tab_ = hit - kAddTab;
-    } else if (hit >= kAppTab && hit < kAppTab + 2) {
+    } else if (hit >= kAppTab && hit < kAppTab + kAppTabs) {
         app_tab_ = hit - kAppTab;
-        if (app_tab_ == 1)
+        if (app_tab_ == kAppLogs)
             load_logs();
-    } else if (!press_news(hit) && !press_servers(hit) && !press_settings(hit) && !press_addons(hit) && !press_logs(hit)) {
+    } else if (!press_news(hit) && !press_servers(hit) && !press_settings(hit) && !press_bundled(hit) && !press_addons(hit) && !press_logs(hit)) {
         press_page(hit);
     }
     render();
@@ -627,9 +627,9 @@ void Home::wheel(WPARAM wparam, LPARAM lparam)
         rail_scroll_ = std::max(0, rail_scroll_ + dir);
     else if (drop_ >= 0)
         drop_scroll_ = std::max(0, drop_scroll_ + dir * 2);
-    else if (view_ == kAppView && app_tab_ == 0)
+    else if (view_ == kAppView && app_tab_ == kAppSettings)
         settings_scroll_ = std::max(0, settings_scroll_ + dir * 48);
-    else if (view_ == kAppView)
+    else if (view_ == kAppView && app_tab_ == kAppLogs)
         logs_scroll_ = std::max(0, std::min(logs_scroll_ + dir * 3, static_cast<int>(logs_.size())));
     else if (view_ == kAddView && add_tab_ == kDirectory)
         dir_scroll_ = std::max(0, dir_scroll_ + dir);

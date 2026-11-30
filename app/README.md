@@ -29,6 +29,21 @@ exe is left for the player to download. Anything that fails (no network, GitHub 
 leaves the DLL as it was, says so on the splash in amber, and the app starts. `--no-update` skips the check;
 `VANACOREAPP_RELEASES` points it at another releases list (a fork's, for testing).
 
+## Bundled addons
+
+Addons VanaCore comes with that aren't in its repository or releases (`list()` in `dll/bundled.cpp`; VanaStore is the
+first): as the App opens, after VanaCore's own update, each one's feed is read (VanaStore's: `vanastore.json` on
+CatsAndBoats/cexi-addons' `vanastore-latest` release) and compared with the `addon.version` in `addons/vanacore/<name>/`. A
+newer one, or one that isn't there, is downloaded, checked (the feed's SHA-256, every file in it, its version), unpacked under
+`cache/bundled/` and swapped in; the old folder goes to `backups/addons/`. Wherever VanaCore.exe is beside the App (a zip's
+VanaCore too), never while its game runs, and never an older version. The
+Addons tab has the version and how it went (one that failed: press it to check again).
+
+That tab lists every addon, the ones VanaCore comes with first (`kOwn` in `dll/home_addons.cpp`). `vana` (always on, no switch),
+`vanastore` and `keybinds` load by themselves: their switch writes `[addons] <name>=1` or `0` in the server's settings file.
+
+Another addon is another line in the list: its folder, its name, a line about it, its feed and where its packages come from.
+
 ## Releasing
 
 `.github/workflows/app.yaml`, run by hand, releases the App on its own: its own version (`VCAPP_DLL_VERSION` in
@@ -113,6 +128,6 @@ comment, without the addons and plugins it loads already, and is first kept as `
 | Folder | What's in it |
 |---|---|
 | `exe/` | VanaCoreApp.exe: `main.cpp` (start, update check, loading the DLL), `splash.cpp` |
-| `dll/` | VanaCoreApp.dll: `exports.cpp` (`VanaCoreAppApi`, `VanaCoreAppRun`), `home.cpp` (the first view), `home_addons.cpp` + `migrate.cpp` (the Addons tab), `home_servers.cpp` (the Servers tab), `home_settings.cpp` (the Settings tab) |
+| `dll/` | VanaCoreApp.dll: `exports.cpp` (`VanaCoreAppApi`, `VanaCoreAppRun`), `home.cpp` (the first view), `home_addons.cpp` + `migrate.cpp` (the Addons tab), `home_servers.cpp` (the Servers tab), `home_settings.cpp` (the Settings tab), `home_bundled.cpp` + `bundled.cpp` (the bundled addons) |
 | `shared/` | `app_api.h` (exe and DLL), `ui.cpp` (the .vcaddon card's look, compiled into both), `version.h` |
 | `res/` | VanaCore's icon and logo |
