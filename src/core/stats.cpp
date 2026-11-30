@@ -213,6 +213,7 @@ struct EventRow {
     std::string name;
     double ms = 0.0;    // a frame's
     double calls = 0.0; // a frame's
+    double most = 0.0;  // the most a frame of it has cost: what the rows are ordered by, so they keep their places
 };
 std::map<std::string, std::map<std::string, std::pair<double, unsigned>>> g_events; // addon -> event -> ms, calls (this window)
 std::map<std::string, std::vector<EventRow>> g_event_view;                           // ... as of the last look, per frame
@@ -763,6 +764,38 @@ bool sampled_trees(Node& all, Node& slow)
     return true;
 }
 
+// This look's ms and calls into the rows a window shows, keeping every row it has ever shown: one that didn't fire in
+// this look reads zero instead of going away, and the rows stay ordered by the most each has cost. A table that keeps
+// its height and its order can be read, and the buttons under it stay where the cursor went for them.
+template <class Events>
+void keep_rows(std::map<std::string, std::vector<EventRow>>& view, const std::map<std::string, Events>& collected, double fk)
+{
+    for (auto& [name, rows] : view)
+        for (EventRow& row : rows)
+            row.ms = row.calls = 0.0;
+    for (const auto& [name, events] : collected) {
+        std::vector<EventRow>& rows = view[name];
+        bool order = false;
+        for (const auto& [event, value] : events) {
+            const std::string& key = event;
+            auto row = std::find_if(rows.begin(), rows.end(), [&key](const EventRow& r) { return r.name == key; });
+            if (row == rows.end()) {
+                rows.push_back({key});
+                row = rows.end() - 1;
+                order = true;
+            }
+            row->ms = value.first * fk;
+            row->calls = value.second * fk;
+            if (row->ms > row->most) {
+                row->most = row->ms;
+                order = true; // its place among the others can have changed
+            }
+        }
+        if (order)
+            std::sort(rows.begin(), rows.end(), [](const EventRow& x, const EventRow& y) { return x.most > y.most; });
+    }
+}
+
 // What the window shows, from the look's Window
 void refresh(const Window& w)
 {
@@ -772,13 +805,10 @@ void refresh(const Window& w)
     g_addon_view.clear();
     for (const auto& [name, ms] : g_addons)
         g_addon_view[name] = ms * fk;
-    g_event_view.clear();
-    for (const auto& [name, events] : g_events) {
-        std::vector<EventRow>& rows = g_event_view[name];
-        for (const auto& [event, value] : events)
-            rows.push_back({event, value.first * fk, value.second * fk});
-        std::sort(rows.begin(), rows.end(), [](const EventRow& x, const EventRow& y) { return x.ms > y.ms; });
-    }
+    // A row stays once its event has been seen and reads zero for the looks it doesn't fire in, and the rows are ordered
+    // by the most each has cost, not by this look's: the list keeps its height and its order, so what's under it (Start
+    // profiling) doesn't move out from under the cursor as events come and go. set_open clears them.
+    keep_rows(g_event_view, g_events, fk);
     if (!g_detail.empty()) {
         addons::Info info;
         if (g_memory_of != g_detail) {
@@ -794,15 +824,11 @@ void refresh(const Window& w)
 
     // each plugin's calls, all of them, per frame, for its window
     g_plugin_view.clear();
-    g_plugin_event_view.clear();
+    keep_rows(g_plugin_event_view, g_plugin_events, fk);
     for (const auto& [name, events] : g_plugin_events) {
-        std::vector<EventRow>& rows = g_plugin_event_view[name];
         double total = 0.0;
-        for (const auto& [event, value] : events) {
-            rows.push_back({event, value.first * fk, value.second * fk});
+        for (const auto& [event, value] : events)
             total += value.first * fk;
-        }
-        std::sort(rows.begin(), rows.end(), [](const EventRow& x, const EventRow& y) { return x.ms > y.ms; });
         g_plugin_view[name] = total;
     }
     if (!g_plugin_detail.empty()) {
@@ -1468,6 +1494,9 @@ void draw_addon_detail(double frame_ms)
                 headers_row();
                 for (const EventRow& row : events) {
                     ImGui::TableNextRow();
+                    const bool idle = row.calls <= 0.0; // seen before, nothing in this look: dim, in its place, reading zero
+                    if (idle)
+                        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                     ImGui::TableNextColumn();
                     ImGui::TextUnformatted(row.name.c_str());
                     if (row.name == "frame") {
@@ -1480,6 +1509,8 @@ void draw_addon_detail(double frame_ms)
                     right_text("%.2f", row.calls);
                     ImGui::TableNextColumn();
                     right_text("%.4f", row.calls > 0 ? row.ms / row.calls : 0.0);
+                    if (idle)
+                        ImGui::PopStyleColor();
                 }
                 ImGui::EndTable();
             }
@@ -1647,6 +1678,9 @@ void draw_plugin_detail(double frame_ms)
             headers_row();
             for (const EventRow& row : view->second) {
                 ImGui::TableNextRow();
+                const bool idle = row.calls <= 0.0; // seen before, nothing in this look: dim, in its place, reading zero
+                if (idle)
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(row.name.c_str());
                 ImGui::TableNextColumn();
@@ -1655,6 +1689,8 @@ void draw_plugin_detail(double frame_ms)
                 right_text("%.2f", row.calls);
                 ImGui::TableNextColumn();
                 right_text("%.4f", row.calls > 0 ? row.ms / row.calls : 0.0);
+                if (idle)
+                    ImGui::PopStyleColor();
             }
             ImGui::EndTable();
         }
