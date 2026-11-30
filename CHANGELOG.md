@@ -1,6 +1,25 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.18
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.19
+
+### Changed
+- Lighting: the Moon's Size and Brightness change the moon, not the sun
+- Shadows: curved rock shaded by its smooth normals without shards
+- /vana: a Time of Day bar under the header
+- True Sky: slightly fewer high streaks
+- /vana: Stone Relief's Textures a row with a state chip, in line with its banner
+- Stone Relief: How deep slides smoothly, with finer low values
+- True Sky: kept while an addon draws 3D as the scene begins (LibraPlates)
+- Reflections: where a floor reflects comes from the zone's floors, not the picture
+- Effects: the scene's camera from the zone when no character is in view
+- True Sky: high streaks that curve and twirl, and a Cloud streaks slider
+- Height fog: no sun glow from a sun behind the world
+- Water: a surface over a bed of tiles is the water (Northern San d'Oria's moat)
+- Reflections: off in Promyvion
+- Draw distance: no far scenery past the lists from a list that holds none (Mount Zhayolm's tunnels)
+- Scripts: lines in Windower's console form (jc war/nin, wait 2, input /x)
+
+## 0.9.18
 
 ### Changed
 - VanaCore App 0.1.7
