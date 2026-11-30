@@ -5036,7 +5036,8 @@ local TABS = {
                                                if on and M.relief_on then M.relief_on() end
                                            end } })),
                 callout('In development', 'Its textures are a download from VanaStore (Downloads), and show after a restart. Towns and some dungeons so far; expect it to change.', 'warning'),
-                needs_dx(status('Textures', function () return M.relief_status and M.relief_status() or '?' end)),
+                needs_dx({ kind = 'info', label = 'Textures', chip = true, value = function () return M.relief_status() end,
+                           tip = function () return M.relief_tip() end }),
                 needs_dx(toggle('Depth', FX, 'pom', true)), -- (its normal maps are its own: lit with Normals off, gfx_pom.h gfx_nmap_lit)
                 needs_dx(M.curved(slider('How deep', FX, 'pom_depth', 0.02, 0.001, 0.05, 0.0001, '%.4f'), 2, 400)),
                 needs_dx(toggle('Stones shade each other', FX, 'pom_shadow', true)),

@@ -1569,6 +1569,19 @@ function M.pill(dl, x, cy, label, alpha)
     return pw, ph
 end
 
+-- a chip: a state at the end of a row (Stone Relief's Textures), a dot and a short label in a rounded box faintly its tone's
+-- colour (a banner's tones), its right edge at `right`; returns its left
+function M.state_chip(dl, right, cy, label, tone, alpha)
+    local color = P[M.BANNER_TONES[tone] or 'dim']
+    local w, h = measure(label, fonts.semi, SMALL) + S(27), S(20)
+    local x, y = right - w, cy - h / 2
+    fill(dl, x, y, w, h, color, h / 2, 0, 0.14 * (alpha or 1))
+    outline(dl, x, y, w, h, color, h / 2, 0, 1, 0.35 * (alpha or 1))
+    circle(dl, x + S(11), cy, S(3), color, alpha)
+    M.text_mid(dl, x + S(18), cy, label, color, fonts.semi, SMALL, alpha)
+    return x
+end
+
 -------------------------------------------------------------------------------
 -- The banner
 -------------------------------------------------------------------------------

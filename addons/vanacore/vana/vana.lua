@@ -2990,6 +2990,16 @@ local function draw_row(page, sec, row, x, y, w, ctx)
             M.tooltip(row.tip)
         end
         return h
+    elseif row.kind == 'info' and row.chip then
+        -- a state as a chip at the row's end (its value: the text and its tone), its name and edges where the settings' are
+        local entry = live_value(row)
+        M.text_mid(dl, lx, cy, row.label, P.text, fonts.text, BODY, alpha)
+        M.state_chip(dl, right, cy, entry.text, entry.aside, alpha)
+        local tip = hovered and tip_of(row) or nil
+        if tip ~= nil then
+            M.tooltip(tip)
+        end
+        return h
     elseif row.kind == 'info' then
         local entry = live_value(row)
         -- row.delete ({ tip, run }): a delete icon at the end of the row (True Font's Custom Fonts), its text before it
