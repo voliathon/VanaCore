@@ -680,11 +680,18 @@ bool reacquired(IDirectInputDevice8A* device, HRESULT result)
     return true;
 }
 
+// The Windows keys down as DirectInput's keyboard has them, whoever keeps them from Windows: 1 the left, 2 the right
+std::atomic<unsigned> g_di_win{0};
+
 HRESULT STDMETHODCALLTYPE get_device_state(IDirectInputDevice8A* device, DWORD size, LPVOID data)
 {
     HRESULT result = g_get_device_state(device, size, data);
     if (reacquired(device, result))
         result = g_get_device_state(device, size, data);
+    if (device == g_keyboard && device != nullptr) {
+        const auto* keys = SUCCEEDED(result) && size >= 256 ? static_cast<const BYTE*>(data) : nullptr;
+        g_di_win = keys == nullptr ? 0u : ((keys[DIK_LWIN] & 0x80) != 0 ? 1u : 0u) | ((keys[DIK_RWIN] & 0x80) != 0 ? 2u : 0u);
+    }
     // A controller the game opened for the foreground only loses its acquisition when the game goes in the background;
     // the game then releases it and waits 90 frames (FUN_10005A40) before searching and opening it again, which was the
     // pause before the pad worked after tabbing back. It's acquired again here instead, and while the game is in the
@@ -1113,7 +1120,7 @@ bool mask_release(const KBDLLHOOKSTRUCT& key)
 // keyboard.windowskeyenabled=0: a Windows key pressed with the game in front is kept from Windows and the game in any window
 // mode (the game's hook swallows them only in its full screen: MasiRole's Start menu opened, 2026-11-29), and goes to binds
 // alone (/bind lwin). Its release is kept too, whatever is in front by then: Windows never saw it go down.
-unsigned g_win_blocked = 0; // 1 the left Windows key, 2 the right, as g_win_held (that hook's thread's)
+std::atomic<unsigned> g_win_blocked{0}; // 1 the left Windows key, 2 the right, as g_win_held (set in that hook's thread)
 
 bool block_win(const KBDLLHOOKSTRUCT& key, unsigned bit, bool down)
 {
@@ -1141,6 +1148,8 @@ bool block_win(const KBDLLHOOKSTRUCT& key, unsigned bit, bool down)
     binds::take_win_key(code, false, false, held_modifiers());
     return true;
 }
+
+#include "input_winstate.h" // addons' GetAsyncKeyState and GetKeyState have a kept Windows key down
 
 // True: the hook keeps the key from everyone (a bind took it, or it's a Windows key's release mask_release sent again).
 bool win_bind(const KBDLLHOOKSTRUCT& key, bool down)
@@ -1883,6 +1892,7 @@ void install(const wchar_t* ini)
     // DirectInput is always watched: the mouse over VanaCore's windows mustn't reach the game
     GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                        reinterpret_cast<LPCWSTR>(&install), &g_self);
+    addon_key_state_hook();
     if (!imports::for_each_module(&on_module))
         log::write(L"Input: could not watch modules load; [input] is ignored");
 }
