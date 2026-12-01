@@ -747,12 +747,13 @@ function windower.ffxi.get_items(bag, slot)
     return result
 end
 
--- get_bag_info(): every bag by name; get_bag_info(bag): that bag (its id or name). Each is { access, capacity, count,
--- enabled }: capacity is the bag's size as get_items' max has it, access is 'Everywhere' for an enabled bag.
+-- get_bag_info(): every bag by name; get_bag_info(bag): that bag (its id or name). Each is { access, count, enabled,
+-- max }: max is the bag's size as get_items' max has it, access is 'Everywhere' for an enabled bag. The field is max,
+-- the name Windower gives it: PorterPacker and GearSwap's organizer read bag.max and nothing reads a capacity.
 local function bag_info(id)
     local items = bag_items(id)
-    return { access = items.enabled and 'Everywhere' or 'Unavailable', capacity = items.max, count = items.count,
-             enabled = items.enabled }
+    return { access = items.enabled and 'Everywhere' or 'Unavailable', count = items.count, enabled = items.enabled,
+             max = items.max }
 end
 
 function windower.ffxi.get_bag_info(bag)
