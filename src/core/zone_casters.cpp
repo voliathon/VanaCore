@@ -43,25 +43,6 @@ std::uint32_t model_file(int zone)
     return zone < 0x100 ? 100u + static_cast<std::uint32_t>(zone) : 0x147B3u + static_cast<std::uint32_t>(zone - 0x100);
 }
 
-// FFXiMain.dll's second key table (the meshes' block swaps; zonefloor::game_key_table has the first), read once a session
-const std::uint8_t* game_key_table2()
-{
-    static std::mutex lock;
-    static bool tried = false, have = false;
-    static std::uint8_t table[256];
-    const std::lock_guard guard(lock);
-    if (!tried) {
-        const HMODULE game = GetModuleHandleW(L"FFXiMain.dll");
-        if (game == nullptr)
-            return nullptr;
-        tried = true;
-        wchar_t path[MAX_PATH] = L"";
-        std::vector<std::uint8_t> dll;
-        have = GetModuleFileNameW(game, path, MAX_PATH) != 0 && dats::read_file(path, dll) && zonemesh::key_table2(dll, table);
-    }
-    return have ? table : nullptr;
-}
-
 // Why: a thread's uncaught exception ends the game at once (std::terminate, no crash report). The Sanctuary of Zi'Tah's meshes
 // laid in the world are 108 MB (2.07 million triangles, 2.4x the next zone), grown in vectors that each want one free block that
 // size in the 32-bit game; a player whose address space was fuller than ours lost the game the moment the zone came in, and again
@@ -106,6 +87,24 @@ void hand(int zone, const zonemesh::Mesh* m)
 }
 
 } // namespace
+
+const std::uint8_t* game_key_table2()
+{
+    static std::mutex lock;
+    static bool tried = false, have = false;
+    static std::uint8_t table[256];
+    const std::lock_guard guard(lock);
+    if (!tried) {
+        const HMODULE game = GetModuleHandleW(L"FFXiMain.dll");
+        if (game == nullptr)
+            return nullptr;
+        tried = true;
+        wchar_t path[MAX_PATH] = L"";
+        std::vector<std::uint8_t> dll;
+        have = GetModuleFileNameW(game, path, MAX_PATH) != 0 && dats::read_file(path, dll) && zonemesh::key_table2(dll, table);
+    }
+    return have ? table : nullptr;
+}
 
 void update(int zone, bool wanted, int known_as)
 {

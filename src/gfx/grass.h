@@ -116,6 +116,7 @@ typedef struct GrassFloors
     unsigned nmatrices;
     const unsigned* pairs;
     unsigned npairs;
+    const unsigned char* bare;
 } GrassFloors;
 void grass_set_floors(const GrassFloors* floors);
 /* The terrain (the game's footsteps' codes: 0 object, 1 path, 2 grass, 3 sand, 4 snow, 5 stone, 6 metal, 7 wood, 8 shallow water,

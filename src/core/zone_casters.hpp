@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 // The zone's own meshes for the sun's shadows ([graphics.effects] sun_zone_mesh): read from the zone's model DAT on a thread
 // (zonemesh::read) and handed to the graphics (vanacore_gfx_set_zone_mesh, gfx/zonemesh.c), which give them to the sun's maps
 // in place of casters.cpp's pass.
@@ -14,6 +16,10 @@ constexpr int kRoom = 0x10000;
 // meshes are read on a thread and handed over once read; not wanted, they're let go. known_as: the zone's id as the renderer is given
 // it (vanacore_gfx_set_grass_zone, which lets another zone's meshes go): a Mog House's is the city's.
 void update(int zone, bool wanted, int known_as);
+
+// FFXiMain.dll's second key table (the meshes' block swaps; zonefloor::game_key_table has the first), read once a session. Null if
+// it couldn't be found. Any thread.
+const std::uint8_t* game_key_table2();
 
 // The graphics device lost and made again: what was handed over went with it. Read and handed over again at the next update.
 void forget();

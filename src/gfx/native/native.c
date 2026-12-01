@@ -726,7 +726,7 @@ void vanacore_gfx_set_zone_mesh(const VanaZoneMesh* in)
 static GrassFloors floors_of(const VanaFloors* in)
 {
     const GrassFloors f = { in->zone,  in->tris,     in->terrain,   in->ntris, in->mesh_first,
-                            in->nmesh, in->matrices, in->nmatrices, in->pairs, in->npairs };
+                            in->nmesh, in->matrices, in->nmatrices, in->pairs, in->npairs, in->bare };
     return f;
 }
 void vanacore_gfx_set_grass_floors(const VanaFloors* in)

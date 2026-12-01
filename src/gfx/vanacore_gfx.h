@@ -226,6 +226,7 @@ typedef struct VanaFloors
     unsigned nmatrices;
     const unsigned* pairs;
     unsigned npairs;
+    const unsigned char* bare; /* one a placed triangle, pair after pair: 1 stone drawn as dirt (core/bare_ground.cpp); NULL: none is */
 } VanaFloors;
 /* The zone's floors for VanaGrass.walkable: the triangles that aren't walls. Copied. */
 void vanacore_gfx_set_grass_floors(const VanaFloors* floors);

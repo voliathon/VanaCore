@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <exception>
@@ -11,8 +12,10 @@
 #include <vector>
 
 #include "../gfx/vanacore_gfx.h"
+#include "bare_ground.hpp"
 #include "dats.hpp"
 #include "log.hpp"
+#include "zone_casters.hpp"
 #include "zonefloor.hpp"
 
 namespace vanacore::grass_floors {
@@ -23,6 +26,7 @@ struct Job {
     int zone = 0;
     bool walls = false; // the whole collision (update_collision)
     zonefloor::Floors floors;
+    std::vector<std::uint8_t> bare; // ... which of its stone is drawn as dirt (bare_ground::find)
     bool ok = false;
     std::atomic<bool> done{false};
 };
@@ -45,8 +49,10 @@ void read(std::shared_ptr<Job> job)
         std::vector<std::uint8_t> dat;
         if (dats::read(model_file(job->zone), dat))
             job->ok = zonefloor::read_floors(dat, zonefloor::game_key_table(), job->floors, job->walls); // the key table read once a session
+        if (job->ok && !job->walls && bare_ground::has(job->zone))
+            job->bare = bare_ground::find(job->zone, dat, zonefloor::game_key_table(), zone_casters::game_key_table2(), job->floors);
     } catch (const std::exception&) {
-        job->floors = zonefloor::Floors{}, job->ok = false;
+        job->floors = zonefloor::Floors{}, job->bare.clear(), job->ok = false;
     }
     job->done = true;
 }
@@ -66,9 +72,10 @@ VanaFloors handed(int zone, const zonefloor::Floors* f)
     return v;
 }
 
-void hand(int zone, const zonefloor::Floors* f)
+void hand(int zone, const zonefloor::Floors* f, const std::vector<std::uint8_t>* bare = nullptr)
 {
-    const VanaFloors v = handed(zone, f);
+    VanaFloors v = handed(zone, f);
+    v.bare = bare != nullptr && !bare->empty() ? bare->data() : nullptr;
     vanacore_gfx_set_grass_floors(&v);
 }
 
@@ -104,7 +111,10 @@ void update(int zone, bool wanted)
             log::write(L"Graphics: zone %d's floors from its collision: %u placed, %u meshes, %u triangles (grass.walkable, refl_floors)", zone,
                        static_cast<unsigned>(f.pairs.size() / 2), static_cast<unsigned>(f.mesh_first.empty() ? 0 : f.mesh_first.size() - 1),
                        static_cast<unsigned>(f.terrain.size()));
-            hand(zone, &f);
+            if (!job->bare.empty())
+                log::write(L"Graphics: zone %d: %u triangles of its stone are drawn as dirt or rock (refl_floors)", zone,
+                           static_cast<unsigned>(std::count(job->bare.begin(), job->bare.end(), std::uint8_t{1})));
+            hand(zone, &f, &job->bare);
         } else {
             log::write(L"Graphics: no floors read from zone %d's collision (file %u): the grass grows on all its grass ground and the "
                        L"reflections show on any ground (grass.walkable, refl_floors)",

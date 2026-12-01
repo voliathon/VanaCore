@@ -57,6 +57,11 @@ struct Mesh {
 bool read(const std::vector<std::uint8_t>& dat, const std::uint8_t* table1, const std::uint8_t* table2, Mesh& out, std::string& why,
           bool shade = false);
 
+// The triangles (9 floats each, in the world) the zone draws with a texture whose name has one of `textures` in it: of what stands
+// still and isn't blended (bare_ground.cpp). False when it has no ZoneDef, or that can't be read.
+bool drawn_with(const std::vector<std::uint8_t>& dat, const std::uint8_t* table1, const std::uint8_t* table2,
+                const std::vector<std::string>& textures, std::vector<float>& tris);
+
 // The second key table from the bytes of FFXiMain.dll's file (zonefloor::key_table has the first). False if it isn't there.
 bool key_table2(const std::vector<std::uint8_t>& dll, std::uint8_t out[256]);
 

@@ -560,6 +560,7 @@ void floors_set(const GrassFloors* f)
     FVert* v = (FVert*)malloc((size_t)total * 3 * sizeof(FVert));
     if (!v)
         return;
+    uint32_t at = 0; /* the placed triangle (GrassFloors.bare's) */
     uint32_t n = 0, steep = (uint32_t)total * 3; /* (the steep ones go in from the end: walk_fade) */
     double area[15] = { 0 }; /* the floors' area by kind, seen from above */
     double stone_level = 0.0; /* ... and the stone's that lies level (within 14 degrees) */
@@ -567,10 +568,11 @@ void floors_set(const GrassFloors* f)
     {
         const uint32_t mesh = f->pairs[2 * k + 1];
         const float* m = &f->matrices[f->pairs[2 * k] * 12];
-        for (uint32_t t = f->mesh_first[mesh]; t < f->mesh_first[mesh + 1]; ++t)
+        for (uint32_t t = f->mesh_first[mesh]; t < f->mesh_first[mesh + 1]; ++t, ++at)
         {
             const uint32_t kind = f->terrain[t] > 14 ? 14u : f->terrain[t];
-            const uint32_t col = 0xFF000000u | ((kind + 1u) * 16u) << 16;
+            /* (stone the zone draws as dirt is laid as path (1): Windurst's, core/bare_ground.cpp) */
+            const uint32_t col = 0xFF000000u | ((f->bare && f->bare[at] ? 1u : kind) + 1u) * 16u << 16;
             float w[3][3], nv[3];
             tri_placed(f, m, t, w, nv);
             /* not the steep ones (over 60 degrees from level, by the placed triangle, either way up): the collision's sides that

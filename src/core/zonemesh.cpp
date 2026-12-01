@@ -531,6 +531,43 @@ void flatten(std::unordered_map<std::uint64_t, Bucket>& buckets, Mesh& out)
 
 } // namespace
 
+bool drawn_with(const std::vector<std::uint8_t>& dat, const std::uint8_t* table1, const std::uint8_t* table2,
+                const std::vector<std::string>& textures, std::vector<float>& tris)
+{
+    const std::vector<Section> all = sections(dat);
+    const auto def = std::find_if(all.begin(), all.end(), [](const Section& s) { return s.type == kZoneDef; });
+    if (def == all.end())
+        return false;
+    std::vector<std::uint8_t> zd = copy(dat, *def);
+    if (!decrypt_def(zd, table1))
+        return false;
+    std::unordered_map<std::string, MeshDef> meshes;
+    read_meshes(dat, all, table1, table2, meshes);
+    const auto wanted = [&](const Part& part) {
+        return !part.blended && std::any_of(textures.begin(), textures.end(),
+                                            [&](const std::string& t) { return part.texture.find(t) != std::string::npos; });
+    };
+    const Buf b{zd.data(), zd.size()};
+    const std::size_t nodes = b.u32(16 + 4) & 0xFFFFFF;
+    for (std::size_t i = 0; i < nodes && b.in(16 + 0x20 + i * kRecord, kRecord); ++i) {
+        const std::size_t r = 16 + 0x20 + i * kRecord;
+        const MeshDef* m = left_out(b, r) == 0 ? resolve(meshes, b.name(r)) : nullptr;
+        if (m == nullptr)
+            continue;
+        const Place pl = place_of(b, r);
+        for (const Part& part : m->parts) {
+            if (!wanted(part))
+                continue;
+            for (std::size_t c = 0; c + 5 <= part.tris.size(); c += 5) {
+                float w[3];
+                pl.at(&part.tris[c], w);
+                tris.insert(tris.end(), w, w + 3);
+            }
+        }
+    }
+    return true;
+}
+
 bool read(const std::vector<std::uint8_t>& dat, const std::uint8_t* table1, const std::uint8_t* table2, Mesh& out, std::string& why,
           bool shade)
 {
