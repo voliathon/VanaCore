@@ -16,7 +16,8 @@
  * lighting, night_bright_ambient, the ambient), day_bright the sun's by day, indoor_bright the ambient and the zone's fixed light
  * indoors; the lamps' lights left. With night on as well, both apply. indoor_dark (Dark interiors) goes the same way as night,
  * over the indoors (d3d8_inside) in place of the night: the ambient to 1 - 0.85 x it and the zone's fixed light to 1 - 0.5 x it, so what lights a cave
- * or a dungeon is its lamps and torches, whose own lights this leaves whole. ambient_force (g_gfx_ambient_force, 0 to 1) last: the draw's ambient raised, each
+ * or a dungeon is its lamps and torches, whose own lights this leaves whole (dimmed to 1 - 0.85 x it too where the lamp lights,
+ * elight_lamp, stand in for them). ambient_force (g_gfx_ambient_force, 0 to 1) last: the draw's ambient raised, each
  * channel by the same amount, until its brightest is at least that (its tint kept), by day and night, indoors and out -
  * Windower's game_forceambientlight, Ashita's /ambient, which put a fixed ambient on everything the game lights, so dark places
  * show; at 1 the vertex colours are lit full */
@@ -34,9 +35,12 @@ static void night_light(GfxDraw* d)
     ka *= 1.0f - 0.75f * n, kd *= 1.0f - 0.35f * n;
     for (int c = 0; c < 3; ++c)
         d->u.ambient[c] *= ka;
+    /* the game's own point lights are left, but for Dark interiors where the lamp lights stand in for them (gfx_shared.h): a Mog
+     * House is lit by its lamp alone, so dimming the rest changed next to nothing there */
+    const float kp = gfx_zone_lights_lit() ? 1.0f - 0.85f * d3d8_indoor_dark() : 1.0f;
     for (int i = 0; i < d->vs.nlights; ++i)
     {
-        const float k = d->vs.light_type[i] == 3 ? kd : 1.0f;
+        const float k = d->vs.light_type[i] == 3 ? kd : kp;
         for (int c = 0; c < 3; ++c)
             d->u.light[i].ambient[c] *= ka, d->u.light[i].diffuse[c] *= k, d->u.light[i].specular[c] *= k;
     }

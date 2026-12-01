@@ -38,6 +38,8 @@ bool g_shaded = false;      // ... and the read had the textures and colours the
 // The zone's model DAT, as grass_floors.cpp finds it
 std::uint32_t model_file(int zone)
 {
+    if (zone >= kRoom)
+        return 100u + static_cast<std::uint32_t>(zone - kRoom);
     return zone < 0x100 ? 100u + static_cast<std::uint32_t>(zone) : 0x147B3u + static_cast<std::uint32_t>(zone - 0x100);
 }
 
@@ -105,7 +107,7 @@ void hand(int zone, const zonemesh::Mesh* m)
 
 } // namespace
 
-void update(int zone, bool wanted)
+void update(int zone, bool wanted, int known_as)
 {
     if (!wanted)
         zone = 0;
@@ -147,7 +149,7 @@ void update(int zone, bool wanted)
             names += (names.empty() ? "" : ", ") + n;
         log::write(L"Graphics: zone %d: placements with no mesh in the model DAT, the first: %hs", zone, names.c_str());
     }
-    hand(zone, &m);
+    hand(known_as, &m);
 }
 
 void forget()

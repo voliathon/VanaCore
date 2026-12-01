@@ -245,6 +245,11 @@ void gfx_lamp_lights_want(int on)
     g_lamp_want = on != 0;
 }
 
+int gfx_zone_lights_lit(void)
+{
+    return g_lamp_want && g_zone_nlights;
+}
+
 void gfx_lamp_light_add(const float p[3], float far2)
 {
     if (!g_lamp_want)

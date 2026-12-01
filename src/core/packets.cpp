@@ -244,6 +244,9 @@ constexpr ULONGLONG kZoneInPatience = 60000;
 // rubymatrix/xi-on-anything, host64.c moghouse_tap). The next zone-in, leaving it, clears it.
 constexpr size_t kMogHouse = 0x80;
 std::atomic<bool> g_in_mog_house{false};
+// ... and which room it is (its MyroomMapNo: 0x120 the Windurst rental one), whose model DAT is file 100 + it
+constexpr size_t kMogHouseRoom = 0xAA;
+std::atomic<unsigned> g_mog_house_room{0};
 // A home point's teleport: the destination picked (the home point event's reply 0x05B with option 2), from then until the
 // zone-out (0x00B), when its effect - the bright pillars round the character - plays; 0 none (warping())
 std::atomic<ULONGLONG> g_warp_at{0};
@@ -253,6 +256,7 @@ void zone_in(const std::uint8_t* packet, size_t length)
 {
     if (length > kMogHouse)
         g_in_mog_house = packet[kMogHouse] == 1; // 1 in it, 2 elsewhere: not merely nonzero
+    g_mog_house_room = length >= kMogHouseRoom + 2 ? word(packet + kMogHouseRoom) : 0;
     if (length < 0x34)
         return;
     const std::uint16_t zone = word(packet + 0x30); // ZoneNo (32 bits; zone ids fit in 16)
@@ -651,6 +655,11 @@ std::uint16_t player_zone(std::uint16_t listed)
 bool in_mog_house()
 {
     return g_in_mog_house;
+}
+
+unsigned mog_house_room()
+{
+    return g_in_mog_house ? g_mog_house_room.load() : 0;
 }
 
 ULONGLONG server_silence()

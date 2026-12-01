@@ -63,6 +63,8 @@ std::uint16_t player_zone(std::uint16_t listed);
 // Whether the player is in their own Mog House, as the server's last zone-in packet (0x00A) said (its byte 0x80: 1 there, 2
 // elsewhere); false before one came. Any thread.
 bool in_mog_house();
+// Which Mog House room (its model DAT is file 100 + it); 0: not in one, or not said
+unsigned mog_house_room();
 
 // Whether a home point's teleport is under way: the destination picked (0x05B, option 2) and the zone not yet left (0x00B),
 // for 15 s at most. Any thread.

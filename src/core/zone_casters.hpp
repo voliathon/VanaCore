@@ -5,9 +5,15 @@
 // in place of casters.cpp's pass.
 namespace vanacore::zone_casters {
 
+// A Mog House's room as a zone for update (kRoom + packets::mog_house_room()): it has the city's zone id and a model DAT of its own.
+// With the city's, the sun's and the lamps' shadows and the reflections in a Mog House were those of the city round its middle
+// (2026-12-01)
+constexpr int kRoom = 0x10000;
+
 // Each frame, on the game's thread: the zone the player is in (0 none) and whether the sun's shadows are on. A new zone's
-// meshes are read on a thread and handed over once read; not wanted, they're let go.
-void update(int zone, bool wanted);
+// meshes are read on a thread and handed over once read; not wanted, they're let go. known_as: the zone's id as the renderer is given
+// it (vanacore_gfx_set_grass_zone, which lets another zone's meshes go): a Mog House's is the city's.
+void update(int zone, bool wanted, int known_as);
 
 // The graphics device lost and made again: what was handed over went with it. Read and handed over again at the next update.
 void forget();

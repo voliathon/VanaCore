@@ -200,6 +200,11 @@ float d3d8_inside(void)
     return g_inside;
 }
 
+float d3d8_indoor_dark(void)
+{
+    return g_gfx_indoor_dark * g_inside;
+}
+
 /* [graphics.effects] night_bright: the night lit as the day is, by its light's strength: the moon's (the directional light the game
  * lights its night by) to 1 + 2.5 x night_bright through the night's clock - Batallia's 0.18 to 0.63 at 1, toward the day's sun at
  * 1.06, its ambient 0.24 already about the day's share of it (0.38 to 1.06) - so slopes and walls the moon faces stand out from
@@ -218,7 +223,7 @@ float d3d8_inside(void)
 void d3d8_brighten(float* kd, float* ka)
 {
     const float moon = g_gfx_night_bright * g_night, general = g_gfx_night_bright_ambient * g_night;
-    const float in = g_gfx_indoor_bright * g_inside, dark = g_gfx_indoor_dark * g_inside;
+    const float in = g_gfx_indoor_bright * g_inside, dark = d3d8_indoor_dark();
     *kd = (1.0f + 2.5f * moon) * (1.0f + 0.5f * in) * (1.0f - 0.5f * dark) * (1.0f + g_gfx_day_bright * g_day) * g_turn;
     *ka = (1.0f + 0.75f * general) * (1.0f + 0.75f * in) * (1.0f - 0.85f * dark);
 }

@@ -2202,7 +2202,7 @@ bool track_fixed_light(unsigned zone)
     if (zone != looked) {
         looked = zone;
         std::vector<std::uint8_t> dat;
-        const std::uint32_t file = zone < 0x100 ? 100u + zone : 0x147B3u + (zone - 0x100u);
+        const std::uint32_t file = zone >= zone_casters::kRoom ? 100u + zone - zone_casters::kRoom : zone < 0x100 ? 100u + zone : 0x147B3u + (zone - 0x100u);
         const int light = zone != 0 && dats::read(file, dat) ? zonefloor::fixed_light(dat) : -1;
         zonelights::set(dat, zone); // the lamp lights'
         if ((light == 1) != (fixed != 0))
@@ -2253,7 +2253,10 @@ void track_focus()
         apply_live(When::Quiet); // sun_casters and the game's own character shadows, as this zone has them
     }
     track_refl_zone(zone);
-    const bool fixed = track_fixed_light(zone);
+    // a Mog House's own model DAT, not the city's whose zone id it has; none if the packet didn't say which room
+    const unsigned room = packets::mog_house_room();
+    const unsigned model = !packets::in_mog_house() ? zone : zone != 0 && room != 0 ? zone_casters::kRoom + room : 0;
+    const bool fixed = track_fixed_light(model);
     track_rain_weathers(zone); // rain in thunder weather only where the zone has rain (graphics_rain.h)
     // dry grass outdoors only: not in a Mog House (the party list names the city there) or a zone with no sky (its DAT's fixed light)
     const bool outdoors = !fixed && !packets::in_mog_house();
@@ -2274,7 +2277,7 @@ void track_focus()
         grass_floors::update_collision(floors_zone, false); // let it go, so the next call reads it again (or lets the tree go)
     }
     grass_floors::update_collision(floors_zone, g_collision_show || g_rain_shelter || g_weather_shelter || rt_wanted); // (the rain's shelter reads it too)
-    zone_casters::update(static_cast<int>(zone), g_effects || g_rain_shelter || g_weather_shelter); // the zone's own meshes for the sun's shadows (sun_zone_mesh), and the rain's roofs
+    zone_casters::update(static_cast<int>(model), g_effects || g_rain_shelter || g_weather_shelter, static_cast<int>(zone)); // the zone's own meshes for the sun's shadows (sun_zone_mesh), and the rain's roofs
     game::Entity self;
     const bool known = index != 0 && game::entity(index, self) && self.id == id;
     vanacore_gfx_set_focus(known ? self.x : 0.0f, known ? self.z : 0.0f, known ? self.y : 0.0f, known ? 1 : 0);

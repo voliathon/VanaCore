@@ -177,6 +177,8 @@ void gfx_spell_lights_forget(void);
 #define LAMP_LIGHT_MERGE 2.5f
 void gfx_zone_lights_set(const float* lights, unsigned count, const float* places, unsigned nplaces);
 unsigned gfx_zone_lights_pick(float at[GFX_ZONE_LIGHTS][4], float color[GFX_ZONE_LIGHTS][4], const float cam[3], float reach);
+/* ... lit (1): the back end lights by them and this zone has some, so they stand in for the game's own point lights, which are the same */
+int gfx_zone_lights_lit(void);
 void gfx_lamp_lights_want(int on);
 void gfx_lamp_light_add(const float p[3], float far2);
 unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4], const float cam[3], const float ahead[3]);
