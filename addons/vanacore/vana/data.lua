@@ -5079,7 +5079,7 @@ local TABS = {
                 needs_dx(toggle('Depth', FX, 'pom', true)), -- (its normal maps are its own: lit with Normals off, gfx_pom.h gfx_nmap_lit)
                 needs_dx(M.curved(slider('How deep', FX, 'pom_depth', 0.02, 0.001, 0.05, 0.0001, '%.4f'), 2, 400)),
                 needs_dx(toggle('Stones shade each other', FX, 'pom_shadow', true)),
-                needs_dx12(slider('Reflection depth', FX, 'pom_refl', 1, 0, 1, 0.01, '%.2f')),
+                needs_dx12(slider('Reflection depth', FX, 'pom_refl', 0.35, 0, 1, 0.01, '%.2f')),
                 -- True Sky (src/gfx/sky.c, gfx_d3d12_sky.h): VanaCore's sky in place of the game's dome, with its own clouds moving
                 -- with the wind, as many and as dark as the weather makes them; Direct3D 12 alone. Shown on the Mods page (vana.lua
                 -- MOVED_PANELS). The defaults are graphics.cpp's (2026-11-29: the sky pictures it had first taken out)

@@ -55,7 +55,7 @@ static inline int gfx_pom_refl_on(const GfxFsKey* fs, float refl, float pom, flo
     float pom, pom_depth, pom_shadow, pom_refl; /* the parallax: on, the joints' depth (a share of the width), shade, how far down reflects */
 #define GFX_POM_FX_KEYS                                                                                                       \
     { "pom", offsetof(FxSettings, pom), 1.0f }, { "pom_depth", offsetof(FxSettings, pom_depth), 0.02f },                     \
-        { "pom_shadow", offsetof(FxSettings, pom_shadow), 1.0f }, { "pom_refl", offsetof(FxSettings, pom_refl), 1.0f },
+        { "pom_shadow", offsetof(FxSettings, pom_shadow), 1.0f }, { "pom_refl", offsetof(FxSettings, pom_refl), 0.35f },
 #define GFX_NMAP_FX_KEYS                                                                                                      \
     { "normalmap", offsetof(FxSettings, normalmap), 0.0f }, { "normalmap_strength", offsetof(FxSettings, normalmap_strength), 1.0f }, \
         { "normalmap_view", offsetof(FxSettings, normalmap_view), 0.0f },
