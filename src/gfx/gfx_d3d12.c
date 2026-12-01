@@ -7961,7 +7961,7 @@ typedef struct FxU
         toon4[4], /* the lines on VanaCore's grass (outline_grass): share of the lines' strength, width, threshold, fade */
         rtx[4], rbf[4], /* the ray-traced reflections (refl_rt_blur): x the blur's radius in texels of their layer; rbf: refl_bump_near */
         slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
-        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[4][4]; /* the lamp lights (the same) */
+        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[4][4]; // cppcheck-suppress unusedStructMember ; the lamp lights (the same)
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 

@@ -1374,7 +1374,7 @@ static void reset_old_defaults(const wchar_t* ini)
     const int had = static_cast<int>(GetPrivateProfileIntW(L"client", L"defaults", 0, ini));
     if (had >= kSteps)
         return;
-    if (had < 5)
+    if (had < 5) // cppcheck-suppress knownConditionTrueFalse ; (not once there is a step 6)
         join_indoor_light(ini);
     for (const Reset& reset : kResets) {
         wchar_t value[64] = {};
