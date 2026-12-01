@@ -33,6 +33,25 @@ void d3d8_window_scale(float s, float ox, float oy)
     g_ws.b[g_ws.depth] = b * s;
 }
 
+/* A draw inside a scaled window that the window's layout doesn't hold: the arrow over the target and the sub-target's cursor,
+ * which the target window's owner draws over the target in the world (targetwin.cpp). `on` before such a draw and 0 after it,
+ * nested in the window's own scale as d3d8_window_scale is, and it is drawn where the game put it. */
+void d3d8_window_scale_plain(int on)
+{
+    if (!on)
+    {
+        if (g_ws.depth > 0)
+            --g_ws.depth;
+        return;
+    }
+    ++g_ws.depth;
+    if (g_ws.depth > WS_NEST)
+        return; /* (deeper than kept: the outer one's mapping stays) */
+    g_ws.a[g_ws.depth][0] = 0.0f;
+    g_ws.a[g_ws.depth][1] = 0.0f;
+    g_ws.b[g_ws.depth] = 1.0f;
+}
+
 /* The mapping now: 0 for none */
 static int ws_now(float a[2], float* b)
 {

@@ -477,6 +477,9 @@ void vanacore_gfx_window_drawing(int on);
  * screen-space draws mapped x -> o + (x - o) s about (ox, oy), the interface's pixels as the game's vertices lie; nested
  * windows' scales compose), s 0 after it. */
 void vanacore_gfx_window_scale(float s, float ox, float oy);
+/* Around a draw inside such a window that its layout doesn't hold (the arrow over the target and the sub-target's cursor, drawn
+ * over the target in the world): 1 before it, 0 after it, and it is drawn at its own place, whatever the window's scale. */
+void vanacore_gfx_window_scale_plain(int on);
 /* The chat's text (the glyphs inside the chat windows' rectangles) drawn over a shadow of itself: mode 1 a pixel down and to
  * the right, 2 an outline all round, 0 none; `opacity` (0..1) how dark it is. */
 void vanacore_gfx_set_chat_shadow(int mode, float opacity);
