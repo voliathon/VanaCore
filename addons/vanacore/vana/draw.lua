@@ -709,7 +709,8 @@ local function pill_inset(dl, x, y, w, h, alpha)
     local r, top, rows = math.max(1, math.floor(h / 2 + 0.5)), math.floor(y + 0.5), math.floor(h + 0.5)
     local depth = math.max(3, math.floor(h * 0.4 + 0.5))
     local function row(k, colour, a) -- the pill's k-th pixel row from its top
-        local inset = k < r and r - math.sqrt(r * r - (r - k - 0.5) ^ 2) or 0
+        local e = math.min(k, rows - 1 - k) -- (from the nearer edge: by the top's alone the bottom row ran past the round corners)
+        local inset = e < r and r - math.sqrt(r * r - (r - e - 0.5) ^ 2) or 0
         dl:AddRectFilled({ x + inset, top + k }, { x + w - inset, top + k + 1 }, u32(colour, a))
     end
     for k = 0, depth - 1 do

@@ -546,6 +546,7 @@ exit /b 0</Command>
     <ClInclude Include="window.hpp" />
     <ClInclude Include="zoneweather.hpp" />
     <ClInclude Include="zonefloor.hpp" />
+    <ClInclude Include="join_indoor_light.hpp" />
     <ClInclude Include="zonelights.hpp" />
     <ClInclude Include="zonelines.hpp" />
     <ClInclude Include="sparkles.hpp" />

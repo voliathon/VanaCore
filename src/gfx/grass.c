@@ -485,11 +485,13 @@ void grass_configure(const GrassSettings* in)
         reset_world(), relog_textures();
 }
 
+static float g_baked[2] = { 1.0f, 0.0f }; /* (grass_slope.h baked_note) */
 void grass_set_zone(int zone)
 {
     if (zone == g.zone)
         return;
     g.zone = zone;
+    g_baked[0] = 1.0f, g_baked[1] = 0.0f;
     g.ground_known = 0, g.nlit = 0, memset(g.lsum, 0, sizeof g.lsum); /* the new zone's light on its ground taken at once */
     reset_world();
     floor_wait();
@@ -1328,6 +1330,8 @@ static void drop_instances(GMesh* m)
  * the next zone, every tuft's c17 NaN and drawn black (Crescelius, Windurst by the cooking guild, 2026-11-05) */
 static void ground_light_note(const GfxDraw* d)
 {
+    if (!d->vs.lighting)
+        baked_note(d);
     if (!d->vs.lighting || d->vs.src_diffuse != 1 || d->vs.src_ambient != 1)
         return;
     float up[3], len = 0.0f;
@@ -3319,6 +3323,7 @@ static void kind_light(int flower, float c17[4])
     const float m = g.match > 0.0f && g.ground_known && !flower ? g.match : 0.0f;
     for (int i = 0; i < 3; ++i)
         c17[i] = powf(g.light_shown, 1.0f - m) * (m > 0.0f ? powf(clampf(g.ground_shown[i], 0.05f, 4.0f), m) : 1.0f);
+    baked_tufts(m, c17);
 }
 
 /* the camera's four side planes (its view times projection, row vectors: a point p is in view while p . plane + plane[3] >= 0 for

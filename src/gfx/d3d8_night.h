@@ -29,8 +29,12 @@ static void night_light(GfxDraw* d)
     if (!(n > 0.0f || kd != 1.0f || ka != 1.0f || least > 0.0f) || d->vs.rhw || !(d->vs.lighting || d->vs.nlights))
         return;
     uint32_t face, level;
-    const Obj* rt = obj(g_dev.rt);
-    if (!rt || !g_scene.rt || surface_gpu(rt, &face, &level) != g_scene.rt)
+    const Obj *rt = obj(g_dev.rt), *scene = obj(g_scene_obj);
+    const GfxTex* to = rt && g_scene.rt ? surface_gpu(rt, &face, &level) : NULL;
+    /* a character the game draws see-through goes into a picture of its own first, the scene's size, by the scene's camera, and that is
+     * laid over the scene: left at the game's light it stood dark in a cave lit up (a hidden GM's, Crawlers' Nest, 2026-12-01) */
+    if (!to || (to != g_scene.rt && !(is_character(d, 0) && scene && rt->width == scene->width && rt->height == scene->height &&
+                                        !memcmp(g_dev.cur.xf[2], g_scene.s.view, 64))))
         return;
     ka *= 1.0f - 0.75f * n, kd *= 1.0f - 0.35f * n;
     for (int c = 0; c < 3; ++c)
@@ -48,4 +52,27 @@ static void night_light(GfxDraw* d)
     if (top < least)
         for (int c = 0; c < 3; ++c)
             d->u.ambient[c] += least - top;
+}
+
+/* The same for what the game draws unlit, the light on it baked in its vertices' colours (lighting off, or a vertex shader of its own):
+ * nothing of night_light's reached it, and in Crawlers' Nest, whose rock and ground are all drawn so, Indoor light and Ambient light did
+ * nothing but to a bush here and there (2026-12-01). Its colour is scaled indoors by indoor_light (to 4 times, or to 0.15) and raised
+ * to ambient_force's least, each channel by the same amount. The world's own solid draws, and the decals over them (zbias: a path
+ * over its ground), not what else is blended (the sky's clouds) or adds light, nor a character. An unlit draw's material is read by
+ * nothing, and its emissive's place in the uniforms carries this, its alpha -1 to say so (a material's is never under 0), -2 on the
+ * game's bump mapping (a pixel shader of its own: the zone's rock, with Bump Mapping on), whose light isn't in its colour. */
+static void baked_light(GfxDraw* d)
+{
+    if (d->vs.lighting || d->vs.rhw)
+        return;
+    const float up = g_gfx_indoor_bright * 0.2f * d3d8_inside(), scale = (1.0f + 3.0f * up) * (1.0f - 0.85f * d3d8_indoor_dark());
+    if ((scale == 1.0f && !(g_gfx_ambient_force > 0.0f)) || d->is_char || !d->depth.zenable)
+        return;
+    if (d->pipe.blend ? d->pipe.dst != 6 || !d->zbias : !d->depth.zwrite) /* (6: D3DBLEND_INVSRCALPHA) */
+        return;
+    uint32_t face, level;
+    const Obj* rt = obj(g_dev.rt);
+    if (!rt || !g_scene.rt || surface_gpu(rt, &face, &level) != g_scene.rt)
+        return;
+    d->u.mat_e[0] = scale, d->u.mat_e[1] = g_gfx_ambient_force, d->u.mat_e[3] = d->fs.prog && d->vs.prog ? -2.0f : -1.0f;
 }

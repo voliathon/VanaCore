@@ -6031,6 +6031,7 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t 
     d->is_char = (uint8_t)world_character(d, up_data);
     look_light(d);
     night_light(d);
+    baked_light(d);
     character_light(d, up_data);
     fw_draw(d);
     d->rain_fx = (uint8_t)rain_game_tex(d, g_dev.cur.tex[0]); /* (the game's own rain: rain_fx) */

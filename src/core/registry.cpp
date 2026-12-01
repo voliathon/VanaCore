@@ -23,6 +23,7 @@
 
 #include "client.hpp"
 #include "imports.hpp"
+#include "join_indoor_light.hpp"
 #include "log.hpp"
 #include "window.hpp"
 
@@ -1353,6 +1354,7 @@ void serve(Key key, const char* name, const std::wstring& text)
 // 3: [graphics.effects] sun_near 50 to 10 (2026-11-23: sharp close up again; the popping past it to be met another way)
 // 4: [graphics.effects] temporal, at any value, to unset (= 0.99) (2026-11-25: Smoothing over frames left the /vana panel, so
 // no one is left holding a value they set there and can no longer see; `force`)
+// 5: [graphics.effects] indoor_bright (0 to 5) and indoor_dark (0 to 1) made one, indoor_light (-1 to 1) (2026-12-01)
 static void reset_old_defaults(const wchar_t* ini)
 {
     struct Reset {
@@ -1368,10 +1370,12 @@ static void reset_old_defaults(const wchar_t* ini)
         {3, L"graphics.effects", L"sun_near", 50.0},
         {4, L"graphics.effects", L"temporal", 0.99, true},
     };
-    constexpr int kSteps = 4;
+    constexpr int kSteps = 5;
     const int had = static_cast<int>(GetPrivateProfileIntW(L"client", L"defaults", 0, ini));
     if (had >= kSteps)
         return;
+    if (had < 5)
+        join_indoor_light(ini);
     for (const Reset& reset : kResets) {
         wchar_t value[64] = {};
         GetPrivateProfileStringW(reset.section, reset.key, L"", value, 64, ini);

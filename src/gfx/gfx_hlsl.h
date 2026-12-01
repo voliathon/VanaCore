@@ -13,6 +13,7 @@ typedef struct Sb
     size_t len, cap;
 } Sb;
 
+void gfx_hlsl_baked(Sb* b, const char* c); /* (gfx_hlsl.c) */
 void sb_printf(Sb* b, const char* fmt, ...);
 
 #ifdef VANACORE

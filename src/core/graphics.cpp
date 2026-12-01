@@ -97,7 +97,7 @@ constexpr const char* kEffectKeys[] = {"ao", "tex_sharp",      "radius",      "g
                                        "clarity", "elight", "elight_radius", "elight_warp", "elight_lantern", "elight_dim", "elight_actor",
                                        "elight_spell", "elight_spell_radius", "elight_spell_block", "elight_lamp", "elight_lamp_radius", "elight_lamp_shadow", "elight_lamp_soft",
                                        "ao_quality", "ao_chars", "ao_soft_chars", "sun_rings", "sun_ring_spacing", "sun_detail", "sun_far_hold", "sun_near_hold", "sun_roll", "sun_plants", "sun_plants_still", "sun_fade", "normalmap", "normalmap_strength", "normalmap_view", "normalmap_refl", "normalmap_fx", "pom", "pom_depth", "pom_shadow",
-                                       "moon_size", "moon_brightness", "night", "night_moon", "night_bright", "night_bright_ambient", "day_bright", "indoor_bright", "indoor_dark", "ambient_force", "day_night_warmth", "player_light", "player_light_radius", "player_light_warm", "player_light_day", "textbatch", "batch"};
+                                       "moon_size", "moon_brightness", "night", "night_moon", "night_bright", "night_bright_ambient", "day_bright", "indoor_light", "ambient_force", "day_night_warmth", "player_light", "player_light_radius", "player_light_warm", "player_light_day", "textbatch", "batch"};
 
 std::wstring g_ini;
 std::wstring g_dir;          // VanaCore.exe's folder: relative paths start here
@@ -369,6 +369,18 @@ void read_damage_colours(damagetext::Settings& damage)
 bool effect_enabled(const wchar_t* key)
 {
     return read_int(L"graphics.effects", (std::wstring(key) + L".enabled").c_str(), 1) != 0;
+}
+
+// [graphics.effects] indoor_lighting (0): the switch over the indoor light and the lamps ("Adjust Indoor & Dungeon Lighting"); off,
+// they are 0 and keep their values
+bool indoor_lighting()
+{
+    return effect_enabled(L"indoor_lighting") && read_int(L"graphics.effects", L"indoor_lighting", 0) != 0;
+}
+
+bool indoor_lighting_key(const std::wstring& key)
+{
+    return key == L"indoor_light" || key == L"elight_lamp";
 }
 
 // [graphics.effects] fog_glow=low|medium|high in place of a number (Henyey-Greenstein's g: 0.95 a small halo, 0.6 wide)
@@ -1174,7 +1186,7 @@ void apply_live(When when)
         const std::wstring wide(key, key + std::strlen(key));
         // <key>.enabled=0 turns it off and keeps its value (the /vana window's effect toggles); Bright night's General lighting
         // goes with Bright night's switch
-        if (!effect_enabled(wide == L"night_bright_ambient" ? L"night_bright" : wide.c_str())) {
+        if (!effect_enabled(wide == L"night_bright_ambient" ? L"night_bright" : wide.c_str()) || (indoor_lighting_key(wide) && !indoor_lighting())) {
             fx_set(key, 0.0f);
             changed += L" " + wide + L"=off";
             continue;

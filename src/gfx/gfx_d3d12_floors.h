@@ -57,7 +57,8 @@ int gfx_scene_floors_wanted(void)
     if (!g_dev || g_fxs.fx == 0.0f)
         return 0;
     /* the lamp lights' and the spell lights' shadows are traced through the trees (gfx_d3d12_lamp_hlsl.h), reflections or not */
-    const int lamps = g_fxs.elight > 0.0f && ((g_fxs.elight_lamp > 0.0f && g_fxs.elight_lamp_shadow > 0.0f) ||
+    const int lamps = ((g_fxs.elight_lamp > 0.0f && g_fxs.elight_lamp_shadow > 0.0f) ||
+                                                 (g_fxs.player_light > 0.0f && g_fxs.elight_lamp_shadow > 0.0f) ||
                                                  (g_fxs.elight_spell > 0.0f && g_fxs.elight_spell_block > 0.0f)) ? 6 : 0;
     if (!(g_fxs.refl > 0.0f))
         return lamps;

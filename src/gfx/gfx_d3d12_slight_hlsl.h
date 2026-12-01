@@ -69,5 +69,5 @@
     "    float w = t.a > 0.0 ? ((o.x ? f.x : 1.0 - f.x) * (o.y ? f.y : 1.0 - f.y) + 1e-3) / (0.01 + abs(t.a - dist) / dist) : 0.0;\n" \
     "    sum += t.rgb * w, ws += w;\n" \
     "  }\n" \
-    "  return sum / max(ws, 1e-6);\n" \
+    "  return max(sum / max(ws, 1e-6), float3(0.0, 0.0, 0.0));\n" /* (one texel alone can be under 0, fx_lamp: the rays' share off it) */ \
     "}\n"

@@ -114,6 +114,8 @@
     "  float te = max(max(tn.x, tn.y), max(tn.z, tmin)), tl = min(min(tf.x, tf.y), min(tf.z, tm));\n" \
     "  return te <= tl ? te : 1e30;\n" \
     "}\n" \
+    /* (g_nocut: cut-out meshes are passed by: a lamp's ray, whose shadows of the plants flickered) */ \
+    "static bool g_nocut = false;\n" \
     "float bvh_trace(float3 o, float3 d, float tmin, float tmax, uint tb, uint ab, bool first, out uint ht, out float2 hb) {\n" \
     "  ht = 0u; hb = float2(0.0, 0.0);\n" \
     "  float3 inv = 1.0 / (d + float3(d.x == 0.0 ? 1e-8 : 0.0, d.y == 0.0 ? 1e-8 : 0.0, d.z == 0.0 ? 1e-8 : 0.0));\n" \
@@ -160,6 +162,7 @@
      * Bastok Markets' stone and wood are clear over nine texels in ten, a mask for the decals blended over them - and a cut by it \
      * left holes in every wall) */ \
     "              if (ab != 0u && (g_bvh.Load(ab + (a + k) * 40u + 36u) & 0x10000u) != 0u) {\n" \
+    "                if (g_nocut) continue;\n" \
     "                float3 vcx;\n" \
     "                if (tri_tex(ab, a + k, float2(uu, vv), 0.0, vcx).a < 0.185) continue;\n" \
     "              }\n" \

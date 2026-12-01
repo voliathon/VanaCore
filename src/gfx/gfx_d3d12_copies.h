@@ -15,7 +15,8 @@ void gfx_scene_world_depth(GfxTex* depth)
     lines = (g_fxs.outline > 0.0f && g_fxs.outline_nograss != 0.0f) || (int)g_fxs.debug == 26; /* ... and Render visual 26's grass */
 #endif
     /* ... and VanaCore's glow laid again over the grass (gfx_glow_over_grass), which alone leaves the others as they were */
-    const int others = (g_fxs.fx != 0.0f && (g_fxs.ao > 0.0f || g_fxs.refl > 0.0f || g_fxs.sun > 0.0f || lines)) || mask_wanted();
+    const int others = (g_fxs.fx != 0.0f && (g_fxs.ao > 0.0f || g_fxs.refl > 0.0f || g_fxs.sun > 0.0f || lines)) || mask_wanted() ||
+        g_fxs.elight_lamp > 0.0f || g_fxs.elight_spell > 0.0f || g_fxs.player_light > 0.0f;
     if (!g_dev || !(others || g_fx.glow_kept_serial == g_serial) || !depth || depth->use != GFX_USE_DEPTH || depth->type != GFX_TEX_2D ||
         depth->srv < 0)
         return;

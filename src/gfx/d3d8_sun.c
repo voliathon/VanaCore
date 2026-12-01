@@ -455,6 +455,7 @@ uint32_t d3d8_sun_pick(GfxScene* sc, uint32_t frame)
         slots += (fresh >> k) & 1u;
     sc->indoors = sun_indoors(g_sun_pick >= 0 && (fresh >> g_sun_pick & 1u) ? g_sun_votes[g_sun_pick].dir : NULL);
     sc->warping = (uint32_t)g_warping;
+    sc->inside = g_inside;
     sc->vana_minute = g_vana_minute;
     gfx_sun_hours(moon_hours(sc->indoors)); /* the shadows' night settings */
     night_ease(sc->indoors);

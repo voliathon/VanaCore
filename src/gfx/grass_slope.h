@@ -16,6 +16,27 @@ static struct
     int n;           /* how many of them (0 to 2); -1 none noted yet in this game */
 } g_slope = { { 0 }, { { 0 } }, { { 0 } }, -1 };
 
+/* What Indoor light and Ambient light do to unlit ground (d3d8_night.h baked_light, in the draw's mat_e: its scale and its least light),
+ * the latest ground draw's: ground_light_note takes the lit ground's alone, and over Crawlers' Nest's the grass stayed as it was,
+ * black on rock lit up and bright on rock gone dark (2026-12-01). 1 and 0 again with a new zone (g_baked: grass.c) */
+static void baked_note(const GfxDraw* d)
+{
+    const int on = d->u.mat_e[3] < 0.0f;
+    g_baked[0] = on ? d->u.mat_e[0] : 1.0f, g_baked[1] = on ? d->u.mat_e[1] : 0.0f;
+}
+
+/* ... onto a kind's light (c17), as much of it as isn't the ground's own already (m: kind_light's match). The least is in the ground's
+ * terms, its texture doubled: a tuft's colour has 0.4 to 1.3 of the ground's vertex colour in it, 0.6 in a cave */
+static void baked_tufts(float m, float c17[4])
+{
+    const float least = g_baked[1] * 2.9f, k = powf(g_baked[0], 1.0f - m);
+    float top = 0.0f;
+    for (int i = 0; i < 3; ++i)
+        c17[i] *= k, top = maxf(top, c17[i]);
+    for (int i = 0; i < 3 && top < least; ++i)
+        c17[i] += least - top;
+}
+
 /* a world triangle's normal as the game lights it, looking up (y is down), into its lnx / lnz (0 to 255 for -1 to 1): its corners'
  * normals' (src->n, by the instance's W) when it has them, else its face's (fx, fy, fz) */
 static void slope_normal(GWTri* w, const GTri* src, const float W[16], float fx, float fy, float fz)

@@ -165,6 +165,14 @@ static int elem_components(uint8_t type)
     }
 }
 
+/* an unlit vertex's baked colour, scaled and raised (d3d8_night.h baked_light: mat_e.x the scale, mat_e.y the least, where mat_e.w is
+ * under 0) */
+void gfx_hlsl_baked(Sb* b, const char* c)
+{
+    sb_printf(b, "  if (u.mat_e.w < 0.0) {\n    %s.rgb = saturate(%s.rgb * u.mat_e.x);\n"
+                 "    %s.rgb = saturate(%s.rgb + max(u.mat_e.y - max(%s.r, max(%s.g, %s.b)), 0.0));\n  }\n", c, c, c, c, c, c, c);
+}
+
 static void emit_vs_signature(Sb* b, const GfxVsKey* k)
 {
     if (!k->inst)
@@ -371,7 +379,11 @@ static void emit_ff_vs(Sb* b, const GfxVsKey* k, int water, int pool)
         }
     }
     else
+    {
         sb_printf(b, "  o.d = %s;\n  o.s = %s;\n", dif_in, spe_in);
+        if (!k->rhw)
+            gfx_hlsl_baked(b, "o.d");
+    }
 
     if (k->fog_vertex && !k->rhw)
     {

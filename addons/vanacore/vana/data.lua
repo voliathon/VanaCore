@@ -758,6 +758,19 @@ function M.unswitched(row, key)
     return row
 end
 
+-- A row of Adjust Indoor & Dungeon Lighting: moving it turns the switch on
+function M.indoor(row)
+    row.changed = function ()
+        local on = (tonumber(vana.config.get(FX, 'indoor_lighting') or '') or 0) > 0 and tonumber(vana.config.get(FX, 'indoor_lighting.enabled') or '') ~= 0
+        if not on then
+            vana.config.set(FX, 'indoor_lighting.enabled', nil)
+            vana.config.set(FX, 'indoor_lighting', '1')
+            vana.graphics.reload()
+        end
+    end
+    return row
+end
+
 local function effect_sub(text, key, default, on, tag)
     local row = subheader(text, tag, {
         get = function ()
@@ -2310,16 +2323,14 @@ TIPS.rows = {
     ['graphics.effects.night_bright_ambient'] = 'Raises the night\'s light everywhere, in the shade too. Too much washes the picture out.',
     ['graphics.effects.day_bright'] = 'How much stronger the sun is, outdoors by day: what faces it is lit brighter and the shade stays as it is. 0 is off. '
         .. '1 doubles it; higher blows the sunlit places out to full brightness. Lower Bloom\'s threshold as well for a blown-out look.',
-    ['graphics.effects.indoor_bright'] = 'How much brighter indoor zones are: Mog Houses, caves, dungeons and other zones with no sun in the sky. '
-        .. 'Outdoor zones are left as they are. 0 is off. Only works in zones the game counts as indoors.',
-    ['graphics.effects.indoor_dark'] = 'How dark indoor zones get: caves, dungeons, Mog Houses and other zones with no sun in the sky. '
-        .. 'Outdoor zones are left as they are. 0 is off, 1 the darkest. Lamp Lights light the place instead.',
-    ['graphics.effects.elight_lamp'] = 'Torches, lanterns, braziers and crystals light the world round them, from where they stand. 0 is off. '
-        .. 'Needs Glow Effects on. With Dark Interiors they are what lights a dungeon.',
+    ['graphics.effects.indoor_light'] = 'How bright indoor zones are: Mog Houses, caves, dungeons and other zones with no sun in the sky. '
+        .. '0 is the game\'s. Below 0 is darker, so lamps light the place; above 0 is brighter. Outdoor zones are left as they are.',
+    ['graphics.effects.elight_lamp'] = 'Torches, lanterns, braziers and crystals light the world round them, from where they stand, street lamps at night too. 0 is off. '
+        .. 'With Indoor Light below 0 they are what lights a dungeon.',
     ['graphics.effects.elight_lamp_radius'] = 'How far the light of a lamp reaches, in yalms.',
     ['graphics.effects.elight_lamp_soft'] = 'How soft the edges of shadows in the light of a lamp or a spell are. 0 is sharp.',
     ['graphics.effects.elight_lamp_shadow'] = 'How dark the shadows are that characters and walls cast in the light of a lamp. 0 is none.',
-    ['graphics.effects.player_light'] ='How bright the light round you is at night. Needs Dark night on.',
+    ['graphics.effects.player_light'] ='How bright the light round you is: at night with Dark night on, and indoors (DirectX 12), where it casts shadows.',
     ['graphics.effects.player_light_radius'] = 'How wide the pool of light round you is.',
     ['graphics.effects.player_light_warm'] = 'The light\'s colour: 0 is white, 1 a torch\'s orange.',
     ['graphics.effects.player_light_day'] = 'By day, how much darker the world round the pool is, so the light still shows. 0 is no pool by day.',
@@ -4598,26 +4609,25 @@ local TABS = {
                 -- faces the sun brighter up to full light, the shade left; with Bloom's threshold down and the grade's Whites
                 -- up, a blown-out day (2026-11-12). Under the ambient light with no heading or switch too (2026-11-24)
                 M.unswitched(slider('Sun Strength', FX, 'day_bright', 0, 0, 3, 0.05), 'day_bright'),
-                -- the same raise indoors (gfx/d3d8_night.h night_light, d3d8_sun.c d3d8_inside): a Mog House, a zone lit by a
-                -- fixed light alone (caves, dungeons, rooms), or one whose sun hasn't moved 10 s after zoning in; lamps and effects left.
-                -- Up here with no heading or switch too (2026-11-24)
-                M.unswitched(slider('Indoor Brightness', FX, 'indoor_bright', 0, 0, 5, 0.05), 'indoor_bright'),
-                -- and the other way (2026-11-30): the same two lowered instead, so a cave or dungeon is lit by its lamps and
-                -- torches (their own lights are left whole) rather than by the zone's own glow. No heading or switch, and no
-                -- M.unswitched either: that clears a leftover <key>.enabled=0 from when a row had a switch, and this key
-                -- never had one. Indoors only, as Indoor Brightness
-                slider('Dark Interiors', FX, 'indoor_dark', 0, 0, 1, 0.05),
-                -- the lamp lights (gfx/d3d8_lamps.h finds the zone's light sources among the game's draws; gfx_d3d12.c el_run,
-                -- fx_els and fx_elc light the world from them): a torch, a lantern, a brazier or a crystal as a light where it
-                -- stands, with shadows from what stands in its way. With Dark Interiors they are what lights a dungeon
-                needs_dx12(slider('Lamp Lights', FX, 'elight_lamp', 0, 0, 30, 0.5, '%.1f')),
-                needs_dx12(slider('Lamp Light Reach', FX, 'elight_lamp_radius', 14, 3, 40, 0.5, '%.1f')),
-                needs_dx12(slider('Lamp Shadows', FX, 'elight_lamp_shadow', 1, 0, 1, 0.05)),
-                needs_dx12(slider('Lamp Shadow Softness', FX, 'elight_lamp_soft', 0.6, 0, 3, 0.05)),
                 -- the light on players, NPCs and monsters (VanaCore's renderer): they come up out of the dark, the zone stays as it is.
                 -- Under these since 2026-11-24 (they were the Characters sub-panel's rows)
                 needs_dx(free(slider('Character brightness', 'graphics', 'characters.brightness', 1, 0.5, 3, 0.05, '%.2f'), 0, 10)),
                 needs_dx(slider('Character ambient light', 'graphics', 'characters.ambient', 0, 0, 2, 0.1, '%.1f')),
+                -- the switch over the indoor light and the lamps (graphics.cpp indoor_lighting: off, both are 0 and keep their values);
+                -- moving one of its sliders turns it on. Nothing else needs to be on: the lamps ran only with Glow Effects (2026-12-01)
+                effect_sub('Adjust Indoor & Dungeon Lighting', 'indoor_lighting', 0, 1),
+                -- the world's light indoors (gfx/d3d8_night.h night_light and baked_light, d3d8_sun.c d3d8_inside): a Mog House, a
+                -- zone lit by a fixed light alone (caves, dungeons, rooms), or one whose sun hasn't moved 10 s after zoning in.
+                -- One slider, 0 as the game has it (2026-12-01: Indoor Brightness and Dark Interiors were two, and opposites)
+                M.indoor(slider('Indoor Light', FX, 'indoor_light', 0, -1, 1, 0.05)),
+                -- the lamp lights (gfx/d3d8_lamps.h and core/zonelights.cpp find the zone's light sources; gfx_d3d12.c el_run,
+                -- fx_lamp and fx_elc light the world from them): a torch, a lantern, a brazier or a crystal as a light where it
+                -- stands, with shadows from what stands in its way. With Indoor Light below 0 they are what lights a dungeon
+                -- (free: past the slider's end by the number's box)
+                M.indoor(needs_dx12(free(slider('Lamp Lights', FX, 'elight_lamp', 3, 0, 10, 0.1, '%.1f'), 0, 30))),
+                M.indoor(needs_dx12(free(slider('Lamp Light Reach', FX, 'elight_lamp_radius', 14, 3, 40, 0.5, '%.1f'), 1, 100))),
+                M.indoor(needs_dx12(slider('Lamp Shadows', FX, 'elight_lamp_shadow', 1, 0, 1, 0.05))),
+                M.indoor(needs_dx12(slider('Lamp Shadow Softness', FX, 'elight_lamp_soft', 0.6, 0, 3, 0.05))),
                 -- Night: Off, Dark or Bright on its heading, their sliders side by side under it (see `night` above)
                 night.dark,
                 night.bright,
@@ -7547,8 +7557,7 @@ local layers = {
         { 'Sun strength', FX, 'day_bright', value = { off = 0, on = 1 } },
         { 'Dark night', FX, 'night' },
         { 'Bright night', FX, 'night_bright' },
-        { 'Indoor light', FX, 'indoor_bright', value = { off = 0, on = 1 } },
-        { 'Dark interiors', FX, 'indoor_dark', value = { off = 0, on = 0.6 } },
+        { 'Indoor lighting', FX, 'indoor_lighting' },
         { 'Player light', FX, 'player_light' },
         { 'Temperature', FX, 'day_night_warmth', value = { off = 0, on = 1 } },
         -- a slider, not a switch: off is the game's 1x, the level it had kept ([vana] layers.value.<id>) for on
