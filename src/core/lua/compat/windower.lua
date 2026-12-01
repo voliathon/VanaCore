@@ -1480,6 +1480,12 @@ local function poll()
     local id, zone, main_job, main_job_level, sub_job, sub_job_level, status, target, hp, mp, tp, hpp, mpp = game.self()
     -- logged in once the job is read; through the zoning moments it reads none
     local logged_in = id ~= nil and (main_job ~= 0 or was.logged_in == true)
+    -- The party slot comes back before its numbers do: for a frame or two after a zone line the job, HP, MP and TP
+    -- all read 0, which is no job change to none and no death. Hold until the job is read: a 'job change' reloads
+    -- React (its handler runs lua r react), and an hp change to 0 is the character dying to anything watching it.
+    if logged_in and main_job == 0 then
+        return
+    end
     -- The player's entity goes a moment before the zone-out packet is in (the zoning above), so a gap of under a
     -- second isn't a logout yet: it's the start of one, or of a zone change (as gameevents.cpp's kLogoutAfter).
     if was.known and was.logged_in == true and not logged_in then
