@@ -1,6 +1,32 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.20
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.21
+
+### Changed
+- Lighting: a lamp is a light the zone has, not a flame that was drawn
+- PlayOnline: a second copy is stopped by its mutex, not its window
+- Lighting: a spell's own glow is not taken for a lamp
+- Lighting: the lamp and spell lights cast true soft shadows
+- Launcher: the failure message boxes stay in front
+- PlayOnline: several copies run side by side
+- Windower: get_camera's aspect is the projection's, not the window's
+- Lighting: characters cast shadows in a lamp's light
+- Lighting: the Lamp Lights slider goes to 30
+- Lighting: a spell light's shadow is stepped evenly instead of jittered
+- Lighting: torches and lanterns light the world round them
+- Input: the Windows keys are kept from Windows by DirectInput
+- Windower: the rest of the API, from what its binary registers
+- Lighting: a spell lights the world where it is cast
+- Lighting: Dark interiors
+- Windower addons: drop, lot, pass, widescan tracking, walk, the mob list and the camera
+- Input: the Windows keys setting takes at once, with no restart
+- Windower addons: a zone line is not a logout
+
+### Misc
+- Lint: the file-length baseline refreshed
+- Docs: the Windower coverage tables regenerated
+
+## 0.9.20
 
 ### Changed
 - /vana: an addon's and a plugin's event rows keep their places
