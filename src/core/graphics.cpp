@@ -2263,14 +2263,17 @@ void track_focus()
     }
     vanacore_gfx_set_grass_zone(static_cast<int>(zone));
     grass_assets::set_zone(static_cast<int>(zone));
-    grass_floors::update(static_cast<int>(zone), g_grass_floors || g_snow_floors || g_water_floors || g_rain_shelter || (vanacore_gfx_floors_wanted() & 1) != 0); // (the rain's drops land on the floors)
+    // a Mog House keeps the city's zone id but not its ground: no floors or collision there (the city's put its canals' water under
+    // the Mog House's floor, which the water then took for a pond)
+    const int floors_zone = packets::in_mog_house() ? 0 : static_cast<int>(zone);
+    grass_floors::update(floors_zone, g_grass_floors || g_snow_floors || g_water_floors || g_rain_shelter || (vanacore_gfx_floors_wanted() & 1) != 0); // (the rain's drops land on the floors)
     static bool s_rt_wanted = false;
     const bool rt_wanted = (vanacore_gfx_floors_wanted() & 2) != 0; // the ray-traced reflections' tree is built as the collision is read
     if (rt_wanted != s_rt_wanted) {
         s_rt_wanted = rt_wanted;
-        grass_floors::update_collision(static_cast<int>(zone), false); // let it go, so the next call reads it again (or lets the tree go)
+        grass_floors::update_collision(floors_zone, false); // let it go, so the next call reads it again (or lets the tree go)
     }
-    grass_floors::update_collision(static_cast<int>(zone), g_collision_show || g_rain_shelter || g_weather_shelter || rt_wanted); // (the rain's shelter reads it too)
+    grass_floors::update_collision(floors_zone, g_collision_show || g_rain_shelter || g_weather_shelter || rt_wanted); // (the rain's shelter reads it too)
     zone_casters::update(static_cast<int>(zone), g_effects || g_rain_shelter || g_weather_shelter); // the zone's own meshes for the sun's shadows (sun_zone_mesh), and the rain's roofs
     game::Entity self;
     const bool known = index != 0 && game::entity(index, self) && self.id == id;
