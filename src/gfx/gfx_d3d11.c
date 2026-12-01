@@ -2506,7 +2506,7 @@ typedef struct FxU
         toon4[4], /* the lines on VanaCore's grass (gfx_grass_lines) */
         rtx[4], rbf[4], // cppcheck-suppress unusedStructMember ; Direct3D 12's ray-traced reflections' blur and relief fade: 0 here
         slc[4], slight[GFX_SPELL_LIGHTS][4], // cppcheck-suppress unusedStructMember ; Direct3D 12's spell lights (elight_spell): 0 here
-        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS][4], lchar[GFX_LAMP_CHARS][4]; // cppcheck-suppress unusedStructMember ; Direct3D 12's lamp lights (elight_lamp): 0 here
+        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4]; // cppcheck-suppress unusedStructMember ; Direct3D 12's lamp lights (elight_lamp): 0 here
 } FxU;
 
 /* the sun's shadow map: 32-bit depth, read through its view */

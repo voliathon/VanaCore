@@ -2312,12 +2312,12 @@ TIPS.rows = {
         .. '1 doubles it; higher blows the sunlit places out to full brightness. Lower Bloom\'s threshold as well for a blown-out look.',
     ['graphics.effects.indoor_bright'] = 'How much brighter indoor zones are: Mog Houses, caves, dungeons and other zones with no sun in the sky. '
         .. 'Outdoor zones are left as they are. 0 is off. Only works in zones the game counts as indoors.',
-    ['graphics.effects.indoor_dark'] = 'How dark the world gets: caves and dungeons go near black between their lamps. '
-        .. 'Lamps, torches and fires keep their own light, so they light the place instead. 0 is off, 1 the darkest.\n'
-        .. 'It works everywhere, outdoors too, so turn it down if the open world gets too dark.',
+    ['graphics.effects.indoor_dark'] = 'How dark indoor zones get: caves, dungeons, Mog Houses and other zones with no sun in the sky. '
+        .. 'Outdoor zones are left as they are. 0 is off, 1 the darkest. Lamp Lights light the place instead.',
     ['graphics.effects.elight_lamp'] = 'Torches, lanterns, braziers and crystals light the world round them, from where they stand. 0 is off. '
         .. 'Needs Glow Effects on. With Dark Interiors they are what lights a dungeon.',
     ['graphics.effects.elight_lamp_radius'] = 'How far the light of a lamp reaches, in yalms.',
+    ['graphics.effects.elight_lamp_soft'] = 'How soft the edges of shadows in the light of a lamp or a spell are. 0 is sharp.',
     ['graphics.effects.elight_lamp_shadow'] = 'How dark the shadows are that characters and walls cast in the light of a lamp. 0 is none.',
     ['graphics.effects.player_light'] ='How bright the light round you is at night. Needs Dark night on.',
     ['graphics.effects.player_light_radius'] = 'How wide the pool of light round you is.',
@@ -4605,8 +4605,7 @@ local TABS = {
                 -- and the other way (2026-11-30): the same two lowered instead, so a cave or dungeon is lit by its lamps and
                 -- torches (their own lights are left whole) rather than by the zone's own glow. No heading or switch, and no
                 -- M.unswitched either: that clears a leftover <key>.enabled=0 from when a row had a switch, and this key
-                -- never had one. Unlike Indoor Brightness it is NOT gated on being indoors (d3d8_sun.c d3d8_brighten): that
-                -- test is 0 in the Eldieme Necropolis and the like, where the setting is most wanted
+                -- never had one. Indoors only, as Indoor Brightness
                 slider('Dark Interiors', FX, 'indoor_dark', 0, 0, 1, 0.05),
                 -- the lamp lights (gfx/d3d8_lamps.h finds the zone's light sources among the game's draws; gfx_d3d12.c el_run,
                 -- fx_els and fx_elc light the world from them): a torch, a lantern, a brazier or a crystal as a light where it
@@ -4614,6 +4613,7 @@ local TABS = {
                 needs_dx12(slider('Lamp Lights', FX, 'elight_lamp', 0, 0, 30, 0.5, '%.1f')),
                 needs_dx12(slider('Lamp Light Reach', FX, 'elight_lamp_radius', 14, 3, 40, 0.5, '%.1f')),
                 needs_dx12(slider('Lamp Shadows', FX, 'elight_lamp_shadow', 1, 0, 1, 0.05)),
+                needs_dx12(slider('Lamp Shadow Softness', FX, 'elight_lamp_soft', 0.6, 0, 3, 0.05)),
                 -- the light on players, NPCs and monsters (VanaCore's renderer): they come up out of the dark, the zone stays as it is.
                 -- Under these since 2026-11-24 (they were the Characters sub-panel's rows)
                 needs_dx(free(slider('Character brightness', 'graphics', 'characters.brightness', 1, 0.5, 3, 0.05, '%.2f'), 0, 10)),

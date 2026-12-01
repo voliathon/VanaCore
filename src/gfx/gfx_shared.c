@@ -140,21 +140,28 @@ unsigned gfx_spell_lights(float out[GFX_SPELL_LIGHTS][4])
     return n;
 }
 
-/* The lamp lights (gfx_shared.h): as the spell lights above, for the zone's own light sources. `far2` how far from the camera
- * the lamp's last draw was (squared), `born` the place was taken since the last gfx_lamp_lights. */
+/* The characters a lamp's light can be blocked by (gfx_shared.h) */
+static float g_lamp_chars[256][4];
+static unsigned g_lamp_nchars;
+
+/* The lamp lights (gfx_shared.h): as the spell lights above, for the zone's own light sources, and kept once found. `far2` how
+ * far from the camera (squared), `born` the place was taken since the last gfx_lamp_lights, `drawn` the seconds it has been
+ * drawn in all (a second: kept), `missed` the seconds a kept one has gone undrawn where the game would draw it. */
 static struct
 {
-    float at[3], sum[3], in, far2;
+    float at[3], sum[3], in, far2, drawn, missed, wait; /* (wait: the seconds it must have been drawn to be lit) */
     unsigned seen;
     int live, born;
 } g_lamp[GFX_LAMP_LIGHTS];
 static uint64_t g_lamp_ns;
 static int g_lamp_want;
+static float g_lamp_cam[3];
+static int g_lamp_cam_known;
 
 void gfx_lamp_lights_forget(void)
 {
     memset(g_lamp, 0, sizeof g_lamp);
-    g_lamp_ns = 0;
+    g_lamp_ns = 0, g_lamp_cam_known = 0;
 }
 
 void gfx_lamp_lights_want(int on)
@@ -181,22 +188,16 @@ void gfx_lamp_light_add(const float p[3], float far2)
     }
     if (at < 0)
     {
-        /* a place of its own: a free one; else the faintest no draw has reached this frame (a lamp gone out of view); else,
-         * all eight lit this frame, the farthest from the camera, if this one is well nearer (by 30%: two lamps as far as
-         * each other don't take turns) */
-        float faintest = 1e30f, farthest = 0.0f;
+        /* a place of its own: a free one; else the farthest from the camera of those no draw has reached this frame, if this
+         * one is well nearer (half as far, squared: two lamps as far as each other don't take turns) */
+        float farthest = 0.0f;
         int far_at = -1;
-        for (int i = 0; i < GFX_LAMP_LIGHTS; ++i)
+        for (int i = 0; i < GFX_LAMP_LIGHTS && at < 0; ++i)
         {
-            if (g_lamp[i].seen)
-            {
-                if (g_lamp[i].far2 > farthest)
-                    farthest = g_lamp[i].far2, far_at = i;
-                continue;
-            }
-            const float k = g_lamp[i].live ? g_lamp[i].in : -1.0f;
-            if (k < faintest)
-                faintest = k, at = i;
+            if (!g_lamp[i].live)
+                at = i;
+            else if (!g_lamp[i].seen && g_lamp[i].far2 > farthest)
+                farthest = g_lamp[i].far2, far_at = i;
         }
         if (at < 0 && far_at >= 0 && far2 < 0.5f * farthest)
             at = far_at;
@@ -205,6 +206,14 @@ void gfx_lamp_light_add(const float p[3], float far2)
         memset(&g_lamp[at], 0, sizeof g_lamp[at]);
         g_lamp[at].live = 1, g_lamp[at].born = 1;
         memcpy(g_lamp[at].at, p, 3 * sizeof(float));
+        /* by a character it may be part of a spell that character_effect didn't know for one (a Lich's Ice Spikes, 2026-12-01: the
+         * room lit white as by a lamp): not lit till it has been drawn 4 seconds, which a cast is over in and a torch is not */
+        for (unsigned i = 0; i < g_lamp_nchars; ++i)
+        {
+            const float dx = p[0] - g_lamp_chars[i][0], dz = p[2] - g_lamp_chars[i][2];
+            if (dx * dx + dz * dz < 7.0f * 7.0f)
+                g_lamp[at].wait = 4.0f;
+        }
     }
     for (int j = 0; j < 3; ++j)
         g_lamp[at].sum[j] += p[j];
@@ -212,28 +221,54 @@ void gfx_lamp_light_add(const float p[3], float far2)
     ++g_lamp[at].seen;
 }
 
-unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4])
+unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4], const float cam[3], const float ahead[3])
 {
     /* in over a quarter of a second, out over half of one; its place follows its draws' middle at 6 a second, so a flame's
      * sprites coming and going don't shake the light and the shadows it casts */
     const uint64_t now = gfx_now_ns();
     const float dt = g_lamp_ns && now > g_lamp_ns ? fminf((float)((double)(now - g_lamp_ns) * 1e-9), 0.1f) : 0.0f;
     g_lamp_ns = now;
+    /* the camera somewhere else all at once (60 units in a frame: another zone, a teleport): none of them is here */
+    if (g_lamp_cam_known)
+    {
+        const float dx = cam[0] - g_lamp_cam[0], dy = cam[1] - g_lamp_cam[1], dz = cam[2] - g_lamp_cam[2];
+        if (dx * dx + dy * dy + dz * dz > 60.0f * 60.0f)
+            memset(g_lamp, 0, sizeof g_lamp);
+    }
+    memcpy(g_lamp_cam, cam, sizeof g_lamp_cam), g_lamp_cam_known = 1;
     unsigned n = 0;
     memset(out, 0, GFX_LAMP_LIGHTS * 4 * sizeof(float));
     for (int i = 0; i < GFX_LAMP_LIGHTS; ++i)
     {
         if (!g_lamp[i].live)
             continue;
+        const float dx = g_lamp[i].at[0] - cam[0], dy = g_lamp[i].at[1] - cam[1], dz = g_lamp[i].at[2] - cam[2];
+        const float d2 = dx * dx + dy * dy + dz * dz;
         if (g_lamp[i].seen)
         {
             const float k = fminf(dt * 6.0f, 1.0f);
             for (int j = 0; j < 3; ++j)
                 g_lamp[i].at[j] += (g_lamp[i].sum[j] / (float)g_lamp[i].seen - g_lamp[i].at[j]) * k;
-            g_lamp[i].in = fminf(g_lamp[i].in + dt * 4.0f, 1.0f);
+            g_lamp[i].drawn += dt, g_lamp[i].missed = 0.0f;
+            if (g_lamp[i].drawn >= g_lamp[i].wait)
+                g_lamp[i].in = fminf(g_lamp[i].in + dt * 4.0f, 1.0f);
         }
         else
-            g_lamp[i].in -= dt * 2.0f;
+        {
+            g_lamp[i].far2 = d2;
+            /* kept (drawn a second in all): lit on, unless it is where the game would draw it - within 30 units and within
+             * 35 degrees of straight ahead - and has not been for 3 seconds: put out, or never a lamp */
+            int keep = g_lamp[i].drawn >= fmaxf(g_lamp[i].wait, 1.0f);
+            if (keep && d2 < 30.0f * 30.0f && dx * ahead[0] + dy * ahead[1] + dz * ahead[2] > 0.82f * sqrtf(d2))
+            {
+                g_lamp[i].missed += dt;
+                keep = g_lamp[i].missed < 3.0f;
+                if (!keep)
+                    g_lamp[i].drawn = 0.0f;
+            }
+            if (!keep)
+                g_lamp[i].in -= dt * 2.0f, g_lamp[i].missed += dt;
+        }
         g_lamp[i].sum[0] = g_lamp[i].sum[1] = g_lamp[i].sum[2] = 0.0f;
         g_lamp[i].seen = 0;
         if (g_lamp[i].born)
@@ -243,7 +278,9 @@ unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4])
         }
         if (!(g_lamp[i].in > 0.0f))
         {
-            g_lamp[i].live = 0, g_lamp[i].in = 0.0f;
+            /* (one waiting to be lit stays, through a flame's frames with nothing drawn) */
+            g_lamp[i].in = 0.0f;
+            g_lamp[i].live = g_lamp[i].drawn < g_lamp[i].wait && g_lamp[i].missed < 0.3f;
             continue;
         }
         memcpy(out[i], g_lamp[i].at, 3 * sizeof(float));
@@ -252,10 +289,6 @@ unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4])
     }
     return n;
 }
-
-/* The characters a lamp's light can be blocked by (gfx_shared.h) */
-static float g_lamp_chars[256][4];
-static unsigned g_lamp_nchars;
 
 void gfx_lamp_chars_set(const float* xyzr, unsigned count)
 {

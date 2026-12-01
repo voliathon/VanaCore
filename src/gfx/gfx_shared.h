@@ -163,16 +163,22 @@ void gfx_spell_lights_forget(void);
  * sources - a torch's or a lantern's flame, a brazier, a crystal's glow: an additive draw of the world's that is no wider than
  * a lamp and on no character (d3d8_lamps.h lamp_note) - is a light where it stands in the world, in place of the bleed round
  * its sprite on the screen. Gathered as the spell lights are, into at most GFX_LAMP_LIGHTS places, the draws within
- * LAMP_LIGHT_MERGE world units of one another counting as one lamp (a flame, its halo and its embers). A lamp is drawn every
- * frame it is in view, so its place is also eased toward where its draws are (a flame's sprites move) and with all the places
- * taken, a lamp nearer the camera than the farthest kept takes that one's place.
- * add: a draw's place in the world and how far it is from the camera, squared. lights: as gfx_spell_lights; a place taken
- * this frame comes out once at w = 0, so the GPU lets the colour it kept for the slot's last lamp go. */
-#define GFX_LAMP_LIGHTS 8
+ * LAMP_LIGHT_MERGE world units of one another counting as one lamp (a flame, its halo and its embers). Its place is eased
+ * toward where its draws are (a flame's sprites move), and with all the places taken a lamp nearer the camera than the
+ * farthest one not drawn this frame takes that one's place.
+ * A lamp is KEPT once it has been drawn for a second in all: the game draws a flame only while it is in the camera's view, and
+ * a torch that stopped lighting the room as the camera turned from it was no light at all. A kept lamp stays lit, where it
+ * was and in the colour it had (the GPU keeps that by its slot), until it is plainly gone - 3 seconds not drawn while it is
+ * near and ahead of the camera, where the game would draw it (a street lamp put out by day) - or the camera is suddenly
+ * somewhere else (another zone, a teleport), which lets them all go. One first drawn within 7 units of a character isn't lit till
+ * it has been drawn 4 seconds: a spell's part, not a lamp, is over by then.
+ * add: a draw's place in the world. lights: as gfx_spell_lights, given where the camera is and which way it looks (the
+ * world's); a place taken this frame comes out once at w = 0, so the GPU lets the colour it kept for the slot's last lamp go. */
+#define GFX_LAMP_LIGHTS 24
 #define LAMP_LIGHT_MERGE 2.5f
 void gfx_lamp_lights_want(int on);
 void gfx_lamp_light_add(const float p[3], float far2);
-unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4]);
+unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4], const float cam[3], const float ahead[3]);
 void gfx_lamp_lights_forget(void);
 /* ... and who stands in a lamp's light: the characters near the player as the game has them (d3d8_set_characters: where each
  * stands and its hitbox's size; fixtures left out), kept here for the back end. chars: the GFX_LAMP_CHARS nearest `cam` (the

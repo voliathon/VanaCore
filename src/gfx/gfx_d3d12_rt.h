@@ -58,14 +58,20 @@ void gfx_scene_rt_geometry(const void* data, uint32_t bytes, uint32_t node_bytes
  * tree is bound, else 0. Both are always set while the reflections run, since the pipeline reads them under a branch */
 static void rt_bind(ID3D12GraphicsCommandList* l, const GfxScene* s, int sky_ok)
 {
+    rt_bind_view(l, s->view, s->ambient, sky_ok, g_fxs.refl_rt > 0.0f, g_fxs.refl_rt >= 2.0f);
+}
+
+/* ... for a view (the lamp lights' shadows, lamp_layer): traced or not, by the meshes' tree where there is one. 0: not bound */
+static int rt_bind_view(ID3D12GraphicsCommandList* l, const float view[16], const float ambient[3], int sky_ok, int traced, int meshes)
+{
     const uint32_t nslot = g_rtx.tex ? g_rtx.ntex : 0;
     Alloc a = ring(96 + 4 * nslot, 16);
     if (!a.cpu)
-        return;
+        return 0;
     memset(a.cpu, 0, 96 + 4 * nslot);
     float inv[16];
-    const int k = g_fxs.refl_rt >= 2.0f && g_rtx.bvh[1] ? 1 : 0;
-    const int on = g_fxs.refl_rt > 0.0f && g_rtx.bvh[k] && mat_inverse(inv, s->view);
+    const int k = meshes && g_rtx.bvh[1] ? 1 : 0;
+    const int on = traced && g_rtx.bvh[k] && mat_inverse(inv, view);
     if (on)
     {
         memcpy(a.cpu, inv, 64);
@@ -84,7 +90,7 @@ static void rt_bind(ID3D12GraphicsCommandList* l, const GfxScene* s, int sky_ok)
         {
             uint32_t w = 0;
             for (int j = 0; j < 3; ++j)
-                w |= (uint32_t)(fminf(fmaxf(s->ambient[j], 0.0f), 2.0f) * 511.0f + 0.5f) << (10 * j);
+                w |= (uint32_t)(fminf(fmaxf(ambient[j], 0.0f), 2.0f) * 511.0f + 0.5f) << (10 * j);
             ((uint32_t*)a.cpu)[23] = w;
         }
         ((uint32_t*)a.cpu)[16] = 1u + (uint32_t)k, ((uint32_t*)a.cpu)[17] = g_rtx.node_bytes[k], ((uint32_t*)a.cpu)[19] = sky_ok ? 1u : 0u;
@@ -104,6 +110,7 @@ static void rt_bind(ID3D12GraphicsCommandList* l, const GfxScene* s, int sky_ok)
     }
     ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(l, ROOT_RT, on ? g_rtx.bvh[k]->gpu : a.gpu);
     ID3D12GraphicsCommandList_SetGraphicsRootShaderResourceView(l, ROOT_RTV, a.gpu);
+    return 1;
 }
 
 /* The sky map (gfx_d3d12_rt_hlsl.h SKY_MAP_HLSL), two kept in turn (this frame's, read by the reflections, and the last): made by

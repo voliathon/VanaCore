@@ -147,6 +147,7 @@
     <ClInclude Include="gfx_d3d12_backdrop.h" />
     <ClInclude Include="gfx_d3d12_sky.h" />
     <ClInclude Include="gfx_d3d12_occl.h" />
+    <ClInclude Include="gfx_d3d12_lamp_hlsl.h" />
     <ClInclude Include="gfx_d3d12_slight_hlsl.h" />
     <ClInclude Include="gfx_sun_bounds.h" />
     <ClInclude Include="gfx_sun_cache.h" />

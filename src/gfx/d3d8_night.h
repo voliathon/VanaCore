@@ -15,7 +15,7 @@
  * The other way, brighter (d3d8_sun.c d3d8_brighten): night_bright the moon's light raised as strong as a sun's (its General
  * lighting, night_bright_ambient, the ambient), day_bright the sun's by day, indoor_bright the ambient and the zone's fixed light
  * indoors; the lamps' lights left. With night on as well, both apply. indoor_dark (Dark interiors) goes the same way as night,
- * but everywhere and on no clock: the ambient to 1 - 0.85 x it and the zone's fixed light to 1 - 0.5 x it, so what lights a cave
+ * over the indoors (d3d8_inside) in place of the night: the ambient to 1 - 0.85 x it and the zone's fixed light to 1 - 0.5 x it, so what lights a cave
  * or a dungeon is its lamps and torches, whose own lights this leaves whole. ambient_force (g_gfx_ambient_force, 0 to 1) last: the draw's ambient raised, each
  * channel by the same amount, until its brightest is at least that (its tint kept), by day and night, indoors and out -
  * Windower's game_forceambientlight, Ashita's /ambient, which put a fixed ambient on everything the game lights, so dark places
