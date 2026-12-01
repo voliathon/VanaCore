@@ -148,13 +148,15 @@ int fail(const std::wstring& message)
 }
 
 // The login failed: said on the console and in a message box, as the CatsEyeXI launcher that
-// started VanaCore is where to try again. VanaCore then closes without waiting for a key.
+// started VanaCore is where to try again. VanaCore then closes without waiting for a key, so the box is the only
+// thing left: topmost, or a client already playing (full screen, in front) keeps it behind itself and the player
+// sees a window appear and go with no reason given.
 int refuse(const std::wstring& message, int code)
 {
     say(stderr, L"VanaCore: couldn't log in: " + message, kRed);
     g_refused = true;
     const std::wstring text = message + L"\n\nPlease try again from the CatsEyeXI launcher.";
-    MessageBoxW(nullptr, text.c_str(), L"CatsEyeXI", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+    MessageBoxW(nullptr, text.c_str(), L"CatsEyeXI", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
     return code;
 }
 
@@ -667,7 +669,7 @@ int missing_settings(int argc, wchar_t** argv, const std::wstring& dir, const st
     g_refused = true;
     const std::wstring text = L"VanaCore's settings file for this account isn't there:\n" + settings_ini +
                               L"\n\nPlease start the game again from the CatsEyeXI launcher, which makes it.";
-    MessageBoxW(nullptr, text.c_str(), L"CatsEyeXI", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+    MessageBoxW(nullptr, text.c_str(), L"CatsEyeXI", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST);
     return vanacore::kExitGameStartFailed;
 }
 
