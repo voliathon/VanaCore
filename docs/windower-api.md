@@ -271,7 +271,9 @@ from the scene's own camera (`vana.world.camera()`, added in `widgets.cpp`: the 
 frame drew with, the camera's place, and the viewport). The inverse and the quaternion are worked out in Lua. The
 matrices keep Direct3D's order and the game's draw axes (the height is the second one), so a world point
 multiplied through them lands where the game draws it; `x`/`y`/`z` are in the order `get_mob_by_*` uses, with `z`
-the height. At the title screen and while a zone loads there is no camera: `valid` is false and the matrices are
+the height. `aspect` is the projection's own shape, not the window's: the game does not draw the world at the
+window's aspect (on a 3440x1440 screen the projection's is 1.60 against the window's 2.39), and it has to agree
+with `fov_h` and `fov_v`. At the title screen and while a zone loads there is no camera: `valid` is false and the matrices are
 the identity.
 
 Note that `InfoReplacer` calls this as `windower.ffxi.get_camera().camera_x` — a table that is on `windower.`, and

@@ -2013,7 +2013,10 @@ function windower.get_camera()
         qw = (inverse[a][b] - inverse[b][a]) / s
         qx, qy, qz = q[1], q[2], q[3]
     end
-    local aspect = viewport[4] > 0 and viewport[3] / viewport[4] or 1
+    -- the projection's own shape, not the target's: the game doesn't draw the world at the window's aspect (on a 3440x1440
+    -- screen the projection's is 1.60, the window's 2.39), and this has to agree with fov_h and fov_v below
+    local aspect = proj[1][1] ~= 0 and proj[2][2] / proj[1][1]
+                   or (viewport[4] > 0 and viewport[3] / viewport[4] or 1)
     return {
         matrix = rows, matrix_inverse = inverse, projection_matrix = proj,
         x = eye[1], y = eye[2], z = eye[3],
