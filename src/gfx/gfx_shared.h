@@ -174,6 +174,15 @@ void gfx_lamp_lights_want(int on);
 void gfx_lamp_light_add(const float p[3], float far2);
 unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4]);
 void gfx_lamp_lights_forget(void);
+/* ... and who stands in a lamp's light: the characters near the player as the game has them (d3d8_set_characters: where each
+ * stands and its hitbox's size; fixtures left out), kept here for the back end. chars: the GFX_LAMP_CHARS nearest `cam` (the
+ * world's), each where it stands and w = its body's radius as a shadow is cast from it - an upright capsule, 5.2 radii tall
+ * (gfx_d3d12_slight_hlsl.h sl_chars); the count. A character's shadow in a lamp's light is cast from this, not found on the
+ * screen: marched through the depth it was blocks that swung as the camera moved, since the screen knows only the side of a
+ * body the camera sees and nothing of how deep it is. */
+#define GFX_LAMP_CHARS 8
+void gfx_lamp_chars_set(const float* xyzr, unsigned count);
+unsigned gfx_lamp_chars(const float cam[3], float out[GFX_LAMP_CHARS][4]);
 
 /* The ink lines on VanaCore's grass ([graphics.effects] outline_grass, outline_width_grass, outline_depth_grass, outline_fade_grass;
  * the composite's toon4), with the grass apart from the world's (outline_nograss): toon4 = how dark (a share of the lines'

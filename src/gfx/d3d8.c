@@ -4128,6 +4128,7 @@ void d3d8_set_characters(const float* xyzr, unsigned count)
     if (g_nchars)
         memcpy(g_chars, xyzr, sizeof(float) * 4 * g_nchars);
     snow_set_characters(xyzr, g_nchars); /* (the snow's footprints follow them) */
+    gfx_lamp_chars_set(xyzr, g_nchars); /* (and the lamp lights' shadows are cast from them: gfx_shared.h) */
 }
 #endif
 

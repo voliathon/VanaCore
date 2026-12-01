@@ -253,6 +253,48 @@ unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4])
     return n;
 }
 
+/* The characters a lamp's light can be blocked by (gfx_shared.h) */
+static float g_lamp_chars[256][4];
+static unsigned g_lamp_nchars;
+
+void gfx_lamp_chars_set(const float* xyzr, unsigned count)
+{
+    unsigned n = 0;
+    for (unsigned i = 0; i < count && n < 256; ++i)
+        if (xyzr[i * 4 + 3] >= 0.0f) /* (under 0: a fixture) */
+            memcpy(g_lamp_chars[n++], &xyzr[i * 4], 4 * sizeof(float));
+    g_lamp_nchars = n;
+}
+
+unsigned gfx_lamp_chars(const float cam[3], float out[GFX_LAMP_CHARS][4])
+{
+    float far2[GFX_LAMP_CHARS];
+    unsigned n = 0;
+    memset(out, 0, GFX_LAMP_CHARS * 4 * sizeof(float));
+    for (unsigned i = 0; i < g_lamp_nchars; ++i)
+    {
+        const float* c = g_lamp_chars[i];
+        const float dx = c[0] - cam[0], dy = c[1] - cam[1], dz = c[2] - cam[2], d2 = dx * dx + dy * dy + dz * dz;
+        unsigned at = n;
+        if (n == GFX_LAMP_CHARS) /* full: in the farthest's place, if nearer than it */
+        {
+            at = 0;
+            for (unsigned k = 1; k < n; ++k)
+                if (far2[k] > far2[at])
+                    at = k;
+            if (!(d2 < far2[at]))
+                continue;
+        }
+        else
+            ++n;
+        far2[at] = d2;
+        memcpy(out[at], c, 3 * sizeof(float));
+        /* a body's radius: a player's about a third of a unit; a bigger hitbox, a wider body */
+        out[at][3] = fminf(fmaxf(0.3f + 0.15f * c[3], 0.3f), 2.5f);
+    }
+    return n;
+}
+
 void gfx_grass_lines(float strength, float width, float depth, float fade, float vh, const float toon[4], const float toon2[4],
     float toon4[4])
 {

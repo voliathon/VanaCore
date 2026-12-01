@@ -5047,6 +5047,7 @@ static const char FX_HLSL_1[] =
     "  float4 llc;    // VanaCore's lamp lights (elight_lamp): how many, their strength, how far each reaches, how much what stands between takes off\n"
     "  float4 llc2;   // ... x how much of the surface's own colour they light (over 1: what Dark interiors took given back), y how much of the light itself\n"
     "  float4 llight[8]; // ... each one: where the lamp is in view space, w how far it is faded in\n"
+    "  float4 lchar[8]; // ... and who stands in their light: where each character stands in view space, w its body's radius (0 none); llc2.z 1 with the characters' mask (input 10)\n"
     "};\n"
     "cbuffer CU : register(b0) { FxU u; };\n"
     "cbuffer FB : register(b1) { uint4 fti[2]; uint4 fsi[2]; };\n"
@@ -7940,7 +7941,7 @@ typedef struct FxU
         toon4[4], /* the lines on VanaCore's grass (outline_grass): share of the lines' strength, width, threshold, fade */
         rtx[4], rbf[4], /* the ray-traced reflections (refl_rt_blur): x the blur's radius in texels of their layer; rbf: refl_bump_near */
         slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
-        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS][4]; /* the lamp lights (the same) */
+        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS][4], lchar[GFX_LAMP_CHARS][4]; /* the lamp lights (the same) */
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 
@@ -11178,6 +11179,7 @@ static void el_run(GfxTex* onto, const float ovp[4])
     memset(u->llc, 0, sizeof u->llc);
     memset(u->llc2, 0, sizeof u->llc2);
     memset(u->llight, 0, sizeof u->llight);
+    memset(u->lchar, 0, sizeof u->lchar);
     GfxTex* sp_part = g_el.part[2] && g_el.part_serial[2] == g_serial ? g_el.part[2] : NULL;
     const float sl_strength = fmaxf(g_fxs.elight_spell, 0.0f) * g_el.warp_k;
     /* ... and the lamp lights (elight_lamp): the zone's own light sources the same way (gfx_lamp_lights), their colours
@@ -11250,6 +11252,23 @@ static void el_run(GfxTex* onto, const float ovp[4])
                  * not as a tint on black; and 0.06 of the light itself, so the blackest ground still shows it */
                 const float dark = 1.0f + fminf(0.5f * (g_el.brighten[0] + g_el.brighten[1]), 0.0f);
                 u->llc2[0] = 1.0f / fmaxf(dark, 0.2f), u->llc2[1] = 0.06f;
+                /* who stands in their light: the characters nearest the camera, into view space; their shadows are cast
+                 * from where they stand (sl_chars), and with the characters' mask (made this frame) the march through
+                 * the depth leaves their pixels out. Without the mask the march takes them as it did. */
+                if (g_fx.cmask_serial == g_serial && g_fx.cmask.res && g_fx.cmask.w == depth->w && g_fx.cmask.h == depth->h)
+                {
+                    float cam[3], who[GFX_LAMP_CHARS][4];
+                    for (int j = 0; j < 3; ++j)
+                        cam[j] = -(V[12] * V[j * 4] + V[13] * V[j * 4 + 1] + V[14] * V[j * 4 + 2]);
+                    const unsigned nwho = gfx_lamp_chars(cam, who);
+                    for (unsigned i = 0; i < nwho; ++i)
+                    {
+                        for (int j = 0; j < 3; ++j)
+                            u->lchar[i][j] = who[i][0] * V[j] + who[i][1] * V[4 + j] + who[i][2] * V[8 + j] + V[12 + j];
+                        u->lchar[i][3] = who[i][3];
+                    }
+                    u->llc2[2] = 1.0f;
+                }
             }
             if (sp_part)
                 tex_state(sp_part, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -11285,14 +11304,16 @@ static void el_run(GfxTex* onto, const float ovp[4])
         tex_state(zup, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     /* ... and the spell lights: their colours (input 8, fx_els) and the scene's own depth (input 9), which they read at
      * scene pixels - input 0 can be DLSS's output's depth, at its size (elight3.z 2) */
-    int32_t c_in[10] = { zup ? zup->srv : depth->srv, -1, -1, -1, -1, -1, emit->srv, copy->srv, -1, depth->srv };
+    int32_t c_in[11] = { zup ? zup->srv : depth->srv, -1, -1, -1, -1, -1, emit->srv, copy->srv, -1, depth->srv, -1 };
+    if (u->llc2[2] > 0.0f) /* the characters' mask, for the lamp lights' shadows (input 10) */
+        fx_state(&g_fx.cmask, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE), c_in[10] = g_fx.cmask.srv;
     for (int k = first; k < n && k < first + 5; ++k)
         c_in[1 + k - first] = g_el.lv[k].srv;
     if (u->slc[0] > 0.0f || u->llc[0] > 0.0f)
         c_in[8] = g_el.sl[g_el.sl_turn].srv;
     tex_state(lit, D3D12_RESOURCE_STATE_RENDER_TARGET);
     const float vp[4] = { u->vp[0], u->vp[1], u->vp[2], u->vp[3] };
-    fx_draw(target_view(lit, 0, 0), lit->w, lit->h, g_fx.by_fmt[g_el.fmt].elight, onto ? ovp : vp, u, c_in, 10, 0, 0);
+    fx_draw(target_view(lit, 0, 0), lit->w, lit->h, g_fx.by_fmt[g_el.fmt].elight, onto ? ovp : vp, u, c_in, 11, 0, 0);
     u->elight3[2] = 0.0f;
     if (!onto)
         color->scene = 0; /* its chain is behind (scene_mips) */

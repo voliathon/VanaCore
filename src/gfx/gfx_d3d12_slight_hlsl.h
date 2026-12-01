@@ -62,7 +62,28 @@
     "  float4 now = float4((c / l) * (l / (0.15 + l)), 1.0);\n" \
     "  return was.a > 0.0 ? lerp(was, now, 0.2) : now;\n" \
     "}\n" \
-    "float3 sl_one(float4 L, float3 col, float3 P, float4 Nn, float R, float block) {\n" \
+    /* sl_chars: how much of a light gets past the characters (u.lchar), from the pixel P along dv to the light. Each is an \
+     * upright capsule on its feet, 5.2 radii tall; the way's nearest approach to its middle line says how far inside the \
+     * body's width it passes, and the edge is wider the farther the body is from the pixel - a shadow sharp at the feet \
+     * and soft far along the floor, cast from where the body stands in the world, the same from any camera */ \
+    "float sl_chars(float3 P, float3 dv) {\n" \
+    "  float vis = 1.0, a = dot(dv, dv);\n" \
+    "  [loop] for (uint c = 0; c < 8; ++c) {\n" \
+    "    float4 C = u.lchar[c];\n" \
+    "    if (C.w <= 0.0) continue;\n" \
+    "    float3 d2 = u.up.xyz * (C.w * 3.2), r = P - (C.xyz + u.up.xyz * C.w);\n" \
+    "    float e = dot(d2, d2), f = dot(d2, r), g = dot(dv, r), b = dot(dv, d2), den = a * e - b * b;\n" \
+    "    float sn = den > 1e-6 ? saturate((b * f - g * e) / den) : 0.0;\n" \
+    "    float tn = saturate((b * sn + f) / e);\n" \
+    "    sn = saturate((b * tn - g) / max(a, 1e-6));\n" \
+    "    float dist = length(r + dv * sn - d2 * tn), pen = 0.15 * C.w + 0.05 * sn * sqrt(a);\n" \
+    "    vis *= smoothstep(C.w - pen, C.w + pen, dist);\n" \
+    "  }\n" \
+    "  return vis;\n" \
+    "}\n" \
+    /* cm: 0 a spell's light (the march through the depth alone); 1 a lamp's on the world, 2 a lamp's on a character - with \
+     * the characters' mask (input 10), which the march then leaves out: their shadows are sl_chars's, on the world alone */ \
+    "float3 sl_one(float4 L, float3 col, float3 P, float4 Nn, float R, float block, float cm) {\n" \
     "  float3 dv = L.xyz - P;\n" \
     "  float dd = length(dv);\n" \
     "  if (L.w <= 0.0 || !(dd < R) || !(dot(col, LUMA) > 1e-5)) return float3(0.0, 0.0, 0.0);\n" \
@@ -83,11 +104,13 @@
     "    [loop] for (int s = 1; s <= 24; ++s) {\n" \
     "      float3 at = sl_px(P + leg * float(s));\n" \
     "      if (any(at.xy < u.vp.xy + 1.0) || any(at.xy >= u.vp.xy + u.vp.zw - 1.0)) continue;\n" \
+    "      if (cm > 0.0 && texel(10, int2(at.xy)).r > 0.5) continue;\n" \
     "      float zs = view_z(texel(9, int2(at.xy)).r);\n" \
     "      if (zs == 0.0) continue;\n" \
     "      float thick = at.z - zs * u.hand.x, bias = 0.1 + 0.012 * at.z;\n" \
     "      occ = max(occ, saturate((thick - bias) / (2.0 * bias)) * saturate((0.5 * R - thick) / (0.1 * R)));\n" \
     "    }\n" \
+    "    if (cm == 1.0) occ = max(occ, 1.0 - sl_chars(P, dv));\n" \
     "    vis = 1.0 - saturate(block) * occ;\n" \
     "  }\n" \
     "  return col * (L.w * fall * face * vis);\n" \
@@ -102,7 +125,7 @@
     "  if (!(nearest < R)) return sum;\n" \
     "  float4 Nn = normal_depth(9, px, P);\n" \
     "  [unroll] for (uint k = 0; k < 4; ++k)\n" \
-    "    sum += sl_one(u.slight[k], texel(8, int2(k, 0)).rgb, P, Nn, R, u.slc.w);\n" \
+    "    sum += sl_one(u.slight[k], texel(8, int2(k, 0)).rgb, P, Nn, R, u.slc.w, 0.0);\n" \
     "  return sum * u.slc.y;\n" \
     "}\n" \
     "float3 lamp_lights(float2 px, float3 P) {\n" \
@@ -114,7 +137,8 @@
     "    if (u.llight[j].w > 0.0) nearest = min(nearest, length(u.llight[j].xyz - P));\n" \
     "  if (!(nearest < R)) return sum;\n" \
     "  float4 Nn = normal_depth(9, px, P);\n" \
+    "  float cm = u.llc2.z > 0.0 ? (texel(10, int2(px)).r > 0.5 ? 2.0 : 1.0) : 0.0;\n" \
     "  [unroll] for (uint k = 0; k < 8; ++k)\n" \
-    "    sum += sl_one(u.llight[k], texel(8, int2(4 + k, 0)).rgb, P, Nn, R, u.llc.w);\n" \
+    "    sum += sl_one(u.llight[k], texel(8, int2(4 + k, 0)).rgb, P, Nn, R, u.llc.w, cm);\n" \
     "  return sum * u.llc.y;\n" \
     "}\n"
