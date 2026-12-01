@@ -203,7 +203,7 @@ extern "C" DWORD WINAPI VanaCoreInstall(LPVOID param)
     vanacore::window::dpi_aware(g_boot.settings_ini); // before the game makes any window
     vanacore::window::hook_metrics();
     vanacore::frametime::install(g_boot.settings_ini); // [logging] frametimes
-    vanacore::session::install(g_boot.attached != 0);
+    vanacore::session::install(g_boot.attached != 0, g_boot.retail != 0);
 
     if (g_boot.settings_ini[0] != L'\0') {
         vanacore::client::install(g_boot.settings_ini, g_boot.retail != 0); // [client] retail, --retail: before anything that serves what a server's setup stands in for
