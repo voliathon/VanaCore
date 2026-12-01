@@ -61,6 +61,7 @@
 #include "window.hpp"
 #include "zoneweather.hpp"
 #include "zonefloor.hpp"
+#include "zonelights.hpp"
 #include "zonelines.hpp"
 #include "sparkles.hpp"
 
@@ -2175,6 +2176,7 @@ void track_daylight()
     // the sun's shadows round sunrise and sunset (sun_dusk: 05:30 to 06:30, the game's light being the moon's going out until
     // 06:00; 17:30 to 18:30, the game's light turning from the sun to the moon at 18:00)
     vanacore_gfx_set_vana_minute(static_cast<float>(minute));
+    zonelights::update(static_cast<float>(minute)); // the zone's own lights, street lamps by the hour
     vanacore_gfx_set_grass_light(g_grass_auto ? daylight(minute, g_grass_night) : 1.0f);
 }
 
@@ -2202,6 +2204,7 @@ bool track_fixed_light(unsigned zone)
         std::vector<std::uint8_t> dat;
         const std::uint32_t file = zone < 0x100 ? 100u + zone : 0x147B3u + (zone - 0x100u);
         const int light = zone != 0 && dats::read(file, dat) ? zonefloor::fixed_light(dat) : -1;
+        zonelights::set(dat, zone); // the lamp lights'
         if ((light == 1) != (fixed != 0))
             log::write(light == 1 ? L"Graphics: zone %u is lit by a fixed light alone (its DAT, file %u): the sun's shadows scaled by moghouse there"
                                   : L"Graphics: zone %u isn't lit by a fixed light alone (its DAT, file %u): the sun's shadows as its light has them",

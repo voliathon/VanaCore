@@ -81,19 +81,23 @@
     "  uint4 rti = g_rtv.Load4(64u);\n" \
     "  int2 b4 = int2(i.pos.xy) & 3;\n" \
     "  float by = float(BAYER[b4.y * 4 + b4.x]), dr = u.llc3.x * sqrt((by + 0.5) / 16.0);\n" \
-    "  [loop] for (uint k = 0; k < 28; ++k) {\n" \
+    "  [loop] for (uint k = 0; k < 36; ++k) {\n" \
     "    bool lamp = k >= 4u;\n" \
     "    float4 L = float4(0.0, 0.0, 0.0, 0.0);\n" \
     "    if (lamp) L = u.llight[k - 4u]; else L = u.slight[k];\n" \
     "    float4 set = lamp ? u.llc : u.slc;\n" \
     "    if (L.w <= 0.0 || !(set.x > 0.0)) continue;\n" \
     "    float3 dv = L.xyz - P;\n" \
-    "    float dd = length(dv), R = set.z;\n" \
+    "    bool own = k >= 12u;\n" \
+    "    float4 oc = float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "    if (own) oc = u.lcol[k - 12u];\n" \
+    "    float dd = length(dv), R = own ? oc.w : set.z;\n" \
     "    if (!(dd < R)) continue;\n" \
     "    float3 dir = dv / max(dd, 1e-4);\n" \
     "    float t = dd / R, t2 = t * t, win = saturate(1.0 - t2 * t2);\n" \
     "    float face = N.w > 0.0 ? lerp(0.35, 1.0, saturate(dot(N.xyz, dir))) : 1.0;\n" \
-    "    float3 c = texel(8, int2(k, 0)).rgb * (L.w * set.y * face * win * win / (1.0 + 16.0 * t2));\n" \
+    "    float3 c = own ? oc.rgb : texel(8, int2(min(k, 11u), 0)).rgb;\n" \
+    "    c *= (L.w * set.y * face * win * win / (1.0 + 16.0 * t2));\n" \
     /* (a spell's is laid by the lamps' gain, fx_elc, which gives back what Dark interiors took: not for it) */ \
     "    if (!lamp) c /= max(u.llc2.x, 1.0);\n" \
     /* (too faint to see: no ray for it) */ \

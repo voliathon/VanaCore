@@ -84,6 +84,10 @@ unsigned vanacore_gfx_occl_gen(void);
  * at [graphics.effects] elight_actor's share (GfxDraw.el_lantern 3); one on a fixture, nearer it than any character, as
  * any other. */
 void vanacore_gfx_set_characters(const float* xyzr, unsigned count);
+/* The zone's own lights and effects (core/zonelights.cpp, its DAT), for the lamp lights ([graphics.effects] elight_lamp): `count`
+ * lights of 8 floats - where it is in the world as the game draws it, how far the game has it reach, its colour, its power now
+ * (0 out) - and where each of `nplaces` other effects of the zone's is (3 floats). Copied. */
+void vanacore_gfx_set_zone_lights(const float* lights, unsigned count, const float* places, unsigned nplaces);
 
 /* The zone's lines, drawn by the effects (Direct3D 12 and 11) as glowing curtains: count boxes (up to 64), each
  * 8 floats - its centre in the world as the game draws it (x, height, y), its turn about the up axis (radians),

@@ -65,7 +65,8 @@ static int effect_world(const GfxDraw* d, uint32_t nverts, float p[3], float* ra
 /* One of the zone's own light sources: an additive draw into the world's scene once its opaque world is drawn (the game's
  * effects: flames, halos, glows), with a depth test (in the world, not the interface), that is on no character (el_lantern 3: a
  * spell's, which is a spell light), isn't one the light from the effects is told to dim (2: a portal pool's ring), isn't fixed
- * to the screen, rain, or wider than a lamp. Each is handed to the lamp lights with how far it is from the camera. Called
+ * to the screen, rain, or wider than a lamp. (gfx_lamp_light_add takes
+ * only one at a place the zone itself has an effect at: gfx_shared.h.) Each is handed to the lamp lights with how far it is from the camera. Called
  * from the draw's preparation after its flags are set (d3d8.c draw_prepare: scene_note, rain_fx). */
 static void lamp_note(const GfxDraw* d, uint32_t nverts)
 {

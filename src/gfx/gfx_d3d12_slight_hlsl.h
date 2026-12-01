@@ -20,8 +20,8 @@
  * the pair el_run writes and reads in turn) where the light is off the screen or nothing was drawn at it: a cast ends on
  * a frame, and the light fades out over the third of a second after it in the colour it had.
  *
- * The lamp lights ([graphics.effects] elight_lamp) are the same for the zone's own light sources (d3d8_lamps.h; u.llight, u.llc:
- * 24 of them): fx_els's pixels 4 to 27, their colours read from all the effects' picture (input 2) over 2.5 world units round
+ * The lamp lights ([graphics.effects] elight_lamp) of the zone's flames (d3d8_lamps.h; u.llight's first 8, u.llc) are the same:
+ * fx_els's pixels 4 to 11 (the zone's own point lights, u.llight's other 24, have their colours in u.lcol), their colours read from all the effects' picture (input 2) over 2.5 world units round
  * the lamp, eased over frames so a flame's flicker is a soft one, and brought nearer full brightness than a spell's (a small
  * flame is little of those nine taps). The light both give is worked out in a layer (gfx_d3d12_lamp_hlsl.h fx_lamp) and read
  * from it by fx_elc (light_layer). */
@@ -38,8 +38,8 @@
     "  float4 was = texel(1, int2(k, 0));\n" \
     "  bool lamp = k >= 4u;\n" \
     "  float4 L = u.slight[min(k, 3u)];\n" \
-    "  if (lamp) L = u.llight[min(k - 4u, 23u)];\n" \
-    "  if (k >= 28u || L.w <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "  if (lamp) L = u.llight[min(k - 4u, 7u)];\n" \
+    "  if (k >= 12u || L.w <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);\n" \
     "  float3 at = sl_px(L.xyz);\n" \
     "  float rpx = clamp((lamp ? 2.5 : u.slc.z) * u.proj.y * 0.5 * u.vp.w / max(at.z, 1e-4), 4.0, 96.0) * 0.5;\n" \
     "  if (!(at.z > 0.05) || any(at.xy < u.vp.xy - rpx) || any(at.xy >= u.vp.xy + u.vp.zw + rpx)) return was;\n" \

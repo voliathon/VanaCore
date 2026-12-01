@@ -5048,9 +5048,10 @@ static const char FX_HLSL_1[] =
     "  float4 slight[4]; // ... each one: where the spell is in view space, w how far it is faded in (0..1)\n"
     "  float4 llc;    // VanaCore's lamp lights (elight_lamp): how many, their strength, how far each reaches, how much what stands between takes off\n"
     "  float4 llc2;   // ... x how much of the surface's own colour they light (over 1: what Dark interiors took given back), y how much of the light itself\n"
-    "  float4 llight[24]; // ... each one: where the lamp is in view space, w how far it is faded in\n"
+    "  float4 llight[32]; // ... each one: where the lamp is in view space, w how far it is faded in (8 flames, then 24 of the zone's own lights)\n"
     "  float4 lchar[8]; // ... and who stands in their light: where each character stands in view space, w its body's radius (0 none); llc2.z 1 with the characters' mask (input 10)\n"
     "  float4 llc3;   // ... x a light's radius (its shadows' softness), yz its layer's size; llc2.w 1 with the layer (fx_elc's input 8)\n"
+    "  float4 lcol[24];  // ... the zone's own lights' colours, w how far each reaches\n"
     "};\n"
     "cbuffer CU : register(b0) { FxU u; };\n"
     "cbuffer FB : register(b1) { uint4 fti[2]; uint4 fsi[2]; };\n"
@@ -7945,7 +7946,7 @@ typedef struct FxU
         toon4[4], /* the lines on VanaCore's grass (outline_grass): share of the lines' strength, width, threshold, fade */
         rtx[4], rbf[4], /* the ray-traced reflections (refl_rt_blur): x the blur's radius in texels of their layer; rbf: refl_bump_near */
         slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
-        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4]; /* the lamp lights (the same) */
+        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4]; /* the lamp lights (the same) */
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 
@@ -11163,10 +11164,11 @@ static void el_lights(FxU* u, GfxTex* depth, GfxTex* emit)
     memset(u->llight, 0, sizeof u->llight);
     memset(u->lchar, 0, sizeof u->lchar);
     memset(u->llc3, 0, sizeof u->llc3);
+    memset(u->lcol, 0, sizeof u->lcol);
     GfxTex* sp_part = g_el.part[2] && g_el.part_serial[2] == g_serial ? g_el.part[2] : NULL;
     const float sl_strength = fmaxf(g_fxs.elight_spell, 0.0f) * g_el.warp_k;
     /* ... and the lamp lights (elight_lamp): the zone's own light sources the same way (gfx_lamp_lights), their colours
-     * from all the effects' picture (emit), in the same pass's pixels 4 to 27 */
+     * from all the effects' picture (emit), in the same pass's pixels 4 to 11; and the zone's own point lights (gfx_zone_lights_pick), in their own colours */
     const float ll_strength = fmaxf(g_fxs.elight_lamp, 0.0f) * g_el.warp_k;
     /* the draws gather their places only while this reads them (the next frame on, which is when the strength changed) */
     gfx_spell_lights_want(g_fxs.elight_spell > 0.0f && g_fx.pso[FX_ELS] != NULL);
@@ -11199,14 +11201,17 @@ static void el_lights(FxU* u, GfxTex* depth, GfxTex* emit)
                 cam[j] = -(V[12] * V[j * 4] + V[13] * V[j * 4 + 1] + V[14] * V[j * 4 + 2]);
                 ahead[j] = u->hand[0] * V[j * 4 + 2];
             }
+            float own[GFX_ZONE_LIGHTS][4];
             lamps = gfx_lamp_lights(at, cam, ahead);
-            for (unsigned i = 0; i < GFX_LAMP_LIGHTS; ++i)
+            lamps += gfx_zone_lights_pick(own, u->lcol, cam, fminf(fmaxf(g_fxs.elight_lamp_radius, 1.0f), 60.0f));
+            for (unsigned i = 0; i < GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS; ++i)
             {
-                if (!(at[i][3] > 0.0f))
+                const float* l = i < GFX_LAMP_LIGHTS ? at[i] : own[i - GFX_LAMP_LIGHTS];
+                if (!(l[3] > 0.0f))
                     continue;
                 for (int j = 0; j < 3; ++j)
-                    u->llight[i][j] = at[i][0] * V[j] + at[i][1] * V[4 + j] + at[i][2] * V[8 + j] + V[12 + j];
-                u->llight[i][3] = fminf(at[i][3], 1.0f);
+                    u->llight[i][j] = l[0] * V[j] + l[1] * V[4 + j] + l[2] * V[8 + j] + V[12 + j];
+                u->llight[i][3] = l[3];
             }
         }
         const uint32_t sl_w = GFX_SPELL_LIGHTS + GFX_LAMP_LIGHTS;

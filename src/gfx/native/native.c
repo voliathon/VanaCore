@@ -657,6 +657,10 @@ const unsigned char* vanacore_gfx_occl_result(unsigned* gen, unsigned* seq, unsi
 }
 unsigned vanacore_gfx_occl_gen(void) { return g_gfx_occl.gen; }
 void vanacore_gfx_set_characters(const float* xyzr, unsigned count) { d3d8_set_characters(xyzr, count); }
+void vanacore_gfx_set_zone_lights(const float* lights, unsigned count, const float* places, unsigned nplaces)
+{
+    gfx_zone_lights_set(lights, count, places, nplaces);
+}
 void vanacore_gfx_set_zonelines(const float* boxes, unsigned count, const float color[4], unsigned style, int glow,
                                 float height, float size, float fade)
 {

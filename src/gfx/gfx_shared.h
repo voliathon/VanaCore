@@ -159,23 +159,24 @@ void gfx_spell_light_add(const float p[3]);
 unsigned gfx_spell_lights(float out[GFX_SPELL_LIGHTS][4]);
 void gfx_spell_lights_forget(void);
 
-/* VanaCore's lamp lights ([graphics.effects] elight_lamp; the same passes as the spell lights): each of the zone's own light
- * sources - a torch's or a lantern's flame, a brazier, a crystal's glow: an additive draw of the world's that is no wider than
- * a lamp and on no character (d3d8_lamps.h lamp_note) - is a light where it stands in the world, in place of the bleed round
- * its sprite on the screen. Gathered as the spell lights are, into at most GFX_LAMP_LIGHTS places, the draws within
- * LAMP_LIGHT_MERGE world units of one another counting as one lamp (a flame, its halo and its embers). Its place is eased
- * toward where its draws are (a flame's sprites move), and with all the places taken a lamp nearer the camera than the
- * farthest one not drawn this frame takes that one's place.
- * A lamp is KEPT once it has been drawn for a second in all, some of it with no character near it (a spell always has one): the game draws a flame only while it is in the camera's view, and
- * a torch that stopped lighting the room as the camera turned from it was no light at all. A kept lamp stays lit, where it
- * was and in the colour it had (the GPU keeps that by its slot), until it is plainly gone - 10 seconds not drawn while it is
- * near and ahead of the camera, where the game would draw it (a street lamp put out by day) - or the camera is suddenly
- * somewhere else (another zone, a teleport), which lets them all go. One only ever drawn within 7 units of a
- * character isn't lit till it has been drawn 10 seconds, nor kept: a spell's part, not a lamp, is over by then.
- * add: a draw's place in the world. lights: as gfx_spell_lights, given where the camera is and which way it looks (the
- * world's); a place taken this frame comes out once at w = 0, so the GPU lets the colour it kept for the slot's last lamp go. */
-#define GFX_LAMP_LIGHTS 24
+/* VanaCore's lamp lights ([graphics.effects] elight_lamp; the same passes as the spell lights), two kinds:
+ * - the zone's own point lights, as its DAT has them (gfx_zone_lights_set: core/zonelights.cpp), where they are and in the colour they
+ *   are, lit whether or not the game draws their flames. pick: the GFX_ZONE_LIGHTS that matter most from `cam` (the world's),
+ *   each where it is and w how bright (its power, faded out toward the first one left out, so none pops), its colour and how
+ *   far it reaches (`reach` for the 10 units most of the game's have); the count.
+ * - a flame the zone has no light for (a lantern, a brazier): an additive draw no wider than a lamp (d3d8_lamps.h lamp_note) at
+ *   one of the zone's own effects' places and not by one of its lights. A character's effect is at none of them, wherever it is
+ *   drawn: told by what stood near it, a Lich's Ice Spikes lit the room as a lamp (2026-12-01). Gathered as the spell
+ *   lights are, into at most GFX_LAMP_LIGHTS places, the draws within LAMP_LIGHT_MERGE of one another one lamp; its place is
+ *   eased toward where its draws are. Once drawn for a second it is KEPT, lit on as the camera turns from it (the game draws a
+ *   flame only in view), until it has gone 10 seconds undrawn near and ahead of the camera, or the zone changes.
+ * add: a draw's place in the world. lights: as gfx_spell_lights, given where the camera is and which way it looks; a place taken
+ * this frame comes out once at w = 0, so the GPU lets the colour it kept for the slot's last lamp go. */
+#define GFX_LAMP_LIGHTS 8
+#define GFX_ZONE_LIGHTS 24
 #define LAMP_LIGHT_MERGE 2.5f
+void gfx_zone_lights_set(const float* lights, unsigned count, const float* places, unsigned nplaces);
+unsigned gfx_zone_lights_pick(float at[GFX_ZONE_LIGHTS][4], float color[GFX_ZONE_LIGHTS][4], const float cam[3], float reach);
 void gfx_lamp_lights_want(int on);
 void gfx_lamp_light_add(const float p[3], float far2);
 unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4], const float cam[3], const float ahead[3]);

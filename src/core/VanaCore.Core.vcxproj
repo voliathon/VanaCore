@@ -277,6 +277,7 @@ exit /b 0</Command>
     <ClCompile Include="zoneweather.cpp" />
     <ClCompile Include="weatherlook.cpp" />
     <ClCompile Include="zonefloor.cpp" />
+    <ClCompile Include="zonelights.cpp" />
     <ClCompile Include="zonemesh.cpp" />
     <ClCompile Include="zone_casters.cpp" />
     <ClCompile Include="zonebatch.cpp" />
@@ -545,6 +546,7 @@ exit /b 0</Command>
     <ClInclude Include="window.hpp" />
     <ClInclude Include="zoneweather.hpp" />
     <ClInclude Include="zonefloor.hpp" />
+    <ClInclude Include="zonelights.hpp" />
     <ClInclude Include="zonelines.hpp" />
     <ClInclude Include="sparkles.hpp" />
     <ClInclude Include="groundmarks.hpp" />
