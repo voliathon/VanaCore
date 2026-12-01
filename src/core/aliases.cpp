@@ -35,6 +35,17 @@ std::string lower(std::string_view text)
     return out;
 }
 
+// An alias's key: its trigger without the leading slashes, lower case. /dt, //dt and dt are the one alias, and a
+// line's first word is looked up the same way, so an alias added as "dt" runs when /dt is typed (Ashita's own help
+// says "/alias <trigger> <command>", and a trigger given without its slash used to be listed but never run).
+std::string key_of(std::string_view trigger)
+{
+    size_t at = 0;
+    while (at < trigger.size() && trigger[at] == '/')
+        ++at;
+    return lower(trigger.substr(at));
+}
+
 void say(const std::string& text)
 {
     chat::write(chat::kDefaultMode, chat::header() + text, "VanaCore");
@@ -88,7 +99,11 @@ void add(std::string_view line, size_t at)
                   ": no command (/alias <trigger> <command>)");
         return;
     }
-    alias.key = lower(alias.trigger);
+    alias.key = key_of(alias.trigger);
+    if (alias.key.empty()) {
+        say_error("/alias " + alias.trigger + ": no trigger (/alias <trigger> <command>)");
+        return;
+    }
     {
         const std::lock_guard lock(g_lock);
         std::erase_if(g_aliases, [&](const Alias& other) { return other.key == alias.key; });
@@ -106,7 +121,7 @@ void remove(std::string_view line, size_t at)
         say_error("/alias delete <trigger>");
         return;
     }
-    const std::string key = lower(trigger);
+    const std::string key = key_of(trigger);
     size_t removed = 0;
     {
         const std::lock_guard lock(g_lock);
@@ -168,13 +183,17 @@ bool expand(std::string_view line, std::string& out)
     std::vector<std::string> used;
     for (int depth = 0; depth < kMaxDepth; ++depth) {
         size_t at = 0;
-        const std::string word = lower(next_word(text, at));
-        if (word.empty() || std::find(used.begin(), used.end(), word) != used.end())
+        const std::string word = next_word(text, at);
+        // A command's line only: an alias is a command's name, so plain chat ("dt incoming") is never expanded
+        if (word.empty() || word[0] != '/')
             break;
-        const auto alias = std::find_if(g_aliases.begin(), g_aliases.end(), [&](const Alias& each) { return each.key == word; });
+        const std::string key = key_of(word);
+        if (key.empty() || std::find(used.begin(), used.end(), key) != used.end())
+            break;
+        const auto alias = std::find_if(g_aliases.begin(), g_aliases.end(), [&](const Alias& each) { return each.key == key; });
         if (alias == g_aliases.end())
             break;
-        used.push_back(word);
+        used.push_back(key);
         text = alias->command + text.substr(at);
     }
     if (used.empty())

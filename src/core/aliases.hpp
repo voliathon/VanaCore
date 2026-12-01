@@ -6,7 +6,8 @@
 // Ashita's aliases (/alias): a word that stands for a command. A line whose first word is an alias's trigger runs the
 // alias's command instead, with the rest of the line after it: with /alias /rdm /lac fwd, "/rdm dt" runs "/lac fwd dt".
 // LuAshitacast profiles make their toggles this way (/alias /dt /lac fwd dt). Typed lines, macros, binds, scripts and
-// addons' commands are all expanded, before VanaCore, plugins, addons or the game see them.
+// addons' commands are all expanded, before VanaCore, plugins, addons or the game see them. The trigger's leading
+// slashes aren't part of it: /dt, //dt and dt are the one alias, and "/dt" runs it whichever way it was added.
 namespace vanacore::aliases {
 
 // [input] aliases.silent (1 by default, as Ashita's [ashita.misc] aliases.silent): /alias doesn't say what it did in the
@@ -23,7 +24,7 @@ bool command(std::string_view line);
 
 // `line` with its first word put in place of an alias's command (an alias's command that starts with another alias is
 // expanded too, but no alias twice): true if it was one, `out` the line to run instead. Triggers match whole words, in
-// any case.
+// any case, with or without their slashes; only a line that starts with / is looked at, so plain chat is left alone.
 bool expand(std::string_view line, std::string& out);
 
 // IChatManager's GetSilentAliases / SetSilentAliases
