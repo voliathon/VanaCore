@@ -6,7 +6,7 @@
  * square's middle and u, v8 the corner from the root and v, v5 its colour, v9 the keep draw and height band (PVert.keep). The
  * constants: c0-c3 the view-projection's columns, c4 the player, c6 (-1 / 0.2R, 5, the edge's thinning: -1 / (1 - KEEP_EDGE) R,
  * 1 / (1 - KEEP_EDGE)), c7 (0, 1, 0.3, 1e-6), c8 / c9 / c10 the sway's waves (x's share, z's, the time's, in turns), c11
- * (2, -1, 4, 32), c12 / c13 the rings' ramps (dd * c13 + c12, each 0 to 1) and c14 their steps, c15 the square's middle and its
+ * (2, -1, 4, 255), c12 / c13 the rings' ramps (dd * c13 + c12, each 0 to 1) and c14 their steps, c15 the square's middle and its
  * roots' step (GChunk.org), c16 (the corners' step, 1 / 32767, the kind's sway share, 0), c17 the light on them (k, k, k, 1:
  * grass_set_light, times the colour), c18 / c19 the game's two directional lights' directions in the world, c20-c22 their slope
  * light's terms (grass_slope.h slope_light). v9.zw (PVert.keep's blue and alpha) the ground's light normal's x and z. */
@@ -53,7 +53,7 @@ static const uint32_t g_tuft_vs[] = {
     2 /* add */, TD(7, 0x8), CR(7, YYYY), VS_NEG(TR(7, WWWW)),
     5 /* mul */, TD(2, 0x2), TR(2, YYYY), TR(7, WWWW),
     13 /* sge */, TD(2, 0x4), TR(2, YYYY), VR(9, XXXX),
-    /* r3.z: within its height band (v9.y * 32) and 0.3 of the distance of the player's height */
+    /* r3.z: within its height band (v9.y * 255: yalms) and 0.3 of the distance of the player's height */
     11 /* max */, TD(3, 0x1), TR(0, YYYY), VS_NEG(TR(0, YYYY)),
     5 /* mul */, TD(3, 0x2), VR(9, YYYY), CR(11, WWWW),
     4 /* mad */, TD(3, 0x2), TR(1, YYYY), CR(7, ZZZZ), TR(3, YYYY),

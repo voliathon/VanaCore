@@ -429,6 +429,42 @@ static void freecam_test(GfxTex* rt, GfxTex* ds, const GfxDraw* d, const GrassSr
     CHECK(n[4] == 0, "the free camera let go, the player far off: %ld pixels", n[4]);
 }
 
+/* The player 20 over the ground (y is down), on a rock: no floors known, the tufts near are past the height band and none grows but
+ * far out; on a floor of grass they all do, as round a player standing there (Crawlers' Nest, 2026-12-01: a bare circle round the
+ * rock); on one of wood, with grass.walkable off, the band holds */
+static void height_test(GfxTex* rt, GfxTex* ds, const GfxDraw* d, const GrassSrc* src, const GfxScene* s, const uint32_t vpd[6],
+    GrassSettings* gs)
+{
+    static const float ftris[2 * 9] = { -8, 0, -8, 8, 0, -8, -8, 0, 8, 8, 0, -8, 8, 0, 8, -8, 0, 8 };
+    static const unsigned fmesh[2] = { 0, 2 };
+    static const float fmat[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
+    static const unsigned fpairs[2] = { 0, 0 };
+    unsigned char terrain[2] = { 2, 2 };
+    const GrassFloors f = { 100, ftris, terrain, 2, fmesh, 1, fmat, 1, fpairs, 1 };
+    GfxScene high = *s;
+    high.focus[1] -= 20.0f;
+    long n[4];
+    grass_set_zone(0);
+    grass_set_zone(100);
+    n[0] = grass_pixels(rt, ds, d, src, s, vpd);
+    n[1] = grass_pixels(rt, ds, d, src, &high, vpd);
+    gs->nowater = 1; /* (the tufts are made again with each floors given) */
+    grass_configure(gs);
+    grass_set_floors(&f);
+    n[2] = grass_pixels(rt, ds, d, src, &high, vpd);
+    memset(terrain, 7, sizeof terrain);
+    grass_set_floors(&f);
+    n[3] = grass_pixels(rt, ds, d, src, &high, vpd);
+    gs->nowater = 0;
+    grass_configure(gs);
+    grass_set_floors(NULL);
+    printf("  grass: the player at the ground %ld pixels, 20 over it: no floors %ld, on a grass floor %ld, on wood %ld\n", n[0], n[1], n[2],
+        n[3]);
+    CHECK(n[0] > 400, "at the ground: %ld pixels", n[0]);
+    CHECK(n[1] * 10 < n[0] && n[3] * 10 < n[0], "20 over it, the height band: %ld pixels, %ld on wood, against %ld", n[1], n[3], n[0]);
+    CHECK(n[2] * 20 >= n[0] * 19, "20 over a grass floor: %ld pixels against %ld", n[2], n[0]);
+}
+
 /* A hillside seen from the side: a strip of the green ground (x -8 to 8, z -1 to 1) rising 25 degrees along x (y = -k x, y down),
  * the camera far off down z, the ground itself not drawn. Each end of a tuft's quads stands on the slope, so no tuft reaches more
  * than its 0.04 sink below it. Standing level, a quad 0.8 wide sank its uphill end 0.19 into the ground (its blades cut off along a
@@ -699,6 +735,7 @@ int grass_test(void)
         grass_set_floors(NULL);
     }
     freecam_test(rt, ds, &d, &src, &s, vpd);
+    height_test(rt, ds, &d, &src, &s, vpd, &gs);
     cover_test(rt, ds, &d, &src, &s, vpd, &gs), dirt_test(rt, ds, &d, &src, &s, vpd, &gs), moss_test(rt, ds, &d, &src, &s, vpd, &gs);
     /* dry grass ground (East Sarutabaruta's colours) on a floor the game's footsteps call stone throughout grows nothing, as the
      * Nyzul portal's gold disc in Alzadaal (dry grass by its colours alone) grew a meadow; on grass it grows; half grass half stone,
