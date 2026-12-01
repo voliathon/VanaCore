@@ -43,14 +43,36 @@ static inline void gfx_nmap_key(GfxVsKey* vs, GfxFsKey* fs, float normalmap, flo
     }
 }
 
+/* the reflections kept out of the joints (pom_refl under 1; GFX_FX_POM_REFL_HLSL, Direct3D 12): the paving's draw in the detail
+ * target (gfx_d3d12.c nout_begin) has the parallax too, and says how deep in the stones each pixel is */
+static inline int gfx_pom_refl_on(const GfxFsKey* fs, float refl, float pom, float pom_refl)
+{
+    return fs->pom && refl > 0.0f && pom >= 0.5f && pom_refl < 1.0f;
+}
+
 /* the back ends' FxSettings fields and settings-table entries for them */
-#define GFX_POM_FX_FIELDS float pom, pom_depth, pom_shadow; /* the parallax: on, the joints' depth (a share of the width), shade */
+#define GFX_POM_FX_FIELDS \
+    float pom, pom_depth, pom_shadow, pom_refl; /* the parallax: on, the joints' depth (a share of the width), shade, how far down reflects */
 #define GFX_POM_FX_KEYS                                                                                                       \
     { "pom", offsetof(FxSettings, pom), 1.0f }, { "pom_depth", offsetof(FxSettings, pom_depth), 0.02f },                     \
-        { "pom_shadow", offsetof(FxSettings, pom_shadow), 1.0f },
+        { "pom_shadow", offsetof(FxSettings, pom_shadow), 1.0f }, { "pom_refl", offsetof(FxSettings, pom_refl), 1.0f },
 #define GFX_NMAP_FX_KEYS                                                                                                      \
     { "normalmap", offsetof(FxSettings, normalmap), 0.0f }, { "normalmap_strength", offsetof(FxSettings, normalmap_strength), 1.0f }, \
         { "normalmap_view", offsetof(FxSettings, normalmap_view), 0.0f },
+
+/* How much of its reflection a pixel of Stone Relief's paving keeps (fx_refl, at the scene's size, over the layer's soft texels): how
+ * deep in the stones it is (0 their tops, 1 the joints' bottom) shortens the detail target's normal, 1 to a half (gfx_hlsl.c
+ * POM_DIP), and what is deeper than pom_refl takes none, over a short run (u.aor.x: how much of the depth, from the bottom up,
+ * is left out: 0 none) */
+#define GFX_FX_POM_REFL_HLSL                                                                                           \
+    "float pom_refl(float2 px, float3 P) {\n"                                                                          \
+    "  if (u.aor.x <= 0.0) return 1.0;\n"                                                                              \
+    "  float4 nd = detail_at(px);\n"                                                                                   \
+    "  float l2 = dot(nd.xyz, nd.xyz);\n"                                                                              \
+    "  if (nd.w == 0.0 || l2 < 0.2 || l2 > 2.0 || abs(abs(nd.w) - abs(P.z)) >= 0.01 * abs(P.z) + 0.05) return 1.0;\n"              \
+    "  float top = 1.0 - u.aor.x;\n"                                                                                   \
+    "  return 1.0 - smoothstep(top, top + 0.15, 2.0 * (1.0 - sqrt(l2)));\n"                                            \
+    "}\n"
 
 /* The composite's (gfx_d3d12.c FX_HLSL_2): a normal-mapped draw lit its bumps by the sun as it drew (gfx_hlsl.c
  * emit_normal_relight's nm_gain: the side of a stone facing the sun up to 1.8 times, the far side down to 0.3) before anything

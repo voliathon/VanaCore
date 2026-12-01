@@ -2270,6 +2270,7 @@ TIPS.rows = {
     ['graphics.effects.refl_rt_blur'] = 'Softens the ray traced reflections with a Gaussian blur, 0 to 24. It stops at edges, so a building keeps its outline. Only with Ray Tracing.',
     ['graphics.effects.refl_rt_fx'] = 'Shows spells, glows and lamps\' flares in the ray traced reflections, on every floor whatever its height. Only with Ray Tracing.',
     ['graphics.effects.refl_sun'] = 'The bright sparkle of the sun on the ground: Off, Low or High.',
+    ['graphics.effects.pom_refl'] = 'How far down into the stones the ground reflects: 1 is down to the bottom of the grooves, lower leaves the grooves dry, 0 is only the very tops.',
     ['graphics.effects.refl_bump'] = 'How much the stone\'s own texture bends the reflections: grooves and tile edges give them depth.',
     ['graphics.effects.refl_bump_near'] = 'Fades Surface Depth in with distance from you: a clean mirror at your feet, the full effect this many yalms away. 0 is full everywhere.',
     ['graphics.effects.refl_lift'] = 'Tilts the reflections up where the camera is low, so the floor shows more than the bottom of the walls. 1 is a true mirror, 10 tilts them the most.',
@@ -5078,6 +5079,7 @@ local TABS = {
                 needs_dx(toggle('Depth', FX, 'pom', true)), -- (its normal maps are its own: lit with Normals off, gfx_pom.h gfx_nmap_lit)
                 needs_dx(M.curved(slider('How deep', FX, 'pom_depth', 0.02, 0.001, 0.05, 0.0001, '%.4f'), 2, 400)),
                 needs_dx(toggle('Stones shade each other', FX, 'pom_shadow', true)),
+                needs_dx12(slider('Reflection depth', FX, 'pom_refl', 1, 0, 1, 0.01, '%.2f')),
                 -- True Sky (src/gfx/sky.c, gfx_d3d12_sky.h): VanaCore's sky in place of the game's dome, with its own clouds moving
                 -- with the wind, as many and as dark as the weather makes them; Direct3D 12 alone. Shown on the Mods page (vana.lua
                 -- MOVED_PANELS). The defaults are graphics.cpp's (2026-11-29: the sky pictures it had first taken out)

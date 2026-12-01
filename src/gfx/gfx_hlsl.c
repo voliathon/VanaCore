@@ -576,7 +576,8 @@ static void hgt_expr(char* out, size_t n, const char* coord)
  * hides what is behind it; the coordinates the draw then reads (vin.t0) are where the ray met the stone. With pom_shadow, a
  * few steps from there toward the sun (sun: u.tfactor for the game's own shaders, the directional light for the lit pixel
  * function) find whether a nearer stone shades it (nm_shadow).
- * T and B are the cotangent frame emit_normal_map builds (the coordinates' gradients times |det|) */
+ * T and B are the cotangent frame emit_normal_map builds (the coordinates' gradients times |det|); nm_dip how deep it ended (0
+ * the stones' tops, 1 the joints' bottom) */
 static void emit_pom(Sb* b, const char* sun)
 {
     char h0[160], h1[160], h2[160], h3[160];
@@ -616,7 +617,8 @@ static void emit_pom(Sb* b, const char* sun)
                      "          nm_shadow = 1.0 - 0.55 * saturate(occ * 12.0);\n"
                      "        }\n",
             sun, h3);
-    sb_printf(b, "        uv = ph;\n"
+    sb_printf(b, "        nm_dip = saturate(dh);\n"
+                 "        uv = ph;\n"
                  "        vin.t0.xy = ph;\n"
                  "      }\n"
                  "    }\n");
@@ -629,7 +631,7 @@ static void emit_pom(Sb* b, const char* sun)
  * With the parallax (pom), the coordinates move first (emit_pom) and the map is read where they end */
 static void emit_normal_map(Sb* b, int nmap, int pom, const char* sun)
 {
-    sb_printf(b, "  {\n    float4 nmv;\n"
+    sb_printf(b, "%s  {\n    float4 nmv;\n"
                  "    float2 uv = vin.t0.xy;\n"
                  "    float3 dp1 = ddx(pe), dp2 = ddy(pe);\n"
                  "    float2 du1 = %s, du2 = %s;\n"
@@ -640,7 +642,7 @@ static void emit_normal_map(Sb* b, int nmap, int pom, const char* sun)
                  "    float3 T = (dp2p * du1.x + dp1p * du2.x) * (det < 0.0 ? -1.0 : 1.0);\n"
                  "    float3 B = (dp2p * du1.y + dp1p * du2.y) * (det < 0.0 ? -1.0 : 1.0);\n"
                  "    float im = rsqrt(max(max(dot(T, T), dot(B, B)), 1e-20));\n",
-              g_hlsl_uvrect ? "g_uvr_d1" : "ddx(uv)", g_hlsl_uvrect ? "g_uvr_d2" : "ddy(uv)");
+              pom ? "  float nm_dip = 0.0;\n" : "", g_hlsl_uvrect ? "g_uvr_d1" : "ddx(uv)", g_hlsl_uvrect ? "g_uvr_d2" : "ddy(uv)");
     if (pom)
     {
         emit_pom(b, sun);
@@ -658,6 +660,10 @@ static void emit_normal_map(Sb* b, int nmap, int pom, const char* sun)
                  "    N = normalize(T * (im * xy.x) + B * (im * %sxy.y) + Ng * z) * nl;\n  }\n",
         nmap == 3 || nmap == 5 ? "" : "-");
 }
+
+/* the detail pass with the parallax (pom_refl): its bent normal shorter the deeper in the stones, 1 at their tops to a half at the
+ * joints' bottom, for the reflections (gfx_pom.h GFX_FX_POM_REFL_HLSL; normal_det takes it back to a unit) */
+#define POM_DIP(pom, nmap) ((pom) && (nmap) >= 4 ? " * (1.0 - 0.5 * nm_dip)" : "")
 
 /* The game's own pixel shaders (the zone's walls and ground: baked colour, no lighting of its own for VanaCore to bend).
  * Where each pixel stands in view space is worked out from the vertex shader's clip-space position (VOut.cp) and the
@@ -679,8 +685,8 @@ static void emit_normal_relight(Sb* b, int nmap, int pom, int shadow)
     sb_printf(b, "    float3 L = normalize(u.tfactor.xyz);\n"
                  "    nm_gain = clamp(1.0 + 0.8 * (dot(N, L) - dot(Ng0, L)), 0.3, 1.8) * nm_shadow;\n"
                  "    nm_view = N * 0.5 + 0.5;\n"
-                 "    nm_N = N;\n"
-                 "  }\n");
+                 "    nm_N = N%s;\n"
+                 "  }\n", POM_DIP(pom, nmap));
 }
 
 /* The pixel function's start. Drawn into the sun's shadow map (an alpha-tested caster), it writes
@@ -731,13 +737,13 @@ static void emit_fs_signature(Sb* b, const GfxFsKey* k, const GfxVsKey* vk)
         for (int i = 0; i < vk->nlights && !sun[0]; ++i) /* the parallax's shade: from the first directional light, the sun */
             if (vk->light_type[i] == 3)
                 snprintf(sun, sizeof sun, "u.light[%d].dir.xyz", i);
-        const int pom = k->nmap && k->nmap <= 3 ? k->pom : 0, shade = pom && k->pom_shadow && sun[0];
+        const int pom = k->nmap && k->nmap < 6 ? k->pom : 0, shade = pom && k->pom_shadow && sun[0];
         if (k->nmap && k->nmap != 6) /* (6: no map, the smooth-normal pass) */
             emit_normal_map(b, k->nmap, pom, shade ? sun : NULL);
         if (k->wet) /* the rain's wet look (gfx_hlsl_rain.h emit_wet) starts from the lit normal and the position */
             sb_printf(b, "  wet_N = N; wet_pe = pe;\n");
         if (k->nmap >= 4) /* the detail pass: the bent normal goes out (emit_fs_tail); the smooth-normal pass, the normal itself */
-            sb_printf(b, "  nm_N = normalize(N);\n");
+            sb_printf(b, "  nm_N = normalize(N)%s;\n", POM_DIP(pom, k->nmap));
         emit_lighting(b, vk, 1, point_per_vertex(vk) ? 1 : 0);
         if (shade) /* a nearer stone between it and the sun */
             sb_printf(b, "  lit_d.rgb *= nm_shadow; lit_s.rgb *= nm_shadow;\n");
@@ -1066,7 +1072,7 @@ char* gfx_hlsl_generate(const GfxVsKey* vk, const GfxFsKey* fk, const uint32_t* 
         emit_fs_signature(&b, fk, vk);
         int relight = fk->nmap && fk->nmap < 6 && vk->cpos && !depth_only(vk);
         if (relight)
-            emit_normal_relight(&b, fk->nmap, fk->nmap <= 3 ? fk->pom : 0, fk->nmap <= 3 && fk->pom && fk->pom_shadow);
+            emit_normal_relight(&b, fk->nmap, fk->pom, fk->nmap <= 3 && fk->pom && fk->pom_shadow);
         if (!gfx_hlsl_ps1(&b, fk, ps_tokens))
             goto fail;
         if (relight)

@@ -3651,7 +3651,8 @@ static ID3D12PipelineState* pipeline(const GfxDraw* d, GfxTex* ds)
     gfx_pom_key(&k.lib.fs, g_fxs.pom, g_fxs.pom_shadow); /* the parallax, with the map (gfx_pom.h) */
     if (g_nout && k.lib.fs.nmap) /* the detail pass: the bent normal and z into the detail target, tested against the scene's depth */
     {
-        k.lib.fs.nmap = k.lib.fs.nmap == 3 ? 5 : 4, k.lib.fs.pom = k.lib.fs.pom_shadow = 0; /* (5: the maps' Y turned over, as lit) */
+        k.lib.fs.nmap = k.lib.fs.nmap == 3 ? 5 : 4, k.lib.fs.pom_shadow = 0; /* (5: the maps' Y turned over, as lit) */
+        k.lib.fs.pom = (uint8_t)gfx_pom_refl_on(&k.lib.fs, g_fxs.refl, g_fxs.pom, g_fxs.pom_refl); /* (the parallax: pom_refl) */
         k.color = (uint32_t)DXGI_FORMAT_R16G16B16A16_FLOAT;
         memset(&k.pipe, 0, sizeof k.pipe);
         k.pipe.write_mask = 15;
@@ -3698,6 +3699,8 @@ static ID3D12PipelineState* pipeline(const GfxDraw* d, GfxTex* ds)
     }
 #endif
     ID3D12PipelineState* p = pipeline_for(&k, d->vs_tokens, d->ps_tokens);
+    if (!p && g_nout) /* the detail pass, still building: without its parallax meanwhile, or not drawn (its colour isn't a normal) */
+        return k.lib.fs.pom ? (k.lib.fs.pom = 0, pipeline_for(&k, d->vs_tokens, d->ps_tokens)) : NULL;
     if (!p && k.lib.vs.pixel)
     {
         /* lit per pixel, still building: lit per vertex meanwhile (a new mix of the game's lights
@@ -5019,7 +5022,7 @@ static const char FX_HLSL_1[] =
     "  float4 elight; // VanaCore's light from the effects: strength, reach (world units), threshold, most gain\n"
     "  float4 elight2; // ... its first level's reach in scene pixels; y the reflections' fake bump (refl_bump); z how much of the lanterns' light is left out, w the dimmed effects' (el_run)\n"
     "  float4 elight3; // the characters' effects (spells, abilities): x their own strength (elight_actor), y 1 while any was drawn this frame; z 1 laid onto DLSS's output (fx_elc); w 1 while DLSS 5 has effects to leave out of its lights (fx_dlssg)\n"
-    "  float4 aor;    // z: the shadows' rings (sun_rings) 1 on, w how far apart they are (world units); x, y unused\n"
+    "  float4 aor;    // z: the shadows' rings (sun_rings) 1 on, w how far apart they are (world units); x how much of Stone Relief's depth takes no reflection (pom_refl); y unused\n"
     "  float4 aoc;    // the occlusion on characters (ao_chars): x its share of ao's strength; y 1 while the characters' depth is input 9;\n"
     "                 // z the zone's shadows blurred this far across its surfaces (sun_soft_zone, world units); w 1 while the characters'\n"
     "                 // stencil mask (fx_cmask) is fx_ao's and fx_blur's input 11 and fx_comp's 10: the share is applied in fx_ao, not in fx_comp\n"
@@ -5113,7 +5116,7 @@ static const char FX_HLSL_1[] =
     "  if (flag > 0.0) {\n"
     "    float4 nd = detail_at(px);\n"
     "    if (nd.w != 0.0 && dot(nd.xyz, nd.xyz) < 2.0 && abs(abs(nd.w) - abs(P.z)) < 0.01 * abs(P.z) + 0.05)\n"
-    "      return float4(nd.xyz, 1.0);\n"
+    "      return float4(nd.xyz * rsqrt(max(dot(nd.xyz, nd.xyz), 1e-6)), 1.0);\n"
     "  }\n"
     "  return float4(0.0, 0.0, 0.0, 0.0);\n"
     "}\n"
@@ -7141,6 +7144,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     "  float3(0.66, 0.42, 0.24), float3(0.35, 0.78, 0.90), float3(0.24, 0.43, 0.86), float3(1.0, 0.0, 1.0) };\n"
     /* the reflections (input 2) and bounce light (3) laid over the composite (1) at the scene's size; the depth is input 0 and
      * the occlusion's depth (the reflections' texels' distances) input 4 */
+    GFX_FX_POM_REFL_HLSL /* (gfx_pom.h: the reflections kept out of Stone Relief's joints) */
     "float4 fx_refl(FO i) : SV_Target {\n"
     "  int2 px = int2(i.pos.xy);\n"
     "  float4 c = texel(1, px);\n"
@@ -7191,7 +7195,7 @@ static const char FX_HLSL_2[] = RT_FX_FUNCS_HLSL "float4 fx_zlate(FO i) : SV_Tar
     /* Render visual 17: the reflections as laid over, at twice their weight, in their own colour over the grey: where they land
      * and what they show */
     "    if (dv == 17 || dv == 33) return float4(grey * (1.0 - saturate(2.0 * L.a)) + saturate(2.0 * L.rgb), c.a);\n"
-    "    if (!wchr && !wzr) L *= refl_relief(px, c.rgb, dist);\n"
+    "    if (!wchr && !wzr) L *= refl_relief(px, c.rgb, dist) * pom_refl(i.pos.xy, Pz);\n"
     WET_GLOSS_HLSL /* (gfx_d3d12_wet_hlsl.h: the gloss on characters, walls and wet floor, at the scene's size) */
     "    o = wet_floor(o, L.a) * (1.0 - saturate(L.a)) + L.rgb;\n"
     "  }\n"
@@ -8936,7 +8940,8 @@ static int nout_wanted(const GfxDraw* d)
 {
     if (g_fxs.fx == 0.0f || !gfx_nmap_lit(&d->fs, g_fxs.normalmap) || g_rt_face || g_rt_level || !depth_attachment())
         return 0;
-    if (!(g_fxs.normalmap_refl >= 0.5f && g_fxs.refl > 0.0f) && !(g_fxs.normalmap_fx >= 0.5f))
+    if (!(g_fxs.normalmap_refl >= 0.5f && g_fxs.refl > 0.0f) && !(g_fxs.normalmap_fx >= 0.5f) &&
+        !gfx_pom_refl_on(&d->fs, g_fxs.refl, g_fxs.pom, g_fxs.pom_refl))
         return 0;
     if (d->fs.prog)
         return d->vs.prog != 0;
@@ -16085,6 +16090,7 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
             u.clar[1] = (float)g_nd.srv;
             u.clar[2] = g_fxs.normalmap_refl >= 0.5f ? 1.0f : 0.0f;
             u.clar[3] = g_fxs.normalmap_fx >= 0.5f ? 1.0f : 0.0f;
+            u.aor[0] = g_fxs.pom >= 0.5f ? fminf(fmaxf(1.0f - g_fxs.pom_refl, 0.0f), 1.0f) : 0.0f; /* (pom_refl: fx_refl) */
             u.sunuv[3] = vn ? 1.0f : 0.0f; /* ... and the smooth ones among them */
         }
         g_nd_valid = 0, g_nd_clear = 1;
@@ -16302,7 +16308,6 @@ void gfx_scene_done(GfxTex* color, const GfxScene* s)
              * out its 16 steps (a new grain each frame, a shimmer); 2 where they gather, the sun's shadows' held still too */
             u.aoq[3] = gathers ? 2.0f : g_fxs.temporal < 0.9f ? 1.0f : 0.0f;
             /* the sun's shadows' rings (sun_look): fewer of the maps' taps past each, sun_ring_spacing apart */
-            u.aor[0] = 0.0f;
             u.aor[1] = 0.0f;
             u.aor[2] = g_fxs.sun_rings > 0.0f ? 1.0f : 0.0f;
             u.aor[3] = fmaxf(g_fxs.sun_ring_spacing, 1.0f);
