@@ -8384,10 +8384,10 @@ static const struct
     { "elight_spell", offsetof(FxSettings, elight_spell), 0.0f },
     { "elight_spell_radius", offsetof(FxSettings, elight_spell_radius), 12.0f },
     { "elight_spell_block", offsetof(FxSettings, elight_spell_block), 1.0f },
-    { "elight_lamp", offsetof(FxSettings, elight_lamp), 3.0f },
-    { "elight_lamp_radius", offsetof(FxSettings, elight_lamp_radius), 14.0f },
+    { "elight_lamp", offsetof(FxSettings, elight_lamp), 2.0f },
+    { "elight_lamp_radius", offsetof(FxSettings, elight_lamp_radius), 20.0f },
     { "elight_lamp_shadow", offsetof(FxSettings, elight_lamp_shadow), 1.0f },
-    { "elight_lamp_soft", offsetof(FxSettings, elight_lamp_soft), 0.6f },
+    { "elight_lamp_soft", offsetof(FxSettings, elight_lamp_soft), 0.0f },
 #endif
 };
 

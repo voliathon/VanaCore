@@ -504,7 +504,7 @@ void gfx_fx_set(const char* key, float v)
         g_gfx_day_bright = v == v ? fminf(fmaxf(v, 0.0f), 3.0f) : 0.0f;
     else if (!strcmp(key, "indoor_light")) /* one setting, -1 to 1: under 0 darker, over it brighter */
     {
-        const float l = v == v ? fminf(fmaxf(v, -1.0f), 1.0f) : 0.0f;
+        const float l = v == v ? fminf(fmaxf(v, -1.0f), 1.0f) : -0.5f;
         g_gfx_indoor_bright = 5.0f * fmaxf(l, 0.0f), g_gfx_indoor_dark = fmaxf(-l, 0.0f);
     }
     else if (!strcmp(key, "ambient_force"))

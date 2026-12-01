@@ -4620,15 +4620,15 @@ local TABS = {
                 -- the world's light indoors (gfx/d3d8_night.h night_light and baked_light, d3d8_sun.c d3d8_inside): a Mog House, a
                 -- zone lit by a fixed light alone (caves, dungeons, rooms), or one whose sun hasn't moved 10 s after zoning in.
                 -- One slider, 0 as the game has it (2026-12-01: Indoor Brightness and Dark Interiors were two, and opposites)
-                M.indoor(slider('Indoor Light', FX, 'indoor_light', 0, -1, 1, 0.05)),
+                M.indoor(slider('Indoor Light', FX, 'indoor_light', -0.5, -1, 1, 0.05)),
                 -- the lamp lights (gfx/d3d8_lamps.h and core/zonelights.cpp find the zone's light sources; gfx_d3d12.c el_run,
                 -- fx_lamp and fx_elc light the world from them): a torch, a lantern, a brazier or a crystal as a light where it
                 -- stands, with shadows from what stands in its way. With Indoor Light below 0 they are what lights a dungeon
                 -- (free: past the slider's end by the number's box)
-                M.indoor(needs_dx12(free(slider('Lamp Lights', FX, 'elight_lamp', 3, 0, 10, 0.1, '%.1f'), 0, 30))),
-                M.indoor(needs_dx12(free(slider('Lamp Light Reach', FX, 'elight_lamp_radius', 14, 3, 40, 0.5, '%.1f'), 1, 100))),
+                M.indoor(needs_dx12(free(slider('Lamp Lights', FX, 'elight_lamp', 2, 0, 10, 0.1, '%.1f'), 0, 30))),
+                M.indoor(needs_dx12(free(slider('Lamp Light Reach', FX, 'elight_lamp_radius', 20, 3, 40, 0.5, '%.1f'), 1, 100))),
                 M.indoor(needs_dx12(slider('Lamp Shadows', FX, 'elight_lamp_shadow', 1, 0, 1, 0.05))),
-                M.indoor(needs_dx12(slider('Lamp Shadow Softness', FX, 'elight_lamp_soft', 0.6, 0, 3, 0.05))),
+                M.indoor(needs_dx12(slider('Lamp Shadow Softness', FX, 'elight_lamp_soft', 0, 0, 3, 0.05))),
                 -- Night: Off, Dark or Bright on its heading, their sliders side by side under it (see `night` above)
                 night.dark,
                 night.bright,
