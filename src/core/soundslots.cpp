@@ -60,7 +60,8 @@ using CreateThreadFunction = HANDLE(WINAPI*)(LPSECURITY_ATTRIBUTES, SIZE_T, LPTH
 using Position = void(__cdecl*)(int sound, const float* value, int time);
 using Stop = void(__thiscall*)(void* self, int sound, int time);
 
-int g_made = kGame; // the slots there are
+int g_made = kGame;  // the slots there are
+long g_slots = kMost; // [client] sound.slots: the slots VanaCore makes, kGame (the game's own, nothing rewritten) to kMost
 std::uintptr_t g_forced = 0; // the cap's forced 20 (its immediate), once the slots are made
 long g_live = 0;    // max sounds as last asked for (at the start, then by reload)
 std::uint32_t* g_cap = nullptr; // the game's max sounds, read before each sound starts
@@ -69,6 +70,8 @@ HMODULE g_game = nullptr;
 CreateThreadFunction g_create_thread = nullptr;
 Position g_position = nullptr;
 Stop g_stop = nullptr;
+
+#include "soundslots_cache.h" // the 22 loaded sound files, and whether one can be freed for another (diagnostic)
 
 std::uint32_t read32(std::uintptr_t at)
 {
@@ -192,7 +195,12 @@ void make_slots()
         log::write(L"Sound: %ls isn't as VanaCore knows it in FFXiMain.dll: the game keeps its 20 sound slots", missing);
         return;
     }
-    constexpr auto slots = static_cast<std::uint32_t>(kMost);
+    find_cache(read32(s.setup + kSetupSlots));
+    if (g_slots <= kGame) {
+        log::write(L"Sound: the game keeps its %d sound slots ([client] sound.slots=%ld)", kGame, g_slots);
+        return;
+    }
+    const auto slots = static_cast<std::uint32_t>(g_slots);
     if (!rewrite(s, slots)) {
         log::write(L"Sound: FFXiMain.dll's code couldn't be changed for %u sound slots", slots);
         return;
@@ -201,7 +209,7 @@ void make_slots()
         log::write(L"Sound: the game's 20 sound slots couldn't be swapped for %u", slots);
         return;
     }
-    g_made = kMost;
+    g_made = static_cast<int>(g_slots);
     g_forced = s.cap + kCapForced;
     apply_cap(g_live);
     const auto base = reinterpret_cast<std::uintptr_t>(g_game);
@@ -272,15 +280,24 @@ void on_game_loaded(HMODULE module)
 
 } // namespace
 
-void install()
+void install(const wchar_t* ini)
 {
     const std::wstring text = registry::setting("0029");
     const long asked = text.empty() ? 0 : std::wcstol(text.c_str(), nullptr, 10);
     g_live = asked;
-    if (asked > kMost)
-        log::write(L"Sound: sound.max_sounds=%ld is more than the %d sound slots VanaCore makes: %d", asked, kMost, kMost);
+    if (ini != nullptr && ini[0] != L'\0')
+        g_slots = std::clamp<long>(static_cast<long>(GetPrivateProfileIntW(L"client", L"sound.slots", kMost, ini)), kGame,
+                                   kMost);
+    if (asked > g_slots)
+        log::write(L"Sound: sound.max_sounds=%ld is more than the %ld sound slots VanaCore makes: %ld", asked, g_slots,
+                   g_slots);
     if (!imports::when_loaded(L"FFXiMain.dll", &on_game_loaded))
         log::write(L"Sound: FFXiMain.dll can't be watched for: the game keeps its 20 sound slots");
+}
+
+void watch()
+{
+    watch_cache(g_made);
 }
 
 void reload(const wchar_t* ini)

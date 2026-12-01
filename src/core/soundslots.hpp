@@ -13,8 +13,15 @@
 // sound playing (an AoE weaponskill on a pack). They send 0, no sound, for it instead.
 namespace vanacore::soundslots {
 
+// [client] sound.slots (100, 20 to 100) is how many slots VanaCore makes; 20 leaves the game its own, nothing
+// rewritten and max sounds as the game read it, to tell a sound fault of VanaCore's from the game's own.
+//
 // From VanaCoreInstall, after registry::install (which knows sound.max_sounds), before FFXiMain.dll loads.
-void install();
+void install(const wchar_t* ini);
+
+// Twice a second, from overlay.cpp: a diagnostic over the 22 sound files the game keeps loaded, which with more slots
+// can all stay held so that no other sound loads (soundslots_cache.h). Reads and logs, nothing else.
+void watch();
 
 // [ffxi] sound.max_sounds (or [ffxi.registry] 0029) as `ini` has it now, given to the game as its max sounds once the
 // slots are made, up to 100; logged when it changes.

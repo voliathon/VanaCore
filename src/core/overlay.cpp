@@ -1200,6 +1200,7 @@ void check_settings()
         return;
     g_next_check = now + 500;
     window::poll(); // a character logging in: its own [window] position
+    soundslots::watch(); // the loaded sound files, while a sound that can't load is being looked into
     const FILETIME time = ini_time();
     if (CompareFileTime(&time, &g_ini_time) == 0)
         return;
