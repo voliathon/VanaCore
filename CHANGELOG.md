@@ -1,6 +1,16 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.21
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.22
+
+### Changed
+- Windower addons: a zone line is not a job change either
+- Sound: sound.slots, and a watch over the loaded sound files
+- Windower: get_bag_info's size is max, the name Windower gives it
+- Grass: a Mog House has the city's zone id but not its ground
+- Aliases: a trigger's slashes are not part of it
+- Target window: the arrow over the target is not part of the window
+
+## 0.9.21
 
 ### Changed
 - Lighting: a lamp is a light the zone has, not a flame that was drawn
