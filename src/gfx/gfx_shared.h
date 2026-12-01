@@ -166,12 +166,12 @@ void gfx_spell_lights_forget(void);
  * LAMP_LIGHT_MERGE world units of one another counting as one lamp (a flame, its halo and its embers). Its place is eased
  * toward where its draws are (a flame's sprites move), and with all the places taken a lamp nearer the camera than the
  * farthest one not drawn this frame takes that one's place.
- * A lamp is KEPT once it has been drawn for a second in all: the game draws a flame only while it is in the camera's view, and
+ * A lamp is KEPT once it has been drawn for a second in all, some of it with no character near it (a spell always has one): the game draws a flame only while it is in the camera's view, and
  * a torch that stopped lighting the room as the camera turned from it was no light at all. A kept lamp stays lit, where it
- * was and in the colour it had (the GPU keeps that by its slot), until it is plainly gone - 3 seconds not drawn while it is
+ * was and in the colour it had (the GPU keeps that by its slot), until it is plainly gone - 10 seconds not drawn while it is
  * near and ahead of the camera, where the game would draw it (a street lamp put out by day) - or the camera is suddenly
- * somewhere else (another zone, a teleport), which lets them all go. One first drawn within 7 units of a character isn't lit till
- * it has been drawn 4 seconds: a spell's part, not a lamp, is over by then.
+ * somewhere else (another zone, a teleport), which lets them all go. One only ever drawn within 7 units of a
+ * character isn't lit till it has been drawn 10 seconds, nor kept: a spell's part, not a lamp, is over by then.
  * add: a draw's place in the world. lights: as gfx_spell_lights, given where the camera is and which way it looks (the
  * world's); a place taken this frame comes out once at w = 0, so the GPU lets the colour it kept for the slot's last lamp go. */
 #define GFX_LAMP_LIGHTS 24

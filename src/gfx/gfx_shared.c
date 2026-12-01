@@ -149,7 +149,7 @@ static unsigned g_lamp_nchars;
  * drawn in all (a second: kept), `missed` the seconds a kept one has gone undrawn where the game would draw it. */
 static struct
 {
-    float at[3], sum[3], in, far2, drawn, missed, wait; /* (wait: the seconds it must have been drawn to be lit) */
+    float at[3], sum[3], in, far2, drawn, missed, alone; /* (alone: the seconds it has been drawn with no character near it) */
     unsigned seen;
     int live, born;
 } g_lamp[GFX_LAMP_LIGHTS];
@@ -206,19 +206,24 @@ void gfx_lamp_light_add(const float p[3], float far2)
         memset(&g_lamp[at], 0, sizeof g_lamp[at]);
         g_lamp[at].live = 1, g_lamp[at].born = 1;
         memcpy(g_lamp[at].at, p, 3 * sizeof(float));
-        /* by a character it may be part of a spell that character_effect didn't know for one (a Lich's Ice Spikes, 2026-12-01: the
-         * room lit white as by a lamp): not lit till it has been drawn 4 seconds, which a cast is over in and a torch is not */
-        for (unsigned i = 0; i < g_lamp_nchars; ++i)
-        {
-            const float dx = p[0] - g_lamp_chars[i][0], dz = p[2] - g_lamp_chars[i][2];
-            if (dx * dx + dz * dz < 7.0f * 7.0f)
-                g_lamp[at].wait = 4.0f;
-        }
     }
     for (int j = 0; j < 3; ++j)
         g_lamp[at].sum[j] += p[j];
     g_lamp[at].far2 = far2;
     ++g_lamp[at].seen;
+}
+
+/* A character within 7 units of p across the ground: what is drawn there may be part of a spell that character_effect didn't know
+ * for one (a Lich's Ice Spikes, 2026-12-01: the room lit white as by a lamp, and kept lit after it) */
+static int lamp_by_character(const float p[3])
+{
+    for (unsigned i = 0; i < g_lamp_nchars; ++i)
+    {
+        const float dx = p[0] - g_lamp_chars[i][0], dz = p[2] - g_lamp_chars[i][2];
+        if (dx * dx + dz * dz < 7.0f * 7.0f)
+            return 1;
+    }
+    return 0;
 }
 
 unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4], const float cam[3], const float ahead[3])
@@ -250,21 +255,25 @@ unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4], const float cam[3], cons
             for (int j = 0; j < 3; ++j)
                 g_lamp[i].at[j] += (g_lamp[i].sum[j] / (float)g_lamp[i].seen - g_lamp[i].at[j]) * k;
             g_lamp[i].drawn += dt, g_lamp[i].missed = 0.0f;
-            if (g_lamp[i].drawn >= g_lamp[i].wait)
+            if (!lamp_by_character(g_lamp[i].at))
+                g_lamp[i].alone += dt;
+            /* a lamp for sure once drawn with no one by it for a quarter of a second (a spell always has someone); else lit only
+             * after 10 seconds, which a cast is over in */
+            if (g_lamp[i].alone >= 0.25f || g_lamp[i].drawn >= 10.0f)
                 g_lamp[i].in = fminf(g_lamp[i].in + dt * 4.0f, 1.0f);
         }
         else
         {
             g_lamp[i].far2 = d2;
-            /* kept (drawn a second in all): lit on, unless it is where the game would draw it - within 30 units and within
-             * 35 degrees of straight ahead - and has not been for 3 seconds: put out, or never a lamp */
-            int keep = g_lamp[i].drawn >= fmaxf(g_lamp[i].wait, 1.0f);
-            if (keep && d2 < 30.0f * 30.0f && dx * ahead[0] + dy * ahead[1] + dz * ahead[2] > 0.82f * sqrtf(d2))
+            /* kept (a lamp for sure, drawn a second in all): lit on, unless it is where the game would draw it - within 20 units
+             * and within 25 degrees of straight ahead - and has not been for 10 seconds: put out */
+            int keep = g_lamp[i].alone >= 0.25f && g_lamp[i].drawn >= 1.0f;
+            if (keep && d2 < 20.0f * 20.0f && dx * ahead[0] + dy * ahead[1] + dz * ahead[2] > 0.9f * sqrtf(d2))
             {
                 g_lamp[i].missed += dt;
-                keep = g_lamp[i].missed < 3.0f;
+                keep = g_lamp[i].missed < 10.0f;
                 if (!keep)
-                    g_lamp[i].drawn = 0.0f;
+                    g_lamp[i].drawn = 0.0f, g_lamp[i].alone = 0.0f;
             }
             if (!keep)
                 g_lamp[i].in -= dt * 2.0f, g_lamp[i].missed += dt;
@@ -280,7 +289,7 @@ unsigned gfx_lamp_lights(float out[GFX_LAMP_LIGHTS][4], const float cam[3], cons
         {
             /* (one waiting to be lit stays, through a flame's frames with nothing drawn) */
             g_lamp[i].in = 0.0f;
-            g_lamp[i].live = g_lamp[i].drawn < g_lamp[i].wait && g_lamp[i].missed < 0.3f;
+            g_lamp[i].live = g_lamp[i].missed < 0.3f;
             continue;
         }
         memcpy(out[i], g_lamp[i].at, 3 * sizeof(float));
