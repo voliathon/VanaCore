@@ -1,6 +1,27 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.22
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.23
+
+### Changed
+- Lighting: Indoor Light -0.5 by default, the lamps' light 2, its reach 20 and its shadows sharp
+- Water: the game's own in La Theine Plateau and both Pashhow Marshlands
+- Stone Relief: Reflection depth is 0.35 by default
+- Freeze watch, and the process id on every log line
+- Starlight Celebration: the decorations stand on the ground
+- Input: a Windows key kept from Windows still reads as down to addons
+- Aliases and scripts: several commands in a line, split by ;
+- Stone Relief: Reflection depth
+- Grass: grass is not cut away under a player who stands high up
+- Lighting: Indoor Light one slider, real character shadows from the lamps
+- Lighting: a Mog House is lit and shadowed by its own files
+
+### Fixed
+- Reflections: Windurst's dirt doesn't reflect
+
+### Misc
+- Lint: the indoor light's two new findings
+
+## 0.9.22
 
 ### Changed
 - Windower addons: a zone line is not a job change either
