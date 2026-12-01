@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "binds.hpp"
 #include "chat.hpp"
 #include "log.hpp"
 
@@ -21,7 +22,9 @@ struct Alias {
 };
 
 // How many aliases one line goes through at most (each alias once: one that leads back to itself stops there)
-constexpr int kMaxDepth = 8;
+constexpr size_t kMaxDepth = 8;
+// How many lines it becomes at most (aliases of several commands that are aliases of several more)
+constexpr size_t kMaxLines = 64;
 
 std::mutex g_lock;
 std::vector<Alias> g_aliases; // in the order they were added
@@ -132,6 +135,48 @@ void remove(std::string_view line, size_t at)
         say(removed != 0 ? "Removed the alias " + trigger : trigger + " isn't an alias");
 }
 
+// The alias a line's first word is, or null; `at` after that word. A command's line only: an alias is a command's name,
+// so plain chat ("dt incoming") is never expanded.
+const Alias* alias_of(std::string_view line, size_t& at)
+{
+    const std::string word = next_word(line, at);
+    if (word.empty() || word[0] != '/')
+        return nullptr;
+    const std::string key = key_of(word);
+    const auto alias = std::find_if(g_aliases.begin(), g_aliases.end(), [&](const Alias& each) { return each.key == key; });
+    return alias != g_aliases.end() ? &*alias : nullptr;
+}
+
+// An alias's command as the lines it runs: itself, or several split at each ;
+std::vector<std::string> lines_of(const Alias& alias)
+{
+    if (alias.command.find(';') == std::string::npos)
+        return {alias.command};
+    std::vector<std::string> lines = binds::script_lines(alias.command);
+    if (lines.empty())
+        lines.push_back(alias.command);
+    return lines;
+}
+
+// `line` as the lines it runs, put at the end of `out`: aliases in `used` (those it came from) aren't expanded again
+void expand_line(const std::string& line, std::vector<std::string>& used, std::vector<std::string>& out)
+{
+    if (out.size() >= kMaxLines)
+        return;
+    size_t at = 0;
+    const Alias* alias = alias_of(line, at);
+    if (alias == nullptr || used.size() >= kMaxDepth || std::find(used.begin(), used.end(), alias->key) != used.end()) {
+        out.push_back(line);
+        return;
+    }
+    std::vector<std::string> lines = lines_of(*alias);
+    lines.back() += line.substr(at);
+    used.push_back(alias->key);
+    for (const std::string& each : lines)
+        expand_line(each, used, out);
+    used.pop_back();
+}
+
 void clear()
 {
     {
@@ -174,31 +219,19 @@ bool command(std::string_view line)
     return true;
 }
 
-bool expand(std::string_view line, std::string& out)
+bool expand(std::string_view line, std::vector<std::string>& out)
 {
     const std::lock_guard lock(g_lock);
-    if (g_aliases.empty())
+    out.clear();
+    size_t at = 0;
+    if (g_aliases.empty() || alias_of(line, at) == nullptr)
         return false;
-    std::string text(line);
     std::vector<std::string> used;
-    for (int depth = 0; depth < kMaxDepth; ++depth) {
-        size_t at = 0;
-        const std::string word = next_word(text, at);
-        // A command's line only: an alias is a command's name, so plain chat ("dt incoming") is never expanded
-        if (word.empty() || word[0] != '/')
-            break;
-        const std::string key = key_of(word);
-        if (key.empty() || std::find(used.begin(), used.end(), key) != used.end())
-            break;
-        const auto alias = std::find_if(g_aliases.begin(), g_aliases.end(), [&](const Alias& each) { return each.key == key; });
-        if (alias == g_aliases.end())
-            break;
-        used.push_back(key);
-        text = alias->command + text.substr(at);
-    }
-    if (used.empty())
-        return false;
-    out = std::move(text);
+    expand_line(std::string(line), used, out);
+    if (out.size() > 1)
+        for (std::string& each : out)
+            if (at = 0; alias_of(each, at) != nullptr)
+                each.insert(0, 1, kExpanded);
     return true;
 }
 

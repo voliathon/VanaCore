@@ -1,4 +1,4 @@
-// Ashita's "/raw <command>" (chat.cpp): chat.cpp includes this inside its anonymous namespace, after g_parse and
+// Ashita's "/raw <command>", and aliases (chat.cpp): chat.cpp includes this inside its anonymous namespace, after g_parse and
 // g_commands and before parse_input; it is no file of its own.
 
 // Ashita's "/raw <command>": the command goes to the game as it is, past every plugin and addon (Shorthand sends
@@ -41,4 +41,24 @@ int handled_line(size_t queued_before, int mode)
         log::write(L"Chat: a plugin's /raw copy of a macro or sub-target line runs in its place, mode %d (logged once)", kind);
     }
     return g_parse(raw_command(copy.c_str()), mode);
+}
+
+// A line that's an alias (/alias): `line` is then the command in its place, kept in `expanded`. One of several commands
+// (/alias /x /echo a; /wait 3; /echo b) is run as a bind is, from the next frame on: true, there's nothing left to do here.
+bool expand_alias(const char*& line, std::string& expanded)
+{
+    if (*line == aliases::kExpanded) {
+        ++line;
+        return false;
+    }
+    std::vector<std::string> lines;
+    if (!aliases::expand(line, lines))
+        return false;
+    if (lines.size() > 1) {
+        addons::run_commands(lines);
+        return true;
+    }
+    expanded = std::move(lines.front());
+    line = expanded.c_str();
+    return false;
 }

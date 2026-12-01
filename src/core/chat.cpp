@@ -128,7 +128,7 @@ bool is_shutdown(const char* line)
     return _strnicmp(line, kCommand, kLength) == 0 && (line[kLength] == '\0' || line[kLength] == ' ' || line[kLength] == '\t');
 }
 
-#include "chat_raw.h" // raw_command, handled_line: Ashita's /raw, and a plugin's /raw copy of a macro's line run in its place
+#include "chat_raw.h" // raw_command, handled_line, expand_alias: Ashita's /raw, a plugin's /raw copy of a macro's line, aliases
 
 int __cdecl parse_input(const char* line, int mode)
 {
@@ -136,8 +136,8 @@ int __cdecl parse_input(const char* line, int mode)
         return g_parse(raw, mode);
     // An alias (/alias /dt /lac fwd dt) is put in its command's place before anything else sees the line
     std::string expanded;
-    if (line != nullptr && aliases::expand(line, expanded))
-        line = expanded.c_str();
+    if (line != nullptr && expand_alias(line, expanded))
+        return 0;
     if (line != nullptr && is_shutdown(line))
         crash::shutting_down(); // its teardown faults every time: no crash dump for it
     if (line != nullptr && g_handler != nullptr && !g_in_handler) {

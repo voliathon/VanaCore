@@ -991,13 +991,15 @@ void run_pending()
 
 std::vector<std::string> script_lines(const std::string& line)
 {
-    const char first = line.empty() ? ' ' : static_cast<char>(line[0] | 0x20);
-    if (first < 'a' || first > 'z')
+    const char first = line.empty() ? ' ' : line[0];
+    const char letter = static_cast<char>(first | 0x20);
+    if (first != '/' && first != '!' && (letter < 'a' || letter > 'z'))
         return {line};
     size_t at = 0;
-    const std::string word = lower(next_word(line, at));
-    if (word == "bind" || word == "alias")
-        return {"//" + line};
+    std::string word = lower(next_word(line, at));
+    word.erase(0, word.find_first_not_of('/'));
+    if (word == "bind" || word == "unbind" || word == "alias" || word == "execstr")
+        return {line_for(line)};
     return lines_of(line);
 }
 

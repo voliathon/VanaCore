@@ -631,7 +631,9 @@ With `[addons] delay.login=1` (the default; the **Startup** switch on the `/vana
 
 `/exec <script>` runs `scripts\<script>.txt` the same way (`/exec boot` runs the boot script by hand). A script can be in a subfolder: `/exec folder/script` runs `scripts\folder\script.txt` (`/` or `\`; `/include` takes the same names). Lines that aren't VanaCore's commands go to the game's command line (and addons' command events), so `/echo`-style game commands work too once the game's command line is hooked.
 
-A script's lines can also be in Windower's console form, as a bind's can: `jc war/nin` runs `//jc war/nin`, `wait 2` waits, `input /ma "Cure" <t>` runs the command after `input`, and several go on one line split by `;` (a `bind` or `alias` line keeps its `;`s). A line that doesn't start with a letter (`/`, `!`) runs as typed. Text to say needs `/s` or `input`.
+A script's line can hold several commands split by `;`, as on Ashita: `/echo one; /wait 3; /echo two` (`/bind`, `/unbind`, `/alias` and `/execstr` lines keep their `;`s). Lines can also be in Windower's console form, as a bind's can: `jc war/nin` runs `//jc war/nin`, `wait 2` waits, and `input /ma "Cure" <t>` runs the command after `input`. A line that doesn't start with `/`, `!` or a letter runs as typed. Text to say needs `/s` or `input`.
+
+`/alias <trigger> <command>` makes a word run a command: with `/alias /dt /lac fwd dt`, `/dt` runs `/lac fwd dt`, and what's typed after the trigger goes after the command. The command can be several split by `;`, waits included, run as a bind's are: `/alias /test /echo one; /wait 3; /echo two` (what's typed after the trigger goes after the last). `/alias list`, `/alias delete <trigger>` and `/alias clear` list them and take them off. Aliases last until the game closes: put them in `scriptsoot.txt` to have them every time.
 
 A VanaCore addon uses `vana`:
 

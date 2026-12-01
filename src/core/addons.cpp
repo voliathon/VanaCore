@@ -1567,8 +1567,8 @@ bool queue_script_line(const std::string& line, const std::vector<std::string>& 
 }
 
 // Queues a script's lines from `text`, after `at` (waits move it): "/wait", "/sleep" and "/pause" delay the ones after,
-// "/include <name>" puts another script's lines in its place, "%1%" is an argument. Lines starting with '#' are comments,
-// and ones in Windower's console form (jc war/nin, wait 2, input /x) run as a bind's (binds::script_lines).
+// "/include <name>" puts another script's lines in its place, "%1%" is an argument. Lines starting with '#' are comments.
+// Each is split at its ;s and may be in Windower's console form (jc war/nin, wait 2, input /x): binds::script_lines.
 bool queue_script_text(const std::string& text, const std::vector<std::string>& args, Lines which, int depth, ULONGLONG& at,
                        int& count)
 {
