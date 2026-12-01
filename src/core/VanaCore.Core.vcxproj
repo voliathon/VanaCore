@@ -268,6 +268,7 @@ exit /b 0</Command>
     <ClCompile Include="shutdown.cpp" />
     <ClCompile Include="gamesave.cpp" />
     <ClCompile Include="text.cpp" />
+    <ClCompile Include="decorations.cpp" />
     <ClCompile Include="trusts.cpp" />
     <ClCompile Include="ui.cpp" />
     <ClCompile Include="usercaches.cpp" />
@@ -539,6 +540,7 @@ exit /b 0</Command>
     <ClInclude Include="settings.hpp" />
     <ClInclude Include="text.hpp" />
     <ClInclude Include="textcache.hpp" />
+    <ClInclude Include="decorations.hpp" />
     <ClInclude Include="trusts.hpp" />
     <ClInclude Include="ui.hpp" />
     <ClInclude Include="usercaches.hpp" />

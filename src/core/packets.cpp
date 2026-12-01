@@ -16,6 +16,7 @@
 #include "addon_trace.hpp"
 #include "addons.hpp"
 #include "damagetext.hpp"
+#include "decorations.hpp"
 #include "equipstats.hpp"
 #include "game.hpp"
 #include "imports.hpp"
@@ -492,6 +493,7 @@ int __cdecl decrypt(std::uint8_t* out, std::uint32_t capacity, void* key, void* 
     packetwatch::on_received(out, static_cast<size_t>(result)); // the buffer as the server sent it, before anything of ours
     craftlog::on_received(out, static_cast<size_t>(result));    // [Craft:] crystals, clusters and synthesis in vanacore.log
     trusts::on_received(out, static_cast<size_t>(result));
+    decorations::on_received(out, static_cast<size_t>(result));
     // (other players left out before the plugins see them: they never hear of them, as the game doesn't)
     const size_t kept = others::on_received(out, static_cast<size_t>(result), capacity - static_cast<std::uint32_t>(result));
     const size_t length = process(true, out, kept, out, capacity);
