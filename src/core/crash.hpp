@@ -22,6 +22,9 @@ bool cpp_exception_message(const EXCEPTION_RECORD& record, char* out, std::size_
 // an exception filter, before the stack unwinds.
 int callers(const CONTEXT& context, std::uintptr_t* out, int max);
 
+// Does `value` point just past a call in executable memory? Any thread, any value.
+bool return_address(std::uintptr_t value);
+
 // Handles the game's unhandled exceptions, then hands them to whatever handler the game set
 // (handlers the game sets later go behind VanaCore's). With [logging] crashdumps (`dumps`):
 //   0  one CRASH line in the log: what, where, which thread

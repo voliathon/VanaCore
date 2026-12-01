@@ -18,6 +18,7 @@
 #include "damagetext.hpp"
 #include "decorations.hpp"
 #include "equipstats.hpp"
+#include "freezewatch.hpp"
 #include "game.hpp"
 #include "imports.hpp"
 #include "log.hpp"
@@ -285,8 +286,10 @@ void remember(bool incoming, const std::uint8_t* packet, size_t length)
     if (!incoming && (word(packet) & 0x1FF) == 0x05B && length >= 0x14 && word(packet + 0x08) == 2 &&
         (word(packet + 0x12) & 0xFFFC) == 0x21FC)
         g_warp_at = GetTickCount64();
-    if (incoming && (word(packet) & 0x1FF) == 0x00A)
+    if (incoming && (word(packet) & 0x1FF) == 0x00A) {
         zone_in(packet, length);
+        freezewatch::zone_in();
+    }
     if (incoming && (word(packet) & 0x1FF) == 0x0C9)
         equipstats::inspected(packet, length); // (a /check's gear, for the stats under the Check window)
     mcp::on_packet(incoming, packet, length); // the MCP server's packets tool

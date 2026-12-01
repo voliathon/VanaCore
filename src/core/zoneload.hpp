@@ -11,7 +11,7 @@ struct lua_State;
 //   people  the zone is drawn; the game's other threads read its people's models; over after 2 s with none
 // The data files each zone needed are kept in cache\zoneload.txt, so the next load of it has a total to count toward.
 //
-// [logging] zoneload=1 also writes each zone change's timeline to logs\zoneload-<stamp>.log, in ms from the zone-out
+// [logging] zoneload=1 also writes each zone change's timeline to logs\zoneload-<stamp>-pid<id>.log, in ms from the zone-out
 // with the thread: the packets (the first of each kind), every file opened (and its size), and the frames shown (each
 // gap of 40 ms or more, and a count each second), until 15 s after the zone-in.
 namespace vanacore::zoneload {

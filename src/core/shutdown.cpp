@@ -6,6 +6,7 @@
 
 #include "addons.hpp"
 #include "clients.hpp"
+#include "freezewatch.hpp"
 #include "gamesave.hpp"
 #include "imports.hpp"
 #include "log.hpp"
@@ -27,6 +28,7 @@ void unload_everything(const wchar_t* why, bool as_game_thread)
 {
     if (g_started.exchange(true))
         return;
+    freezewatch::stop();
     log::write(L"Shutdown: %ls: unloading addons and plugins%ls", why,
                as_game_thread ? L"" : L" (from another thread than the game's: plugins are left as they are)");
     addons::shutdown(as_game_thread);

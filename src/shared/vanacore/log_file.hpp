@@ -48,14 +48,15 @@ public:
         file_ = INVALID_HANDLE_VALUE;
     }
 
-    // Writes "YYYY-MM-DD hh:mm:ss.mmm message" and returns the line (with its newline).
+    // Writes "YYYY-MM-DD hh:mm:ss.mmm [process id] message" (several games write the one file)
+    // and returns the line (with its newline).
     std::wstring write(const std::wstring& message)
     {
         SYSTEMTIME t;
         GetLocalTime(&t);
-        wchar_t stamp[32];
-        swprintf_s(stamp, L"%04u-%02u-%02u %02u:%02u:%02u.%03u ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute,
-                   t.wSecond, t.wMilliseconds);
+        wchar_t stamp[48];
+        swprintf_s(stamp, L"%04u-%02u-%02u %02u:%02u:%02u.%03u [%lu] ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute,
+                   t.wSecond, t.wMilliseconds, GetCurrentProcessId());
         const std::wstring line = stamp + message + L"\n";
         if (file_ != INVALID_HANDLE_VALUE) {
             const int bytes = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), nullptr, 0,

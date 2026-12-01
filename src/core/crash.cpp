@@ -14,6 +14,7 @@
 #include <string>
 
 #include "../gfx/vanacore_gfx.h"
+#include "freezewatch.hpp"
 #include "imports.hpp"
 #include "log.hpp"
 #include "shutdown.hpp"
@@ -244,6 +245,7 @@ DWORD WINAPI report_thread(void*)
 
 LONG WINAPI on_crash(EXCEPTION_POINTERS* info)
 {
+    freezewatch::stop(); // no frames while the report is written
     const EXCEPTION_RECORD& record = *info->ExceptionRecord;
     const wchar_t* name = describe_status(record.ExceptionCode);
     const std::wstring where = describe_address(record.ExceptionAddress);
@@ -359,6 +361,16 @@ int callers(const CONTEXT& context, std::uintptr_t* out, int max)
     return count;
 }
 
+bool return_address(std::uintptr_t value)
+{
+    __try {
+        MEMORY_BASIC_INFORMATION code{};
+        return executable(value, code) && after_call(value, code);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false; // unmapped as it was read
+    }
+}
+
 void shutting_down()
 {
     g_shutdown_at = GetTickCount64();
@@ -385,6 +397,7 @@ void install(const wchar_t* install_dir, int dumps)
     }
     g_next = SetUnhandledExceptionFilter(&on_crash);
     imports::for_each_module(&on_module);
+    freezewatch::install(install_dir, dumps);
 }
 
 } // namespace vanacore::crash

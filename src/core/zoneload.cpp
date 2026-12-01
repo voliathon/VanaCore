@@ -196,7 +196,7 @@ void start(bool login)
     g_timeline = Timeline{};
     g_log_on = log_wanted();
     if (g_log_on && !g_logs.empty())
-        g_logging = g_report.open(g_logs, L"zoneload", log::file_stamp());
+        g_logging = g_report.open(g_logs, L"zoneload", log::file_stamp() + L"-pid" + std::to_wstring(GetCurrentProcessId()));
     g_tracking = true;
     note(login ? "login's zone-in: the timeline starts" : "zone-out (0x00B): the timeline starts");
 }

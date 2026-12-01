@@ -111,6 +111,7 @@ exit /b 0</Command>
     <ClCompile Include="framepacing.cpp" />
     <ClCompile Include="gearload.cpp" />
     <ClCompile Include="fightwatch.cpp" />
+    <ClCompile Include="freezewatch.cpp" />
     <ClCompile Include="hideui.cpp" />
     <ClCompile Include="itemcount.cpp" />
     <ClCompile Include="itemlist.cpp" />
@@ -389,6 +390,7 @@ exit /b 0</Command>
     <ClInclude Include="framepacing.hpp" />
     <ClInclude Include="gearload.hpp" />
     <ClInclude Include="fightwatch.hpp" />
+    <ClInclude Include="freezewatch.hpp" />
     <ClInclude Include="hideui.hpp" />
     <ClInclude Include="itemcount.hpp" />
     <ClInclude Include="itemlist.hpp" />

@@ -60,6 +60,7 @@
 #include "graphics.hpp"
 #include "gearload.hpp"
 #include "fightwatch.hpp"
+#include "freezewatch.hpp"
 #include "backdrop.hpp"
 #include "gui.hpp"
 #include "hideui.hpp"
@@ -948,6 +949,7 @@ void check_settings();
 
 HRESULT __stdcall present(void* device, const RECT* source, const RECT* dest, HWND window, const RGNDATA* dirty)
 {
+    freezewatch::frame();
     graphics::close_if_lost(); // the frame after the graphics card stopped: nothing more to draw
     const PresentScope in_present;
     if (settings::tick()) // before anything below looks at the ini: a change taken up is read this frame
