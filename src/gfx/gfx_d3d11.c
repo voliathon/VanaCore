@@ -3552,7 +3552,7 @@ static int caster_at(const Caster* c, const float* clip_world, float at[3])
         return 0;
     for (int j = 0; j < 3; ++j)
         at[j] = w[j] / w[3];
-    return isfinite(at[0]) && isfinite(at[1]) && isfinite(at[2]);
+    return gfx_finite(at[0]) && gfx_finite(at[1]) && gfx_finite(at[2]);
 }
 
 /* the entry of the chain from head for a caster standing at pos (NULL: not known): the nearest within a unit

@@ -1354,7 +1354,7 @@ static void ground_light_note(const GfxDraw* d)
             L[k] += li->ambient[k] + li->diffuse[k] * ndl;
     }
     for (int k = 0; k < 3; ++k)
-        if (!isfinite(L[k]) || fabsf(L[k]) > 64.0f)
+        if (!gfx_finite(L[k]) || fabsf(L[k]) > 64.0f)
             return;
     for (int k = 0; k < 3; ++k)
         g.lsum[k] += L[k];

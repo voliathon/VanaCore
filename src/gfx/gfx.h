@@ -328,6 +328,16 @@ typedef struct GfxDraw
     const GfxInst* inst;
 } GfxDraw;
 
+/* isfinite for a float, inline: MSVC's isfinite is a call into the CRT (_fdtest), and the sun's casters run it some 25 times
+ * each a frame (sbox_basis, sbox_world, caster_at): at the outpost in the Sanctuary of Zi'Tah, about a millisecond a frame
+ * (2026-12-02). Finite: the exponent's bits not all set */
+static inline int gfx_finite(float x)
+{
+    union { float f; uint32_t u; } b;
+    b.f = x;
+    return (b.u & 0x7F800000u) != 0x7F800000u;
+}
+
 /* Texture Filtering ([graphics.effects] aniso: 0 the game's own, 1 trilinear, 2 to 16 anisotropic), laid over what the game
  * asked for on the world's solid textures (not the interface's, not the sky's or effects' - which write no depth: the sky's
  * clouds, mapped at steep angles near the horizon, flicker through an anisotropic filter as the camera turns), whatever filter

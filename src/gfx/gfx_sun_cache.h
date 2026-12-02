@@ -642,7 +642,7 @@ static int caster_at(const Caster* c, const float* clip_world, float at[3])
     {
         for (int j = 0; j < 3; ++j)
             at[j] = c->clip0[j] / c->clip0[3];
-        return isfinite(at[0]) && isfinite(at[1]) && isfinite(at[2]);
+        return gfx_finite(at[0]) && gfx_finite(at[1]) && gfx_finite(at[2]);
     }
     float w[4];
     for (int j = 0; j < 4; ++j)
@@ -651,7 +651,7 @@ static int caster_at(const Caster* c, const float* clip_world, float at[3])
         return 0;
     for (int j = 0; j < 3; ++j)
         at[j] = w[j] / w[3];
-    return isfinite(at[0]) && isfinite(at[1]) && isfinite(at[2]);
+    return gfx_finite(at[0]) && gfx_finite(at[1]) && gfx_finite(at[2]);
 }
 
 /* The map's cells: a key's entries standing within CACHE_CELL of each other share one, chained (Cached.next) from

@@ -69,7 +69,7 @@ static void slope_note(const GfxDraw* d)
         for (int k = 0; k < 3; ++k)
             amb[k] += li->ambient[k];
         /* a NaN direction lights nothing on the GPU (max(0, n . l)), as ground_light_note takes it: none here either */
-        if (n < 2 && isfinite(li->dir[0]) && isfinite(li->dir[1]) && isfinite(li->dir[2]))
+        if (n < 2 && gfx_finite(li->dir[0]) && gfx_finite(li->dir[1]) && gfx_finite(li->dir[2]))
         {
             memcpy(g_slope.dir[n], li->dir, sizeof g_slope.dir[n]), memcpy(g_slope.dif[n], li->diffuse, sizeof g_slope.dif[n]);
             ++n;
@@ -99,7 +99,7 @@ static void slope_light(int flower, const GfxScene* s, float (*c)[4])
         flat[k] = g_slope.amb[k] + g_slope.dif[0][k] * maxf(-dw[0][1], 0.0f) + g_slope.dif[1][k] * maxf(-dw[1][1], 0.0f);
     for (int k = 0; k < 3; ++k)
     {
-        const float f = m > 0.0f && isfinite(flat[k]) && flat[k] > 0.02f ? m / flat[k] : 0.0f;
+        const float f = m > 0.0f && gfx_finite(flat[k]) && flat[k] > 0.02f ? m / flat[k] : 0.0f;
         c[18][k] = dw[0][k], c[19][k] = dw[1][k];
         c[20][k] = f > 0.0f ? 1.0f - m + f * g_slope.amb[k] : 1.0f;
         c[21][k] = f * g_slope.dif[0][k], c[22][k] = f * g_slope.dif[1][k];

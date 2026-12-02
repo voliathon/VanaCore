@@ -215,7 +215,7 @@ static float lamp_caster_off(const Caster* cs, const LampTile* t)
         return 1e30f;
     for (int j = 0; j < 3; ++j)
         d2 += (w[j] / w[3] - t->C[j]) * (w[j] / w[3] - t->C[j]);
-    return isfinite(d2) ? d2 : 1e30f;
+    return gfx_finite(d2) ? d2 : 1e30f;
 }
 
 /* The squares drawn for this frame's lights and characters (u->llight, u->slight, u->lchar), and which each is of for fx_lamp: u->lsm,

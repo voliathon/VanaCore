@@ -104,7 +104,7 @@ static void sbox_scan(SboxModel* s)
     {
         float q[3];
         memcpy(q, v + (size_t)i * s->stride, sizeof q);
-        if (!isfinite(q[0]) || !isfinite(q[1]) || !isfinite(q[2]))
+        if (!gfx_finite(q[0]) || !gfx_finite(q[1]) || !gfx_finite(q[2]))
             continue; /* (junk: a vertex the indices never reach) */
         for (int a = 0; a < 3; ++a)
             s->lo[a] = fminf(s->lo[a], q[a]), s->hi[a] = fmaxf(s->hi[a], q[a]);
@@ -172,7 +172,7 @@ static int sbox_basis(const GfxDraw* d, const float clip0[4], const float lo[3],
         m[12 + j] = clip0[j] - p0[0] * m[j] - p0[1] * m[4 + j] - p0[2] * m[8 + j];
     }
     for (int i = 0; i < 16; ++i)
-        if (!isfinite(m[i]))
+        if (!gfx_finite(m[i]))
             return 0;
     return 1;
 }
@@ -200,7 +200,7 @@ static int sbox_world(const float lo[3], const float hi[3], const float m[16], c
             wlo[a] = fminf(wlo[a], h[a] / h[3]), whi[a] = fmaxf(whi[a], h[a] / h[3]);
     }
     for (int a = 0; a < 3; ++a)
-        if (!isfinite(wlo[a]) || !isfinite(whi[a]))
+        if (!gfx_finite(wlo[a]) || !gfx_finite(whi[a]))
             return 0;
     return 1;
 }
