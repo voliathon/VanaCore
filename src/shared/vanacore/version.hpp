@@ -2,12 +2,12 @@
 // VanaCore's version. release.yaml sets both lines; VanaCore.Core.rc puts the second in VanaCore.Core.dll's ProductVersion
 // (what VanaCoreApp shows of the installed VanaCore). The static_assert holds them the same.
 
-#define VANACORE_VERSION_TEXT "0.9.26"
+#define VANACORE_VERSION_TEXT "0.9.27"
 
 #ifndef RC_INVOKED
 namespace vanacore {
 
-inline constexpr wchar_t kVersion[] = L"0.9.26";
+inline constexpr wchar_t kVersion[] = L"0.9.27";
 
 constexpr bool same_version(const wchar_t* a, const char* b)
 {

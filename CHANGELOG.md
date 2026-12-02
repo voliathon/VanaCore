@@ -1,6 +1,19 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.26
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.27
+
+### Changed
+- True Sky: clouds below the camera in the Sky zones (#24)
+- PlayOnline: polcore's own locks are each game's, not shared (multibox zone-in freeze)
+- Stats: a timed recording's chat line reads "recording for X seconds. The final report will be saved to the logs folder."
+- Reflections: Surface Depth in steps of 0.1, with finer low values
+- VanaCore App: the Logs tab's header is just its buttons (no file count, no tooltip on Package Support Files)
+
+### Fixed
+- /vana: Fix Auto Run/Walk has a tooltip
+- PlayOnline: credit Masikis for the multibox zone-in freeze fix
+
+## 0.9.26
 
 ### Changed
 - Windower: an input command keeps its trailing spaces (Shortcuts' mounts)
