@@ -18,7 +18,8 @@
  * every spell's light white. rgb = the colour at unit brightness times how bright it is, eased - a core many times past
  * white lights a little harder, not many times harder. The colour is kept from the frame before (input 1, the other of
  * the pair el_run writes and reads in turn) where the light is off the screen or nothing was drawn at it: a cast ends on
- * a frame, and the light fades out over the third of a second after it in the colour it had.
+ * a frame, and the light fades out over the third of a second after it in the colour it had. Nothing drawn at it on the
+ * screen, its colour fades too (5% a frame), so a light whose draws go on elsewhere doesn't stay lit (2026-12-02).
  *
  * The lamp lights ([graphics.effects] elight_lamp) of the zone's flames (d3d8_lamps.h; u.llight's first 8, u.llc) are the same:
  * fx_els's pixels 4 to 11 (the zone's own point lights, u.llight's other 24, have their colours in u.lcol), their colours read from all the effects' picture (input 2) over 2.5 world units round
@@ -51,7 +52,9 @@
     "  }\n" \
     "  float3 c = sum / 9.0;\n" \
     "  float l = dot(c, LUMA);\n" \
-    "  if (!(l > 1e-4)) return was;\n" \
+    /* (nothing drawn at a spell's light on the screen: its colour fades, by a twentieth a frame. A light kept lit by draws that \
+      * are elsewhere, as a dead monster's spot was by those round it, stayed as bright as the spell that killed it) */ \
+    "  if (!(l > 1e-4)) return lamp ? was : was * 0.95;\n" \
     "  if (!lamp) return float4((c / l) * (l / (1.0 + l)), 1.0);\n" \
     "  float4 now = float4((c / l) * (l / (0.15 + l)), 1.0);\n" \
     "  return was.a > 0.0 ? lerp(was, now, 0.2) : now;\n" \

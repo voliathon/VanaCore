@@ -8,7 +8,7 @@
  * coffin's shadow was a saw of steps that moved as the camera did. The light is a disc (u.llc3.x its radius), the ray to one of
  * 16 points on it by the texel's place in a 4 x 4 block; fx_lampb averages whole blocks, so each texel has all 16: a penumbra
  * that widens with the distance from what casts it, with no grain. The characters aren't in the tree: sl_maps, each drawn from the
- * light into a map (gfx_d3d12_lamp_maps.h), or sl_chars, a capsule, for one without a square of it. With no tree (a
+ * light into a map (gfx_d3d12_lamp_maps.h), or sl_chars, a capsule, only with no map at all (u.llc3.w 0). With no tree (a
  * zone not read yet) the depth is marched as it was. The grass casts nothing and is no surface of its own: VanaCore's is left
  * out (input 9 is the depth before it) and takes the ground's light, the game's is passed by (g_nocut). Each blade in the wind
  * took a shadow and threw one, and the ground flickered (Crawlers' Nest, 2026-12-01).
@@ -26,7 +26,7 @@
      * caster of a spell) */ \
     "float sl_chars(float3 P, float3 dv, uint done) {\n" \
     "  float vis = 1.0, a = dot(dv, dv);\n" \
-    "  [loop] for (uint c = 0; c < 8; ++c) {\n" \
+    "  [loop] for (uint c = 0; c < 16; ++c) {\n" \
     "    float4 C = u.lchar[c];\n" \
     "    if (C.w <= 0.0 || (done & (1u << c)) != 0u) continue;\n" \
     "    float3 d2 = u.up.xyz * (C.w * 3.2), r = P - (C.xyz + u.up.xyz * C.w), le = r + dv;\n" \
@@ -43,33 +43,40 @@
     "}\n" \
     /* sl_maps: how much of light k (at L) gets past the characters the map has a square for with it (input 11; done: which, a bit \
      * each): the pixel v from the light, j to one point of the light's disc. The way to that point is taken where it passes the body, \
-     * so the shadow is sharp at the feet and softer away from them; the square's axes and planes as lamp_tile_matrix has them */ \
+     * so the shadow is sharp at the feet and softer away from them; the square's axes and planes as lamp_tile_matrix has them (no \
+     * wider than LAMP_KMIN 0.35, its near plane no nearer than LAMP_NEAR 0.05); its place and size as lamp_tile_rect has them (the \
+     * first LAMP_BIG 8 of 512, the next 32 of 256), its strength the code's fraction (0.25 none, 0.75 whole) */ \
     "float sl_maps(uint k, float3 L, float3 v, float3 j, out uint done) {\n" \
     "  float vis = 1.0;\n" \
     "  done = 0u;\n" \
-    "  [loop] for (uint s = 0; s < 16; ++s) {\n" \
-    "    uint code = uint(u.lsm[s >> 2][s & 3] + 0.5);\n" \
-    "    if (code == 0u) break;\n" \
-    "    if (((code - 1u) >> 3) != k) continue;\n" \
-    "    uint c = (code - 1u) & 7u;\n" \
+    "  [loop] for (uint s = 0; s < 40; ++s) {\n" \
+    "    float cv = u.lsm[s >> 2][s & 3];\n" \
+    "    if (!(cv > 0.5)) break;\n" \
+    "    uint code = uint(cv);\n" \
+    "    if (((code - 1u) >> 4) != k) continue;\n" \
+    "    uint c = (code - 1u) & 15u;\n" \
     "    done |= 1u << c;\n" \
     "    float4 C = u.lchar[c];\n" \
     "    float3 a = C.xyz + u.up.xyz * (C.w * 2.6) - L;\n" \
     "    float d = length(a), R = C.w * 4.2;\n" \
     "    a /= d;\n" \
-    "    float w = dot(v, a), n = d - R, f = d + R;\n" \
+    "    float w = dot(v, a), n = max(d - R, 0.05), f = d + R;\n" \
     "    if (w <= n) continue;\n" \
     "    float3 up = u.up.xyz, x = v + (j - v) * saturate((w - d) / w);\n" \
     "    float3 r = normalize(cross(abs(dot(a, up)) > 0.9 ? up.yzx : up, a));\n" \
-    "    float2 q = float2(dot(x, r), dot(x, cross(a, r))) * sqrt(d * d - R * R) / (R * max(dot(x, a), 1e-3));\n" \
+    "    float kk = max(sqrt(max(d * d - R * R, 0.0)) / R, 0.35);\n" \
+    "    float2 q = float2(dot(x, r), dot(x, cross(a, r))) * kk / max(dot(x, a), 1e-3);\n" \
     "    if (any(abs(q) >= 0.995)) continue;\n" \
-    "    float z = min(f / (f - n) * (1.0 - n / w), 0.99999);\n" \
-    "    float2 at = (q * float2(0.5, -0.5) + 0.5) * 512.0 - 0.5, fr = frac(at);\n" \
-    "    int2 b = int2(floor(at)), o = int2(s & 3, s >> 2) * 512;\n" \
+    "    float z = min(f / (f - n) * (1.0 - n / w), 0.99999), str = saturate((cv - float(code) - 0.25) * 2.0);\n" \
+    "    bool big = s < 8u;\n" \
+    "    int sz = big ? 512 : 256;\n" \
+    "    int2 o = big ? int2(s & 3u, s >> 2) * 512 : int2(((s - 8u) & 7u) * 256, 1024 + ((s - 8u) >> 3) * 256);\n" \
+    "    float2 at = (q * float2(0.5, -0.5) + 0.5) * float(sz) - 0.5, fr = frac(at);\n" \
+    "    int2 b = int2(floor(at));\n" \
     "    float4 g;\n" \
     "    [unroll] for (int t = 0; t < 4; ++t)\n" \
-    "      g[t] = texel(11, clamp(b + int2(t & 1, t >> 1), int2(0, 0), int2(511, 511)) + o).r >= z ? 1.0 : 0.0;\n" \
-    "    vis *= lerp(lerp(g.x, g.y, fr.x), lerp(g.z, g.w, fr.x), fr.y);\n" \
+    "      g[t] = texel(11, clamp(b + int2(t & 1, t >> 1), int2(0, 0), int2(sz - 1, sz - 1)) + o).r >= z ? 1.0 : 0.0;\n" \
+    "    vis *= lerp(1.0, lerp(lerp(g.x, g.y, fr.x), lerp(g.z, g.w, fr.x), fr.y), str);\n" \
     "  }\n" \
     "  return vis;\n" \
     "}\n" \
@@ -179,7 +186,7 @@
     "      float th = by * 2.3999632 + float(k) * 0.7;\n" \
     "      uint done;\n" \
     "      vis *= sl_maps(k, L, -dv, (ax * cos(th) + cross(dir, ax) * sin(th)) * dr, done);\n" \
-    "      vis *= sl_chars(P, dv, done);\n" \
+    "      if (u.llc3.w <= 0.0) vis *= sl_chars(P, dv, done);\n" \
     "    }\n" \
     "    sum += c * (1.0 - sh * (1.0 - vis));\n" \
     "    w[k] = m * sh * vis;\n" \

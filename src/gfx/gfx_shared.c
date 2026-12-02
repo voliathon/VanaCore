@@ -367,17 +367,17 @@ void gfx_lamp_chars_set(const float* xyzr, unsigned count)
     g_lamp_nchars = n;
 }
 
-unsigned gfx_lamp_chars(const float cam[3], float out[GFX_LAMP_CHARS][4])
+unsigned gfx_lamp_chars(const float cam[3], float out[GFX_LAMP_CANDIDATES][4])
 {
-    float far2[GFX_LAMP_CHARS];
+    float far2[GFX_LAMP_CANDIDATES];
     unsigned n = 0;
-    memset(out, 0, GFX_LAMP_CHARS * 4 * sizeof(float));
+    memset(out, 0, GFX_LAMP_CANDIDATES * 4 * sizeof(float));
     for (unsigned i = 0; i < g_lamp_nchars; ++i)
     {
         const float* c = g_lamp_chars[i];
         const float dx = c[0] - cam[0], dy = c[1] - cam[1], dz = c[2] - cam[2], d2 = dx * dx + dy * dy + dz * dz;
         unsigned at = n;
-        if (n == GFX_LAMP_CHARS) /* full: in the farthest's place, if nearer than it */
+        if (n == GFX_LAMP_CANDIDATES) /* full: in the farthest's place, if nearer than it */
         {
             at = 0;
             for (unsigned k = 1; k < n; ++k)

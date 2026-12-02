@@ -63,7 +63,8 @@ struct Entity {
 bool entity(unsigned index, Entity& out);
 // The entities within `within` yalms of the player, up to `most`: 4 floats each into out, x, height (Entity's z), y, then
 // a character's (a player, NPC or monster: entity type 0 or 1) hitbox size, or -1 for a fixed model or a door (type 2 or
-// 3: a home point, a waypoint, a streetlamp). Light enough for every frame (no names read). How many.
+// 3: a home point, a waypoint, a streetlamp). A character the game isn't drawing (hidden, or a mob whose body has faded) is
+// left out. Light enough for every frame (no names read). How many.
 unsigned entity_places(float* out, unsigned most, float within);
 // The player characters within `within` yalms of the player that show a GM's icon (their name flags' GM rank, Flags2 bits
 // 12-14) and aren't hidden or invisible (Flags2 0x1C0), up to `most`: 4 floats each into out, x, height (Entity's z), y,

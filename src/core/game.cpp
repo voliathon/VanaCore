@@ -298,10 +298,16 @@ unsigned entity_places(float* out, unsigned most, float within)
     for (unsigned index = 0; index < count && n < most; ++index) {
         if (pointers[index] == 0)
             continue;
-        unsigned char raw[kType + 1];
+        unsigned char raw[kRenderFlags + 4];
         float hitbox = 0.0f;
         if (!copy(raw, pointers[index], sizeof(raw)) || get<std::uint32_t>(raw, kTargetIndex) != index ||
             get<float>(raw, kDistance) > within2)
+            continue;
+        // a character the game doesn't draw (0x200 clear or 0x4000 set: a hidden NPC, a mob whose body has faded) is left out:
+        // it cast a lamp shadow from nothing and took one of the few places for them, and a spell's light where it had
+        // stood stayed lit (character_effect)
+        const std::uint32_t render = get<std::uint32_t>(raw, kRenderFlags);
+        if (raw[kType] <= 1 && ((render & 0x200) == 0 || (render & 0x4000) != 0))
             continue;
         float* at = out + n++ * 4;
         at[0] = get<float>(raw, kX), at[1] = get<float>(raw, kZ), at[2] = get<float>(raw, kY);

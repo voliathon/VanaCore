@@ -5058,10 +5058,10 @@ static const char FX_HLSL_1[] =
     "  float4 llc;    // VanaCore's lamp lights (elight_lamp): how many, their strength, how far each reaches, how much what stands between takes off\n"
     "  float4 llc2;   // ... y how much of the light itself they give, whatever the surface's colour\n"
     "  float4 llight[32]; // ... each one: where the lamp is in view space, w how far it is faded in (8 flames, then 24 of the zone's own lights)\n"
-    "  float4 lchar[8]; // ... and who stands in their light: where each character stands in view space, w its body's radius (0 none); llc2.z 1 with the characters' mask (input 10)\n"
-    "  float4 llc3;   // ... x a light's radius (its shadows' softness), yz its layer's size; llc2.w 1 with the layer (fx_elc's input 8)\n"
+    "  float4 lchar[16]; // ... and who stands in their light: where each character stands in view space, w its body's radius (0 none); llc2.z 1 with the characters' mask (input 10)\n"
+    "  float4 llc3;   // ... x a light's radius (its shadows' softness), yz its layer's size, w 1 with the characters' map standing for all of them (no capsules); llc2.w 1 with the layer (fx_elc's input 8)\n"
     "  float4 lcol[24];  // ... the zone's own lights' colours, w how far each reaches\n"
-    "  float4 lsm[4];    // ... the characters' shadow map's squares (input 11, lamp_maps): its light * 8 + its character + 1, 0 none\n"
+    "  float4 lsm[10];   // ... the characters' shadow map's squares (input 11, lamp_maps): its light * 16 + its character + 1, 0 none; the fraction its strength\n"
     "};\n"
     "cbuffer CU : register(b0) { FxU u; };\n"
     "cbuffer FB : register(b1) { uint4 fti[2]; uint4 fsi[2]; };\n"
@@ -7961,7 +7961,7 @@ typedef struct FxU
         toon4[4], /* the lines on VanaCore's grass (outline_grass): share of the lines' strength, width, threshold, fade */
         rtx[4], rbf[4], /* the ray-traced reflections (refl_rt_blur): x the blur's radius in texels of their layer; rbf: refl_bump_near */
         slc[4], slight[GFX_SPELL_LIGHTS][4], /* the spell lights (el_run, fx_els, fx_elc) */
-        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[4][4]; // cppcheck-suppress unusedStructMember ; the lamp lights (the same)
+        llc[4], llc2[4], llight[GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS][4], lchar[GFX_LAMP_CHARS][4], llc3[4], lcol[GFX_ZONE_LIGHTS][4], lsm[10][4]; // cppcheck-suppress unusedStructMember ; the lamp lights (the same; lsm: LAMP_TILES / 4)
 } FxU;
 static void mfx_late_in(int32_t* in, FxU* u); /* (gfx_d3d12_rtfx.h) */
 
@@ -11166,22 +11166,37 @@ static int lamp_layer(FxU* u, GfxTex* depth, FxTex* cols)
     return 1;
 }
 
-/* Who stands in the lamps' and the spells' light: the characters nearest the camera, into view space; their shadows are cast from
- * where they stand (sl_chars), on all but the characters' own pixels (their mask, made this frame) */
+/* Who stands in the lamps' and the spells' light, into view space: of the characters nearest the camera (gfx_lamp_chars), the
+ * GFX_LAMP_CHARS the lights fall on most, nearer the camera first among the same (as lamp_tiles weighs a pair); one no light
+ * reaches isn't kept. Their shadows are cast from where they stand (lamp_maps, else sl_chars), on all but the characters' own
+ * pixels (their mask, made this frame) */
 static void lamp_chars(FxU* u, const GfxTex* depth)
 {
     if (!(g_fx.cmask_serial == g_serial && g_fx.cmask.res && g_fx.cmask.w == depth->w && g_fx.cmask.h == depth->h))
         return;
     const float* V = g_el.view;
-    float cam[3], who[GFX_LAMP_CHARS][4];
+    float cam[3], who[GFX_LAMP_CANDIDATES][4], worth[GFX_LAMP_CHARS];
     for (int j = 0; j < 3; ++j)
         cam[j] = -(V[12] * V[j * 4] + V[13] * V[j * 4 + 1] + V[14] * V[j * 4 + 2]);
     const unsigned nwho = gfx_lamp_chars(cam, who);
+    unsigned n = 0;
     for (unsigned i = 0; i < nwho; ++i)
     {
+        float ch[4], C[3], sum = 0.0f, d;
         for (int j = 0; j < 3; ++j)
-            u->lchar[i][j] = who[i][0] * V[j] + who[i][1] * V[4 + j] + who[i][2] * V[8 + j] + V[12 + j];
-        u->lchar[i][3] = who[i][3];
+            ch[j] = who[i][0] * V[j] + who[i][1] * V[4 + j] + who[i][2] * V[8 + j] + V[12 + j];
+        ch[3] = who[i][3];
+        lamp_char_middle(u, ch, C);
+        for (uint32_t k = 0; k < GFX_SPELL_LIGHTS + GFX_LAMP_LIGHTS + GFX_ZONE_LIGHTS; ++k)
+            if (!lamp_light_at(u, k, ch))
+                sum += lamp_light_worth(u, k, C, &d);
+        sum /= 1.0f + 0.01f * (C[0] * C[0] + C[1] * C[1] + C[2] * C[2]);
+        if (!(sum > 0.0f) || (n == GFX_LAMP_CHARS && !(sum > worth[n - 1])))
+            continue;
+        unsigned at = n < GFX_LAMP_CHARS ? n++ : n - 1;
+        for (; at > 0 && worth[at - 1] < sum; --at)
+            worth[at] = worth[at - 1], memcpy(u->lchar[at], u->lchar[at - 1], sizeof u->lchar[at]);
+        worth[at] = sum, memcpy(u->lchar[at], ch, sizeof ch);
     }
     u->llc2[2] = 1.0f;
 }
@@ -11194,12 +11209,14 @@ static float pool_day(const GfxScene* s)
 
 /* The player's light indoors ([graphics.effects] player_light), among the zone's lights: over their head, warm as it is set, its reach
  * 1.6 of the pool's radius. Indoors night never comes, and the composite's light (gfx_player_light) lit nothing. The count of
- * lights it adds. Their own body isn't in its way (sl_chars leaves out one the light is at) */
+ * lights it adds. Their own body isn't in its way (lamp_light_at, sl_chars: one the light is at; g_lamp_own while it's lit) */
 static unsigned own_light(FxU* u, float own[GFX_ZONE_LIGHTS][4])
 {
     const float k = fminf(fmaxf(g_fxs.player_light, 0.0f), 2.0f) * g_el.inside;
+    g_lamp_own = 0;
     if (!(k > 0.0f) || g_el.focus[3] == 0.0f)
         return 0;
+    g_lamp_own = 1;
     const unsigned i = GFX_ZONE_LIGHTS - 1; /* (the farthest of the zone's gives way) */
     const float warm = fminf(fmaxf(g_fxs.player_light_warm, 0.0f), 1.0f);
     const float was = own[i][3];
@@ -11234,6 +11251,13 @@ static void el_lights(FxU* u, GfxTex* depth, GfxTex* emit)
     gfx_spell_lights_want(g_fxs.elight_spell > 0.0f && g_fx.pso[FX_ELS] != NULL);
     gfx_lamp_lights_want(g_fxs.elight_lamp > 0.0f && g_fx.pso[FX_ELS] != NULL);
     const int sl_on = sl_strength > 0.0f && sp_part;
+    /* ... eased out with no effect on a character drawn (and so no picture of them): a light whose spell ended stayed where it
+     * was, and came back at the next cast, wherever that was */
+    if (sl_strength > 0.0f && !sp_part)
+    {
+        float gone[GFX_SPELL_LIGHTS][4];
+        gfx_spell_lights(gone);
+    }
     const int pl_on = g_fxs.player_light > 0.0f && g_el.inside > 0.0f;
     if ((sl_on || ll_strength > 0.0f || pl_on) && g_fx.pso[FX_ELS] && g_el.view[15] != 0.0f)
     {
