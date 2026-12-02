@@ -53,6 +53,7 @@
     <ClCompile Include="home_settings.cpp" />
     <ClCompile Include="home_update.cpp" />
     <ClCompile Include="migrate.cpp" />
+    <ClCompile Include="support.cpp" />
     <ClCompile Include="..\shared\net.cpp" />
     <ClCompile Include="..\shared\ui.cpp" />
     <ClCompile Include="..\..\src\core\zipread.cpp" />
@@ -62,6 +63,7 @@
     <ClInclude Include="bundled.h" />
     <ClInclude Include="home.h" />
     <ClInclude Include="migrate.h" />
+    <ClInclude Include="support.h" />
     <ClInclude Include="..\shared\app_api.h" />
     <ClInclude Include="..\shared\net.h" />
     <ClInclude Include="..\shared\ui.h" />

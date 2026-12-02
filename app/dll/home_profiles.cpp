@@ -1,5 +1,6 @@
 // What's wrong (the server's Errors tab) and VanaCore's Logs tab.
 #include "home.h"
+#include "support.h"
 
 #include <shellapi.h>
 
@@ -102,6 +103,7 @@ void Home::page_errors(const D2D1_RECT_F& r)
 void Home::load_logs()
 {
     logs_.clear();
+    logs_note_.clear();
     std::vector<std::wstring> folders = {L"logs", L"chatlogs"};
     for (std::size_t f = 0; f < folders.size(); ++f) {
         WIN32_FIND_DATAW found{};
@@ -131,11 +133,16 @@ void Home::page_logs(const D2D1_RECT_F& r)
 {
     float y = r.top + 8;
     canvas_.text(L"LOGS", ui::Font::Label, r.left, y, ui::rgb(ui::pal::dim));
-    const std::wstring folder = L"Open Folder";
-    const float fw = canvas_.button_width(folder, ui::icon::folder);
+    const std::wstring folder = L"Open Folder", package = L"Package Support Files";
+    const float fw = canvas_.button_width(folder, ui::icon::folder), pw = canvas_.button_width(package, ui::icon::download);
     const D2D1_RECT_F b = D2D1::RectF(r.right - fw, y - ui::kButtonH / 2, r.right, y + ui::kButtonH / 2);
-    canvas_.text(canvas_.fit(std::to_wstring(logs_.size()) + L" files, newest first: click one to open it", ui::Font::Small, b.left - 12 - (r.left + 50), false),
-                 ui::Font::Small, r.left + 50, y, ui::rgb(ui::pal::faint));
+    const D2D1_RECT_F p = D2D1::RectF(b.left - 8 - pw, b.top, b.left - 8, b.bottom);
+    const bool noted = !logs_note_.empty();
+    canvas_.text(canvas_.fit(noted ? logs_note_ : std::to_wstring(logs_.size()) + L" files, newest first: click one to open it", ui::Font::Small, p.left - 12 - (r.left + 50), false),
+                 ui::Font::Small, r.left + 50, y, ui::rgb(!noted ? ui::pal::faint : logs_ok_ ? ui::pal::teal : ui::pal::rose));
+    canvas_.button(p, package, ui::Button::Secondary, t_of(kPackage), true, ui::icon::download);
+    hits_.add(kPackage, p);
+    tip(kPackage, L"Zips the logs, boot scripts and settings (no logins, no chat logs) into support\\support-files.zip, to send to whoever's helping");
     canvas_.button(b, folder, ui::Button::Secondary, t_of(kLogsFolder), true, ui::icon::folder);
     hits_.add(kLogsFolder, b);
     y += 24;
@@ -178,6 +185,16 @@ bool Home::press_logs(int hit)
 {
     if (hit == kLogsFolder) {
         ShellExecuteW(window_, nullptr, (dir_ + L"\\logs").c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return true;
+    }
+    if (hit == kPackage) { // (shown picked in Explorer)
+        SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+        const std::wstring zip = dir_ + L"\\support\\support-files.zip";
+        std::wstring error;
+        logs_ok_ = support::package(dir_, settings_files(false), zip, error);
+        logs_note_ = logs_ok_ ? L"Made support\\support-files.zip: send it to whoever's helping you on Discord" : error;
+        if (logs_ok_)
+            ShellExecuteW(window_, nullptr, L"explorer.exe", (L"/select,\"" + zip + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
         return true;
     }
     if (hit >= kLogRow && hit < kRail) { // in Notepad

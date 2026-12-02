@@ -87,6 +87,7 @@ private:
         kSetting = 5300,    // the Settings tab's rows: + the row
         kDirRow = 5400,     // the Directory's Add buttons: + the listing
         kLogsFolder = 5900,
+        kPackage, // the Logs tab's Package Support Files (support.h)
         kFromAshita = 5910, // the Addons tab's: From Ashita, From Windower, Open boot.txt, Open the addons folder
         kFromWindower,
         kOpenBoot,
@@ -376,6 +377,8 @@ private:
     int field_ = -1; // the field being typed in (Field), -1 none
     std::wstring note_; // the Profiles tab's line after something was done (a shortcut made), till the tab's left
     std::vector<Log> logs_; // newest first, read again each time the tab opens
+    std::wstring logs_note_; // the Logs tab's line after Package Support Files (logs_ok_: made, else what went wrong), till the tab's left
+    bool logs_ok_ = false;
     int logs_scroll_ = 0;
     int settings_scroll_ = 0; // the Settings tab scrolled this many DIPs (clamped when drawn)
     mutable std::vector<Choice> fonts_; // the addon windows' font's choices, read from the font folders once

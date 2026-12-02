@@ -127,6 +127,8 @@ Everything goes to `logs\vanacore.log` next to `VanaCore.exe`: VanaCore.exe's ow
 - `The game process is exiting`: a normal exit. Missing after a crash.
 - `VanaCore.exe is from a different build`: VanaCore.exe and VanaCore.Core.dll don't match; copy both from the same build.
 
+The VanaCore App's Logs tab (the gear, then Logs) has **Package Support Files**, as the launcher's has: it writes `support\support-files.zip` beside `VanaCore.exe` (replacing the last one) and shows it in Explorer. In it, under `vanacore\`: `logs\`'s `.log` files, its `.csv` and `.txt` files from the last 3 days, `scripts\*.txt`, and every settings file (`vanacore.ini`, Retail's profiles', each private server's as `servers\<id>\vanacore.ini`) without their `user`, `username`, `pass` and `password` lines, commented out or not. Never the chat logs (`chatlog.*`) or crash dumps.
+
 ### Game files
 `[client] pol=` and `ffxi=` say which PlayOnline and FFXI folders the game runs from:
 - **COM classes**: the bootloader, polcore, FFXi.dll and the rest start each other through COM (`CoCreateInstance`). For PlayOnline's and FFXI's classes (POLCoreCom, PolAppCom, PolContentsCom, FFXiEntry, FxFileManager, GameMain, FFXiVersion), VanaCore loads the DLL from these folders instead of wherever Windows has them registered. A class whose DLL doesn't load falls back to Windows, and the log says why. If Windows has none registered either (usually so on a player's machine), the error reported is the DLL's own (a missing file, a missing function, a failing start-up), not Windows' "class not registered" (0x80040154).
