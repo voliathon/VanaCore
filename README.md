@@ -80,8 +80,10 @@ Enix.
 - **GM icons:** Ramtough and Ark
 - **World and Interface Sounds Volume:** Settra
 - **Special thanks:** [RubyMatrix](https://github.com/rubymatrix), whose [xi-on-anything](https://github.com/rubymatrix/xi-on-anything)
-  is where VanaCore's Direct3D 12 renderer and effects began
+  is where VanaCore's Direct3D 12 renderer and effects began, and [Masikis](https://github.com/masikis), for in-depth
+  testing on retail and with Windower
 - **Shaped and beta tested by:** the players of CatsEyeXI (see [Beta testers](#beta-testers))
+- **Contributors:** everyone whose issues and pull requests helped, in [CONTRIBUTORS.md](CONTRIBUTORS.md)
 
 ---
 
