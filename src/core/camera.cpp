@@ -24,6 +24,7 @@
 #include "log.hpp"
 #include "packets.hpp"
 #include "scan.hpp"
+#include "smoothfps.hpp"
 #include "window.hpp"
 
 namespace vanacore::camera {
@@ -322,6 +323,8 @@ std::uint8_t* g_stubs = nullptr;
 std::uint8_t g_zoom_code[5] = {};      // the game's, where the jump to ours goes
 std::uint8_t g_locked_code[5] = {};
 std::uint32_t g_site_code[kSiteCount] = {}; // the game's operands
+bool g_site_ours[kSiteCount] = {};          // the operand is ours (g_values), in the code or smooth timing's copy of it
+bool g_site_said[kSiteCount] = {};          // the log said one couldn't be changed
 float g_values[kValues] = {};          // read by the game's code in place of its constants
 float g_base[kValues] = {};            // the game's, as found before an addon could change them (else kGame)
 float* g_shared[kValues] = {};         // the game's own constants (kShared's)
@@ -611,8 +614,7 @@ bool find()
     for (std::size_t i = 0; i < kSiteCount && ok; ++i) {
         const Site& site = kSites[i];
         std::uint32_t operand = 0;
-        std::memcpy(&operand, code + site.at, sizeof operand);
-        ok = code[site.at - 2] == site.op[0] && code[site.at - 1] == site.op[1] &&
+        ok = smoothfps::operand(zoom + site.at, site.op, operand) && // smooth timing's push-out may be in already
              (constant[site.value] == 0 || constant[site.value] == operand);
         constant[site.value] = operand;
         ok = ok && (!kChecked[site.value] ||
@@ -1776,6 +1778,32 @@ bool make_stubs()
     return true;
 }
 
+// kSites[i]'s operand to g_values (`ours`) or back to the game's. Through smooth timing, which may have the instruction
+// replaced by a call to its own code (the push-out's fmul): the operand written into the code over its call made a call
+// to nowhere, the crash at the next push-out (a !pos jump, 2026-12-02). A site that's another patch's is left alone, said
+// once.
+bool point_site(std::size_t i, bool ours)
+{
+    const Site& site = kSites[i];
+    const std::uintptr_t at = g_game.zoom + site.at;
+    const auto value = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&g_values[site.value]));
+    bool ok = g_site_ours[i] == ours;
+    if (!ok && ours)
+        ok = smoothfps::operand(at, site.op, g_site_code[i]) && smoothfps::swap_operand(at, site.op, g_site_code[i], value);
+    else if (!ok)
+        ok = smoothfps::swap_operand(at, site.op, value, g_site_code[i]);
+    if (ok) {
+        g_site_ours[i] = ours;
+    } else if (!g_site_said[i]) {
+        g_site_said[i] = true;
+        log::write(L"Camera: the game's code at FFXiMain.dll+0x%X isn't as it was found (another patch has it); [camera] zoom "
+                   L"leaves its constant %ls there",
+                   static_cast<unsigned>(at - 2 - reinterpret_cast<std::uintptr_t>(GetModuleHandleW(L"FFXiMain.dll"))),
+                   ours ? L"the game's" : L"VanaCore's");
+    }
+    return ok;
+}
+
 bool patch(bool on)
 {
     const std::uintptr_t zoom = g_game.zoom;
@@ -1787,11 +1815,8 @@ bool patch(bool on)
         std::memcpy(g_locked_code, reinterpret_cast<const void*>(zoom + kLockedOn), sizeof g_locked_code);
         g_now = g_target;
         scale_rules(g_now / kGameDistance);
-        for (std::size_t i = 0; i < kSiteCount; ++i) {
-            std::memcpy(&g_site_code[i], reinterpret_cast<const void*>(zoom + kSites[i].at), sizeof g_site_code[i]);
-            const auto ours = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&g_values[kSites[i].value]));
-            ok &= write_code(zoom + kSites[i].at, &ours, sizeof ours);
-        }
+        for (std::size_t i = 0; i < kSiteCount; ++i)
+            point_site(i, true); // one that can't be is said, and stays the game's
         std::uint8_t jump[5], call[5];
         branch(jump, 0xE9, zoom, reinterpret_cast<std::uintptr_t>(g_stubs));
         branch(call, 0xE8, zoom + kLockedOn, reinterpret_cast<std::uintptr_t>(g_stubs + 32));
@@ -1806,7 +1831,7 @@ bool patch(bool on)
         ok &= write_code(zoom, g_zoom_code, sizeof g_zoom_code);
         ok &= write_code(zoom + kLockedOn, g_locked_code, sizeof g_locked_code);
         for (std::size_t i = 0; i < kSiteCount; ++i)
-            ok &= write_code(zoom + kSites[i].at, &g_site_code[i], sizeof g_site_code[i]);
+            point_site(i, false);
         ok &= write_code(zoom + kProbe + 1, &kGameProbe, sizeof kGameProbe);
         g_patched = false;
     }

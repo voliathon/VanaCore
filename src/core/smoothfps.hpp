@@ -11,6 +11,8 @@
 // kept on the clock. framerate.cpp decides when it runs ([client] fps.max above 60 or 0, with framepacing.smooth) and
 // holds the frame rate itself; the game is uncapped (divisor 0) while it runs.
 
+#include <cstdint>
+
 namespace vanacore::smoothfps {
 
 // Once a frame on the game's thread, just before Present. `wanted`: framerate.cpp asks for smooth timing and nothing
@@ -28,5 +30,17 @@ bool usable();
 
 // Any of the game's code or its timer is VanaCore's smooth timing's now (the TrueFPS plugin must not load over it).
 bool in_use();
+
+// For VanaCore's code that points one of the game's float operands at its own value (camera.cpp's zoom): `at` is the
+// 4-byte address after the instruction's two opcode bytes `op`. Smooth timing may have that instruction replaced by a
+// call to its own code (the camera's push-out, `fmul [-0.125]`); then the operand lives on in its saved copy of the
+// game's bytes, which it reads its factor from and writes back when its call comes out. Writing the code there would
+// break its call: these go through the saved copy instead.
+// The operand the game's instruction at `at` has (the saved copy's while smooth timing's call is in). False if the code
+// there isn't `op` and smooth timing's call isn't either (another patch has it).
+bool operand(uintptr_t at, const uint8_t op[2], uint32_t& out);
+// The operand at `at` from `from` to `to`, in the code or, while smooth timing's call is in, in its saved copy. False,
+// nothing changed, if the instruction isn't `op` with `from`.
+bool swap_operand(uintptr_t at, const uint8_t op[2], uint32_t from, uint32_t to);
 
 } // namespace vanacore::smoothfps

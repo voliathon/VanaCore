@@ -406,7 +406,72 @@ bool prepare()
     return !g_failed;
 }
 
+// The routine whose replaced bytes hold the game's float operand at `at` (an opcode's two bytes, then the operand), or
+// nullptr
+tf::Site* operand_site(uintptr_t at)
+{
+    for (auto& s : g_smooth.sites) {
+        if (s.spec == nullptr || s.spec->floatAt < 2 || size_t(s.spec->floatAt) + 4 > size_t(s.spec->length))
+            continue;
+        if (s.at + uintptr_t(s.spec->floatAt) == at)
+            return &s;
+    }
+    return nullptr;
+}
+
+// Its call is in: the code there is neither the game's bytes nor anyone else's
+bool call_in(const tf::Site& s)
+{
+    return s.patched && !tf::bytesAre(s.at, s.original, s.spec->length) && tf::bytesAre(s.at, s.patch, s.spec->length);
+}
+
+// The code at `at - 2` is `op` with the operand `out`
+bool live_operand(uintptr_t at, const uint8_t op[2], uint32_t& out)
+{
+    uint8_t now[6] = {};
+    if (!tf::readRaw(at - 2, now, sizeof now) || std::memcmp(now, op, 2) != 0)
+        return false;
+    std::memcpy(&out, now + 2, 4);
+    return true;
+}
+
 } // namespace
+
+bool operand(uintptr_t at, const uint8_t op[2], uint32_t& out)
+{
+    const tf::Site* const s = operand_site(at);
+    if (s == nullptr || !call_in(*s))
+        return live_operand(at, op, out);
+    const uint8_t* const saved = s->original + s->spec->floatAt;
+    if (std::memcmp(saved - 2, op, 2) != 0)
+        return false;
+    std::memcpy(&out, saved, 4);
+    return true;
+}
+
+bool swap_operand(uintptr_t at, const uint8_t op[2], uint32_t from, uint32_t to)
+{
+    tf::Site* const s = operand_site(at);
+    uint8_t* const saved = s != nullptr ? s->original + s->spec->floatAt : nullptr;
+    uint32_t held = 0;
+    if (saved != nullptr)
+        std::memcpy(&held, saved, 4);
+    if (s != nullptr && call_in(*s)) {
+        if (held != from || std::memcmp(saved - 2, op, 2) != 0)
+            return false;
+        std::memcpy(saved, &to, 4);
+        tf::refreshConstantCopies(g_smooth); // its factor read from `to` from now
+        return true;
+    }
+    if (s != nullptr && s->patched && !tf::bytesAre(s->at, s->original, s->spec->length))
+        return false; // neither the game's bytes nor its call: left alone
+    uint32_t now = 0;
+    if (!live_operand(at, op, now) || now != from || !tf::swapCode32(at, from, to))
+        return false;
+    if (saved != nullptr && held == from)
+        std::memcpy(saved, &to, 4); // the code as it'll find it when its call goes in
+    return true;
+}
 
 void frame(bool wanted)
 {
