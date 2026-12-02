@@ -1,6 +1,11 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.25
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.26
+
+### Changed
+- Windower: an input command keeps its trailing spaces (Shortcuts' mounts)
+
+## 0.9.25
 
 ### Changed
 - VanaCore App: Package Support Files on the Logs tab
