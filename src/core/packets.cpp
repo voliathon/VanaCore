@@ -269,6 +269,19 @@ void zone_in(const std::uint8_t* packet, size_t length)
     g_zone_in = {zone, listed, listed != zone ? GetTickCount64() : 0};
 }
 
+// The last packet of its id, for packets::last (Windower's last_incoming/last_outgoing)
+void keep_last(bool incoming, const std::uint8_t* packet, size_t length)
+{
+    if (length < 4 || length > kMaxPacket)
+        return;
+    const std::lock_guard lock(g_last_lock);
+    Last& last = g_last[incoming][word(packet) & 0x1FF];
+    std::memcpy(last.data, packet, length);
+    last.length = static_cast<std::uint16_t>(length);
+    g_last_at = std::max(static_cast<double>(GetTickCount64()) / 1000.0, g_last_at + 0.000001);
+    last.at = g_last_at;
+}
+
 void remember(bool incoming, const std::uint8_t* packet, size_t length)
 {
     if (length < 4 || length > kMaxPacket)
@@ -296,12 +309,7 @@ void remember(bool incoming, const std::uint8_t* packet, size_t length)
     game::on_packet(incoming, packet, length); // linkshells and merits, which the game keeps no readable copy of
     maxhp::on_packet(incoming, packet, length); // the server's answers to an addon's or plugin's max HP request
     zoneload::on_packet(incoming, packet, length); // a zone change's timeline (logs\zoneload-*.log)
-    const std::lock_guard lock(g_last_lock);
-    Last& last = g_last[incoming][word(packet) & 0x1FF];
-    std::memcpy(last.data, packet, length);
-    last.length = static_cast<std::uint16_t>(length);
-    g_last_at = std::max(static_cast<double>(GetTickCount64()) / 1000.0, g_last_at + 0.000001);
-    last.at = g_last_at;
+    keep_last(incoming, packet, length);
 }
 
 // Every packet in a buffer (its header first) as it goes by untouched
@@ -410,6 +418,10 @@ size_t process(bool incoming, const std::uint8_t* buffer, size_t size, std::uint
             else
                 log::write(L"Packets: no room for a %ls packet 0x%03X; dropped", incoming ? L"received" : L"sent",
                            head & 0x1FF);
+        } else if (incoming) {
+            // Still the server's last of its id: an addon that blocks a packet may read it back with last_incoming
+            // (PorterPacker blocks the Porter Moogle's 0x034, then reads it on each 0x05C to answer the event)
+            keep_last(incoming, packet, length);
         }
         at += length;
     }
