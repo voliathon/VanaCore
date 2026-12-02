@@ -137,12 +137,11 @@ void Home::page_logs(const D2D1_RECT_F& r)
     const float fw = canvas_.button_width(folder, ui::icon::folder), pw = canvas_.button_width(package, ui::icon::download);
     const D2D1_RECT_F b = D2D1::RectF(r.right - fw, y - ui::kButtonH / 2, r.right, y + ui::kButtonH / 2);
     const D2D1_RECT_F p = D2D1::RectF(b.left - 8 - pw, b.top, b.left - 8, b.bottom);
-    const bool noted = !logs_note_.empty();
-    canvas_.text(canvas_.fit(noted ? logs_note_ : std::to_wstring(logs_.size()) + L" files, newest first: click one to open it", ui::Font::Small, p.left - 12 - (r.left + 50), false),
-                 ui::Font::Small, r.left + 50, y, ui::rgb(!noted ? ui::pal::faint : logs_ok_ ? ui::pal::teal : ui::pal::rose));
+    if (!logs_note_.empty()) // (after Package Support Files: made, or what went wrong)
+        canvas_.text(canvas_.fit(logs_note_, ui::Font::Small, p.left - 12 - (r.left + 50), false), ui::Font::Small, r.left + 50, y,
+                     ui::rgb(logs_ok_ ? ui::pal::teal : ui::pal::rose));
     canvas_.button(p, package, ui::Button::Secondary, t_of(kPackage), true, ui::icon::download);
     hits_.add(kPackage, p);
-    tip(kPackage, L"Zips the logs, boot scripts and settings (no logins, no chat logs) into support\\support-files.zip, to send to whoever's helping");
     canvas_.button(b, folder, ui::Button::Secondary, t_of(kLogsFolder), true, ui::icon::folder);
     hits_.add(kLogsFolder, b);
     y += 24;
