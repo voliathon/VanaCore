@@ -12,6 +12,7 @@
 #include "log.hpp"
 #include "plugins.hpp"
 #include "scan.hpp"
+#include "smoothfps.hpp"
 
 namespace vanacore::framepacing {
 namespace {
@@ -508,6 +509,16 @@ void check_aside()
 
 } // namespace
 
+bool clean()
+{
+    for (const Patch* patch : {&g_motion_frame, &g_motion_blend, &g_step, &g_ui_root, &g_chat_root, &g_camera_loops[0],
+                               &g_camera_loops[1], &g_camera_loops[2], &g_camera_sideways[0], &g_camera_sideways[1],
+                               &g_ratio_ticks[0], &g_ratio_ticks[1]})
+        if (patch->on)
+            return false;
+    return true;
+}
+
 void step_aside()
 {
     g_aside = true;
@@ -551,6 +562,14 @@ void on_frame()
     // Not searched for while TrueFPS has the game's code: its own patches would hide what VanaCore looks for
     check_aside();
     if (g_aside) {
+        if (g_searched)
+            apply(kNone);
+        return;
+    }
+    // Smooth timing (fps.max above 60) answers the same calls: ours out, FrameFix held, and not searched for till every one
+    // of its patches is out again (the game's code is what find() knows)
+    if (framerate::smooth_wanted() || smoothfps::in_use()) {
+        hold_framefix(true);
         if (g_searched)
             apply(kNone);
         return;

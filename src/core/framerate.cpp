@@ -15,6 +15,8 @@
 #include "log.hpp"
 #include "plugins.hpp"
 #include "scan.hpp"
+#include "framepacing.hpp"
+#include "smoothfps.hpp"
 #include "window.hpp"
 #include "../gfx/vanacore_gfx.h"
 
@@ -49,6 +51,7 @@ constexpr char kWait[] = "DE D9 DF E0 25 00 01 00 00 74 0F 6A 01 C6 44 24 1B 01 
 constexpr int kWaitJump = 9;     // the je that waits when the frame came early
 constexpr int kWaitSecond = 31;  // the second loop's je, whose target is where both waits end
 constexpr int kGameRate = 60;   // frame rate at divisor 1
+constexpr int kMostFps = 1000;  // fps.max at most (smooth timing)
 
 int g_divisor = kGameDivisor; // ours for the game's normal state; 0 is no cap; the game's own 2 is its 30
 double g_limit = 0;           // VanaCore's own frame rate limit; 0 when the divisor lands on fps.max
@@ -73,8 +76,18 @@ bool g_aside = false;
 unsigned g_plugin_changes = ~0u;
 std::set<int> g_logged;
 
+// [client] framepacing.smooth (1, the default): fps.max above 60, or 0, keeps the game at its normal speed with TrueFPS's
+// timing (smoothfps.cpp), the game uncapped (divisor 0) and held to fps.max by VanaCore's limit. 0: above 60 is 60, and 0
+// unlocks the game as it was (it runs fast above 60).
+bool g_smooth_on = true;
+bool g_smooth = false; // the rate in force asks for smooth timing (apply_max)
+bool g_truefps_held = false;
+
 int wanted()
 {
+    // Smooth timing: uncapped while it runs, whatever the game asks for; 60 until it does
+    if (g_smooth)
+        return smoothfps::running() ? 0 : 1;
     if (g_requested != kGameDivisor)
         return g_requested;
     return g_divisor;
@@ -282,29 +295,54 @@ void apply_max(int max)
     const wchar_t* key = g_in_cutscene && g_cutscene >= 0 ? L"fps.cutscene" : L"fps.max";
     if (max < 0)
         max = 0;
-    const bool held = max == 0 && g_out_of_world;
+    const bool above = max == 0 || max > kGameRate;
+    const bool smooth = above && g_smooth_on && smoothfps::usable();
+    const bool held = above && g_out_of_world;
     if (held)
         max = kGameRate;
     const bool released = !held && g_holding;
     g_holding = held;
-    if (max == g_asked)
+    if (max == g_asked && smooth == g_smooth)
         return;
     // The hold coming and going (at login and at each zone) is said once each, the first time, in its own words
     if (held || released) {
         bool& said = g_hold_said[held ? 0 : 1];
         if (!said)
-            log::write(held ? L"FPS: %ls=0 waits for a character in the world: 60 FPS until one is (the title screen, the "
+            log::write(held ? L"FPS: %ls=0 or above 60 waits for a character in the world: 60 FPS until one is (the title screen, the "
                               L"character select, \"Downloading data\", between zones), as the game counts its wait for "
                               L"the map server in frames"
-                            : L"FPS: a character is in the world: %ls=0 unlocks the frame rate (divisor 0) until the next "
+                            : L"FPS: a character is in the world: %ls=0 or above 60 has its rate until the next "
                               L"zone change or logout",
                       key);
         said = true;
     }
     const bool quiet = held || released;
+    const bool smooth_changed = smooth != g_smooth;
     g_asked = max;
+    g_smooth = smooth;
+    if (smooth) {
+        // TrueFPS's timing: the game uncapped while it runs (wanted), VanaCore's limit holds fps.max (0: none)
+        g_next = 0;
+        g_held_shown = 0;
+        g_divisor = 0, g_limit = max;
+        g_fps_applied = max;
+        vanacore_gfx_set_fps_max(g_fps_applied);
+        if (max > 0 && g_timer == nullptr) {
+            g_timer = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+            if (g_timer == nullptr) // before Windows 10 1803
+                g_timer = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+        }
+        if (!quiet || smooth_changed)
+            log::write(max > 0 ? L"FPS: %ls=%d with framepacing.smooth: the game at its normal speed with TrueFPS's timing, "
+                                 L"uncapped and held to %d FPS by VanaCore"
+                               : L"FPS: %ls=%d with framepacing.smooth: the game at its normal speed with TrueFPS's timing, "
+                                 L"unlocked",
+                       key, max, max);
+        return;
+    }
     if (max > kGameRate) {
-        log::write(L"FPS: %ls=%d is above the game's 60 FPS limit; using 60", key, max);
+        log::write(L"FPS: %ls=%d is above the game's 60 FPS limit; using 60%ls", key, max,
+                   g_smooth_on ? L" (smooth timing is off this session)" : L" (framepacing.smooth=0)");
         max = kGameRate;
     }
     g_next = 0;
@@ -314,7 +352,8 @@ void apply_max(int max)
         g_fps_applied = 0;
         vanacore_gfx_set_fps_max(g_fps_applied);
         if (!quiet)
-            log::write(L"FPS: %ls=0: the game's frame rate unlocked (divisor 0); above 60 FPS the game runs fast", key);
+            log::write(L"FPS: %ls=0: the game's frame rate unlocked (divisor 0); above 60 FPS the game runs fast%ls", key,
+                       g_smooth_on ? L" (smooth timing is off this session)" : L" (framepacing.smooth=0)");
         return;
     }
     g_divisor = kGameRate / max;
@@ -360,7 +399,13 @@ void read_max(const wchar_t* ini)
         else
             log::write(L"FPS: fps.background is off: fps.max in the background too");
     }
-    g_max = std::max(0, static_cast<int>(GetPrivateProfileIntW(L"client", L"fps.max", kGameRate, ini)));
+    const bool smooth_on = GetPrivateProfileIntW(L"client", L"framepacing.smooth", 1, ini) != 0;
+    if (smooth_on != g_smooth_on) {
+        g_smooth_on = smooth_on;
+        g_asked = -1; // the rate worked out again
+        log::write(L"FPS: framepacing.smooth=%d", smooth_on ? 1 : 0);
+    }
+    g_max = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"client", L"fps.max", kGameRate, ini)), 0, kMostFps);
     const int cutscene = std::max(-1, static_cast<int>(GetPrivateProfileIntW(L"client", L"fps.cutscene", -1, ini)));
     if (cutscene != g_cutscene) {
         g_cutscene = cutscene;
@@ -418,6 +463,21 @@ void set_aside(bool aside)
                      : L"FPS: TrueFPS isn't loaded: the frame rate is VanaCore's again (fps.max)");
 }
 
+// The TrueFPS plugin held off (plugins::hold, as framepacing.cpp holds FrameFix) while VanaCore's smooth timing is wanted
+// or in, and let load again once it's all out
+void hold_truefps(bool hold)
+{
+    if (hold == g_truefps_held)
+        return;
+    g_truefps_held = hold;
+    if (hold)
+        plugins::hold(plugins::kTrueFps, "VanaCore keeps the game's timing above 60 FPS itself, with TrueFPS's engine "
+                                         "([client] fps.max above 60, framepacing.smooth); it loads again with fps.max at "
+                                         "60 or below");
+    else
+        plugins::release(plugins::kTrueFps);
+}
+
 void check_aside()
 {
     if (plugins::changes() == g_plugin_changes)
@@ -453,6 +513,11 @@ void reload(const wchar_t* ini)
     read_max(ini);
 }
 
+bool smooth_wanted()
+{
+    return g_smooth;
+}
+
 int divisor()
 {
     if (g_patched)
@@ -476,10 +541,19 @@ void before_present()
     g_slot = 0;
     if (!g_patched && !g_failed)
         patch();
+    // VanaCore's smooth timing and the TrueFPS plugin take the same code: the plugin is held off while VanaCore's is wanted
+    // or still in, and stepped aside for otherwise (check_aside)
+    hold_truefps(g_smooth || smoothfps::in_use());
     check_aside();
     if (g_aside)
         return;
     poll_world();
+    // Smooth timing once framepacing.cpp's patches of the same code are out (it takes them out while it's wanted)
+    smoothfps::frame(g_smooth && framepacing::clean());
+    if (g_smooth && !smoothfps::usable()) {
+        g_asked = -1; // couldn't run: fps.max worked out again without it (60)
+        apply_max(wanted_max());
+    }
     // The game may also have set the field before VanaCore took over, or its config object may
     // only just exist: keep it on what's wanted.
     if (g_patched) {

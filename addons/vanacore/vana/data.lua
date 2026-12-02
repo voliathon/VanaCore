@@ -2000,13 +2000,15 @@ TIPS.rows = {
     ['input.fishing.dpad'] = 'With a fish on the line, the D-pad\'s left and right fight it as the stick does.\n'
         .. 'Off: only the movement controls do, as in the game.',
     ['client.fps.max'] = 'The most frames per second the game will draw.\n'
-        .. 'Unlocked: no limit (V-Sync holds it to your screen). Above 60 FPS the game\'s animations and effects run fast.\n'
+        .. 'Above 60, and Unlocked (no limit: V-Sync holds it to your screen), keep the game at its normal speed while Smooth above 60 FPS is on (Client > Behaviour).\n'
         .. 'It counts the frames before frame generation: 60 FPS with 2x shows 120.',
     ['client.fps.cutscene'] = 'The most frames per second during a cutscene, in place of Max FPS (back to it when the cutscene ends).\n'
         .. 'Unlocked: no limit, so cutscenes play faster. Also applies while you talk to an NPC. /vana fps cutscene sets any rate.',
     ['client.fps.background'] = 'The frame rate while another window is in front.\n'
         .. 'Reduced FPS: 30 frames a second, so the game takes less of your PC while you do something else.',
     ['client.framepacing'] = 'At 60 FPS, keeps characters\' motion and weapon skills, spells and effects at real speed when the frame rate drops, instead of slowing down.',
+    ['client.framepacing.smooth'] = 'Above 60 FPS (Max FPS 120, 144 and so on, or Unlocked), keeps the game at its normal speed: animations, effects, the camera and the interface. TrueFPS\'s timing, by SQLCommit.\n'
+        .. 'Off: above 60 is 60, and Unlocked runs the game fast.',
     ['client.packetflow'] = 'Sends to the server as soon as it has answered, instead of waiting out the game\'s own delay. Zoning is much faster. What the PacketFlow plugin did.',
     ['client.simplelog.fix'] = 'Stops SimpleLog throwing away spells, weapon skills and abilities it wrongly takes for repeats, which left them with no animation and no chat line. Packets the server really sends twice are still caught.',
     ['client.packets.keepactions'] = 'When an addon blocks a spell, weapon skill or ability from the server, the game still gets it, so its animation always plays. Its chat line stays hidden, as the addon wanted.',
@@ -3667,7 +3669,7 @@ local TABS = {
                            needs_dx(choice('Anti-aliasing', 'graphics', 'antialias', 'off', { { 'off', 'Off' }, { 'fxaa', 'FXAA' } })),
                            -- above the window's place (moved up from before Behaviour, 2026-11-27)
                            subheader('Frame rate'),
-                           hinted(choice('Max FPS', 'client', 'fps.max', '60', { { '30', '30 FPS' }, { '45', '45 FPS' }, { '60', '60 FPS' }, { '0', 'Unlocked', tip = 'Use at your own risk - Game was designed for 30/60 FPS' } }), 'before frame gen'),
+                           hinted(as_dropdown(choice('Max FPS', 'client', 'fps.max', '60', { { '30', '30 FPS' }, { '45', '45 FPS' }, { '60', '60 FPS' }, { '120', '120 FPS' }, { '144', '144 FPS' }, { '165', '165 FPS' }, { '240', '240 FPS' }, { '0', 'Unlocked' } })), 'before frame gen'),
                            choice('Cutscene FPS', 'client', 'fps.cutscene', '', { { '', 'Same' }, { '30', '30 FPS' }, { '60', '60 FPS' }, { '0', 'Unlocked', tip = 'Cutscenes play faster. Use at your own risk - Game was designed for 30/60 FPS' } }),
                            dropdown('Background FPS', 'client', 'fps.background', '0', { { '0', 'Same as Max FPS' }, { '30', 'Reduced FPS' } }),
                            toggle('V-Sync', 'graphics', 'vsync', false),
@@ -4043,6 +4045,7 @@ local TABS = {
                 toggle('Load addons after character login', 'addons', 'delay.login', true, true),
                 toggle('Fix Auto Run/Walk', 'client', 'autorun.walk', false),
                 toggle('Frame pacing', 'client', 'framepacing', true),
+                toggle('Smooth above 60 FPS', 'client', 'framepacing.smooth', true),
                 toggle('Packet flow', 'client', 'packetflow', true),
                 toggle('Simple Log Fix', 'client', 'simplelog.fix', true),
                 toggle('Prevent Addon Packet Block', 'client', 'packets.keepactions', true),

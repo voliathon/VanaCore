@@ -6252,7 +6252,7 @@ local function print_commands(command, unknown)
     print(table.concat(lines, '\n'))
 end
 
--- /vana fps [<1-60>|capped|uncapped]: [client] fps.max. /vana fps cutscene [<1-60>|uncapped|off]: [client] fps.cutscene,
+-- /vana fps [<1-1000>|capped|uncapped]: [client] fps.max. /vana fps cutscene [<1-1000>|uncapped|off]: [client] fps.cutscene,
 -- the rate while the player is in an event (framerate.cpp). Both apply at once and are kept in the settings file.
 function M.fps_command(words)
     local function fps_rate(word)
@@ -6262,7 +6262,7 @@ function M.fps_command(words)
             return 60
         end
         local n = tonumber(word)
-        if n ~= nil and n >= 1 and n <= 60 then
+        if n ~= nil and n >= 1 and n <= 1000 then
             return math.floor(n)
         end
         return nil
@@ -6288,20 +6288,26 @@ function M.fps_command(words)
         else
             local now = read('fps.cutscene')
             print('VanaCore: cutscene FPS is ' .. (now ~= nil and now >= 0 and fps_text(now) or 'off')
-                .. '. /vana fps cutscene <1-60>|uncapped|off')
+                .. '. /vana fps cutscene <1-1000>|uncapped|off')
         end
         return
     end
     local rate = sub ~= nil and fps_rate(sub) or nil
     if rate ~= nil then
         vana.config.set('client', 'fps.max', tostring(rate))
-        print('VanaCore: max FPS ' .. (rate == 0 and 'uncapped (above 60 FPS the game runs fast)' or fps_text(rate)) .. '.')
+        local smooth = (vana.config.get('client', 'framepacing.smooth') or '1') ~= '0'
+        local note = ''
+        if rate == 0 or rate > 60 then
+            note = smooth and ' (the game keeps its normal speed: framepacing.smooth)'
+                or (rate == 0 and ' (above 60 FPS the game runs fast: framepacing.smooth is off)' or ' (held to 60: framepacing.smooth is off)')
+        end
+        print('VanaCore: max FPS ' .. (rate == 0 and 'uncapped' or fps_text(rate)) .. note .. '.')
         return
     end
     local max, cutscene = read('fps.max') or 60, read('fps.cutscene')
     print(string.format('VanaCore: max FPS %s, cutscenes %s, now %d FPS.', fps_text(max),
         cutscene ~= nil and cutscene >= 0 and fps_text(cutscene) or 'the same', M.fps or 0))
-    print('  /vana fps <1-60>|capped|uncapped   /vana fps cutscene <1-60>|uncapped|off')
+    print('  /vana fps <1-1000>|capped|uncapped   /vana fps cutscene <1-1000>|uncapped|off')
 end
 
 -- The window's own commands besides /vana, each switched off in Client > Commands ([commands] <name>=0, data.lua's

@@ -21,4 +21,9 @@ void on_frame();
 // again as the settings say at the first frame after it's unloaded (or didn't load). Game thread.
 void step_aside();
 
+// None of the game's code is patched by frame pacing now. While framerate::smooth_wanted() (fps.max above 60) its patches
+// are out and FrameFix is held off: smooth timing (smoothfps.cpp) answers the same calls, and finds them by the game's
+// own code. Game thread.
+bool clean();
+
 } // namespace vanacore::framepacing

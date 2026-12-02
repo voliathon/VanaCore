@@ -248,6 +248,7 @@ exit /b 0</Command>
     <ClCompile Include="plugins.cpp" />
     <ClCompile Include="pluginapi.cpp" />
     <ClCompile Include="registry.cpp" />
+    <ClCompile Include="smoothfps.cpp" />
     <ClCompile Include="scan.cpp" />
     <ClCompile Include="sigs.cpp" />
     <ClCompile Include="font_folder.cpp" />
@@ -559,6 +560,7 @@ exit /b 0</Command>
     <ClInclude Include="zonelines.hpp" />
     <ClInclude Include="sparkles.hpp" />
     <ClInclude Include="groundmarks.hpp" />
+    <ClInclude Include="smoothfps.hpp" />
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="VanaCore.Core.rc" />
