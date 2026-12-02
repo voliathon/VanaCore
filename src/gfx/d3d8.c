@@ -5659,6 +5659,7 @@ void d3d8_set_grass_zone(int zone)
     kerb_set_zone(zone); /* the zone's kerbs (d3d8_kerb.h) */
     rain_set_zone(zone); /* the thunder weathers' dry zones (d3d8_rain.h) */
     water_set_zone(zone); /* ... and a ferry's sea (d3d8_water_level.h) */
+    sky_zone(zone);       /* ... and the clouds under the camera in the Sky zones (sky.c) */
 }
 
 /* The characters - players, NPCs, monsters and what they wear: FFXI skins them on the CPU each frame, into dynamic

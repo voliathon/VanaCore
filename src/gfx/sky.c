@@ -79,9 +79,15 @@ static struct
     uint64_t last_ns;          /* the last sky built */
     int clouds_drawn;          /* this frame's sky was drawn with its clouds: the game's left out */
     int before;                /* something was drawn before the sky (sky_addon_draw) */
+    int zone;                  /* the zone the player is in (sky_zone), 0 none */
 } g = { .weather = -1 };
 
 void sky_weather(int weather) { g.weather = weather >= 0 && weather < 20 ? weather : -1; }
+void sky_zone(int zone) { g.zone = zone; }
+
+/* The Sky zones whose ground floats above the clouds (their ids): Al'Taieu 33, Ru'Aun Gardens 130. (Hu'Xzoi and Ru'Hmet are
+ * indoors: nothing there to look down on.) */
+static int is_sky_zone(int zone) { return zone == 33 || zone == 130; }
 
 /* the clouds into the sky (sky_build): eased toward the weather's, moved on by the wind, lit by the game's sun or moon */
 static void clouds_build(void)
@@ -109,6 +115,10 @@ static void clouds_build(void)
     g.phase = fmodf(g.phase + dt * g.set.speed / SKY_WISP_TURN, 1.0f); /* (they stand still: only their shapes change) */
     g.sky.cloud_phase = g.phase;
     g.sky.cloud_size = g.set.size, g.sky.cloud_bright = g.set.brightness, g.sky.cloud_height = g.set.height;
+    g.sky.cloud_hide = g.set.hide_upper && is_sky_zone(g.zone) ? 1.0f : 0.0f;
+    g.sky.cloud_below = g.set.below >= 2 || (g.set.below == 1 && is_sky_zone(g.zone)) ? 1.0f : 0.0f;
+    g.sky.cloud_below_sun = g.set.below_sun;
+    g.sky.cloud_below_wisps = g.set.below_streaks ? 1.0f : 0.0f;
     float dir[3] = { 0.0f, -1.0f, 0.0f }, col[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
     if (d3d8_sun_world(dir, col))
     {

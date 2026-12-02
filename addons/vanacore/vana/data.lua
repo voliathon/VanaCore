@@ -5099,7 +5099,13 @@ local TABS = {
                 needs_dx12(slider('Cloud brightness', 'graphics', 'sky.clouds.brightness', 1, 0, 2, 0.05)),
                 needs_dx12(slider('Cloud height', 'graphics', 'sky.clouds.height', 1, 0.5, 3, 0.05)),
                 needs_dx12(slider('Cloud streaks', 'graphics', 'sky.clouds.streaks', 1, 0, 3, 0.05)),
+                needs_dx12(toggle('Clouds below (Sky)', 'graphics', 'sky.clouds.below', true)),
+                needs_dx12(toggle('Hide upper clouds in Sky', 'graphics', 'sky.clouds.hide_upper', false)),
                 needs_dx12(toggle("Game's clouds", 'graphics', 'sky.gameclouds', false)),
+                advanced_group('Fine-tuning for the clouds below: how much sun they take, and their streaks. Most players never need these.'),
+                advanced_warning(),
+                needs_dx12(slider('Sun on clouds below', 'graphics', 'sky.clouds.below.sun', 0.4, 0, 1, 0.05)),
+                needs_dx12(toggle('Streaks on clouds below', 'graphics', 'sky.clouds.below.streaks', true)),
                 -- (a Graphics panel since 2026-11-04: it was the Experimental page's Glow Effects Lighting)
                 needs_dx12(effect('Glow Effects', 'elight', 2.5, 2.5)),
                 needs_dx12(slider('Strength', FX, 'elight', 2.5, 0, 10, 0.05)),
