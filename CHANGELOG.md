@@ -1,6 +1,17 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.27
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.28
+
+### Changed
+- Graphics: a float's finite test inline, not a call per shadow caster
+- /fillmode alone switches between wireframe and solid
+- Graphics: effects measured without a call per vertex, and only while the reflections mirror them
+- True Sky: Hide upper clouds in Sky is on by default
+- Addons: errors never unload a Windower addon, and are written without flooding the log or the chat log
+- Windower: every bag has its 80 slots, before the game has sent them (GearSwap at login)
+- Stats: the report's settings show each key's real default
+
+## 0.9.27
 
 ### Changed
 - True Sky: clouds below the camera in the Sky zones (#24)
