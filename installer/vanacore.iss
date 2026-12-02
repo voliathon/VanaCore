@@ -68,7 +68,7 @@ Source: "{#App}\VanaCoreApp.dll"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\VanaCore"; Filename: "{app}\VanaCoreApp.exe"; WorkingDir: "{app}"; Comment: "Start FINAL FANTASY XI with VanaCore"
-Name: "{autodesktop}\VanaCore"; Filename: "{app}\VanaCoreApp.exe"; WorkingDir: "{app}"; Comment: "Start FINAL FANTASY XI with VanaCore"; Tasks: desktopicon
+Name: "{autodesktop}\VanaCore"; Filename: "{app}\VanaCoreApp.exe"; WorkingDir: "{app}"; Comment: "Start FINAL FANTASY XI with VanaCore"; Tasks: desktopicon; Check: NoDesktopShortcut
 
 [Run]
 Filename: "{app}\VanaCoreApp.exe"; Description: "Open VanaCore"; Flags: nowait postinstall skipifsilent
@@ -127,6 +127,25 @@ begin
   Probe := AddBackslash(Dir) + 'vanacore-setup.tmp';
   Result := DirExists(Dir) and SaveStringToFile(Probe, '', False);
   if Result then DeleteFile(Probe);
+end;
+
+// The desktop shortcut made only when there isn't one to this install already: made again (each update the App runs), Windows
+// moves it from where the player put it
+function NoDesktopShortcut: Boolean;
+var
+  Path: String;
+  Shell, Link: Variant;
+begin
+  Path := ExpandConstant('{autodesktop}\VanaCore.lnk');
+  Result := True;
+  if not FileExists(Path) then Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(Path);
+    Result := CompareText(Link.TargetPath, ExpandConstant('{app}\VanaCoreApp.exe')) <> 0;
+  except
+    Result := False; // (it couldn't be read: left as it is)
+  end;
 end;
 
 // VanaCore beside FINAL FANTASY XI (SquareEnix\VanaCore) when it can go there, else the player's own Programs
