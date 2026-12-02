@@ -1,6 +1,16 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.24
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.25
+
+### Changed
+- VanaCore App: Package Support Files on the Logs tab
+- Lamp lights: shadows for the 16 characters the lights fall on most
+
+### Fixed
+- Sun rays: a plain bright sky no longer lays a blot over the skyline
+- Camera: the zoom no longer writes over smooth timing's push-out (a crash)
+
+## 0.9.24
 
 ### Changed
 - Installer: an update leaves the desktop shortcut where the player put it
