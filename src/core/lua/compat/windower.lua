@@ -674,16 +674,19 @@ local function item_entry(item, slot)
     }
 end
 
--- A bag as Windower has it: its items by slot (1 to its size, empty ones with id 0), max, count and enabled.
+-- Windower gives every bag all 80 slots, those past its size and those not yet sent at login with id 0.
+local BAG_SLOTS = 80
+
+-- A bag as Windower has it: its items by slot (1 to 80, empty ones with id 0), max, count and enabled. A bag with no
+-- slots yet still has its 80: just after login the equipment can name a bag slot before the bag's size is in, and
+-- GearSwap's load (refresh_player, to_names_set) indexes items[bag][slot].id at once. A missing slot there was an error
+-- in its load event, and GearSwap wasn't loaded on any character of a multibox.
 local function bag_items(id)
-    local container = game.container(id)
+    local container = game.container(id) or { capacity = 0 } -- nil before the inventory is there
     local result = { max = 0, count = 0, enabled = false }
-    if container == nil then
-        return result
-    end
     local max = container.capacity > 0 and container.capacity - 1 or 0 -- slot 0 isn't one (the inventory's is gil)
     result.max, result.enabled = max, container.capacity > 0
-    for slot = 1, max do
+    for slot = 1, math.max(max, BAG_SLOTS) do
         local entry = item_entry(container[slot], slot)
         result[slot] = entry
         if entry.id ~= 0 then
