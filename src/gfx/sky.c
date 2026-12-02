@@ -85,9 +85,8 @@ static struct
 void sky_weather(int weather) { g.weather = weather >= 0 && weather < 20 ? weather : -1; }
 void sky_zone(int zone) { g.zone = zone; }
 
-/* The Sky zones whose ground floats above the clouds (their ids): Al'Taieu 33, Ru'Aun Gardens 130. (Hu'Xzoi and Ru'Hmet are
- * indoors: nothing there to look down on.) */
-static int is_sky_zone(int zone) { return zone == 33 || zone == 130; }
+/* The Sky zone whose ground floats above the clouds: Ru'Aun Gardens (130). Not Al'Taieu: that's Sea. */
+static int is_sky_zone(int zone) { return zone == 130; }
 
 /* the clouds into the sky (sky_build): eased toward the weather's, moved on by the wind, lit by the game's sun or moon */
 static void clouds_build(void)

@@ -1157,7 +1157,7 @@ void apply_live(When when)
         sky.height = number(L"sky.clouds.height", 1.0f, 0.5f, 3.0f);
         sky.streaks = number(L"sky.clouds.streaks", 1.0f, 0.0f, 3.0f);
         sky.gameclouds = flag(L"sky.gameclouds", false) ? 1 : 0;
-        // sky.clouds.below (1 as made): clouds under the camera too, seen looking down, in the Sky zones (Al'Taieu, Ru'Aun Gardens),
+        // sky.clouds.below (1 as made): clouds under the camera too, seen looking down, in the Sky zones (Ru'Aun Gardens),
         // where the ground floats above them; 0 none, 2 in every zone (for looking at them)
         sky.below = static_cast<int>(number(L"sky.clouds.below", 1.0f, 0.0f, 2.0f));
         // sky.clouds.hide_upper=0 (on): in the Sky zones, the clouds overhead kept as well as the ones below
