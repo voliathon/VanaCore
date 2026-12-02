@@ -585,7 +585,8 @@ GfxTex* gfx_scene_mirror(const GfxTex* color, const GfxScene* s, float level, fl
  * 1 to 10 times 16; 0 no floor) and depth the floors' depth. The reflections keep to the kinds asked for ([graphics.effects]
  * refl_floors) where a floor lies at a pixel's depth. NULL: not drawn this frame; state says why the floors weren't: 0 not read
  * yet (the reflections wait), 2 the zone has none (any ground); 1 they're in id and depth. gfx_scene_floors_wanted: 1 while the
- * back end would use the floors (the reflections on, keeping to kinds of ground), so they're drawn only then. */
+ * back end would use the floors (the reflections on, keeping to kinds of ground), so they're drawn only then; 8 while it mirrors
+ * the game's effects into them (GfxDraw.fx_wide measured only then). */
 void gfx_scene_floors(GfxTex* id, GfxTex* depth, int state);
 /* the rain's wet ground this frame (d3d8_rain.h rain_mask_draw): its mask at the scene's size (red wet, green puddles, blue
  * open), how wet (0 to 1, eased), rain.reflect and rain.puddles; NULL none. Direct3D 12's floor reflections mirror the scene

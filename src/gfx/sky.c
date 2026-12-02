@@ -438,8 +438,10 @@ static int is_cloud_dish(const GfxDraw* d, uint32_t nverts, const float* V, cons
         for (int j = 0; j < 3; ++j)
         {
             const float w = v[0] * W[j] + v[1] * W[4 + j] + v[2] * W[8 + j];
-            lo[j] = fminf(lo[j], v[j]), hi[j] = fmaxf(hi[j], v[j]);
-            wlo[j] = fminf(wlo[j], w), whi[j] = fmaxf(whi[j], w);
+            /* (not fminf/fmaxf: MSVC calls them, each with its NaN tests, for every vertex of every effect drawn; a NaN is
+             * passed over here as there) */
+            lo[j] = v[j] < lo[j] ? v[j] : lo[j], hi[j] = v[j] > hi[j] ? v[j] : hi[j];
+            wlo[j] = w < wlo[j] ? w : wlo[j], whi[j] = w > whi[j] ? w : whi[j];
         }
     }
     const float span = fmaxf(hi[0] - lo[0], hi[2] - lo[2]);

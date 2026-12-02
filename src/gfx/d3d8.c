@@ -4495,7 +4495,9 @@ static float blend_across2(const GfxDraw* d, uint32_t nverts)
         for (int j = 0; j < 3; ++j)
         {
             const float w = v[0] * W[j] + v[1] * W[4 + j] + v[2] * W[8 + j];
-            lo[j] = fminf(lo[j], w), hi[j] = fmaxf(hi[j], w);
+            /* (not fminf/fmaxf: MSVC calls them, each with its NaN tests, for every vertex of every effect drawn; a NaN is
+             * passed over here as there) */
+            lo[j] = w < lo[j] ? w : lo[j], hi[j] = w > hi[j] ? w : hi[j];
         }
     }
     return (hi[0] - lo[0]) * (hi[0] - lo[0]) + (hi[1] - lo[1]) * (hi[1] - lo[1]) + (hi[2] - lo[2]) * (hi[2] - lo[2]);
@@ -6036,7 +6038,7 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start, uint32_t 
     character_light(d, up_data);
     fw_draw(d);
     d->rain_fx = (uint8_t)rain_game_tex(d, g_dev.cur.tex[0]); /* (the game's own rain: rain_fx) */
-    d->fx_wide = (uint8_t)fx_wide(d, nverts);
+    d->fx_wide = (uint8_t)(gfx_scene_floors_wanted() & 8 ? fx_wide(d, nverts) : 0); /* (read by the mirrored effects alone) */
 #ifdef VANACORE
     lamp_note(d, nverts); /* one of the zone's light sources: a lamp light (d3d8_lamps.h) */
 #endif
