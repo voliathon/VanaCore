@@ -4,7 +4,7 @@ Made by `python tools/windower_coverage.py` on 30 November 2026 (VanaCore 0.9.19
 
 152 addons from the Windower addons in a VanaCore install (build\Debug\addons\windower) and github.com/Windower/Lua (live branch, 5a35aef) addons; libraries from addons\windower\libs. Windower's API definitions from the same repository (definitions/windower.lua).
 
-**136 of 152 use nothing VanaCore lacks** (by name: what a call returns is not checked).
+**137 of 152 use nothing VanaCore lacks** (by name: what a call returns is not checked).
 
 
 ## Stubs (there, but empty or returning a constant)
@@ -20,7 +20,6 @@ Made by `python tools/windower_coverage.py` on 30 November 2026 (VanaCore 0.9.19
 |---|---|---|
 | `chat message` | 5 | answeringmachine, autoinvite, chatmon, respond, whereisdi |
 | `linkshell change` | 2 | chatPorter, invtracker |
-| `party invite` | 2 | autojoin, chatmon |
 | `emote` | 1 | chatmon |
 | `examined` | 1 | chatmon |
 | `level down` | 1 | barfiller |
@@ -373,10 +372,9 @@ Addons that read a field of that name anywhere (a rough guide: the name may be a
 
 - **answeringmachine**: event: chat message
 - **autoinvite**: event: chat message
-- **autojoin**: event: party invite
 - **barfiller**: event: level down; event: level up
 - **battlemod**: stub: windower.debug
-- **chatmon**: event: chat message; event: emote; event: examined; event: party invite
+- **chatmon**: event: chat message; event: emote; event: examined
 - **chatPorter**: event: linkshell change
 - **ConsoleBG**: stub: windower.console.visible
 - **GearSwap**: stub: windower.debug

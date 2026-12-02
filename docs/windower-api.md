@@ -298,5 +298,5 @@ Two stubs are deliberate: `windower.debug` (Windower's own debug log, which Vana
 `windower.console.visible` (there is no console window). The `windower.chat.*` input calls are stubs because the
 chat line's text is not reachable from Lua yet.
 
-Events VanaCore does not raise yet are listed in [`windower-coverage.md`](windower-coverage.md); `chat message`,
-`party invite` and `linkshell change` are the ones addons actually want.
+Events VanaCore does not raise yet are listed in [`windower-coverage.md`](windower-coverage.md); `chat message`
+and `linkshell change` are the ones addons actually want (`party invite` is raised now, from the server's 0x0DC).

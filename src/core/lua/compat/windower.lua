@@ -1264,7 +1264,7 @@ local RAISED = {
     ['incoming text'] = true, ['outgoing text'] = true, ['keyboard'] = true, ['action'] = true, ['action message'] = true,
     ['gain buff'] = true, ['lose buff'] = true, ['time change'] = true, ['day change'] = true, ['moon change'] = true,
     ['weather change'] = true, ['unhandled command'] = true, ['ipc message'] = true, ['add item'] = true,
-    ['remove item'] = true,
+    ['remove item'] = true, ['party invite'] = true,
 }
 local handlers = {} -- event name -> list of { id, fn }
 local handler_names = {} -- id -> event name
@@ -1336,6 +1336,7 @@ end
 local hear_mouse -- below, where raise is: listens for VanaCore's 'mouse'
 local hear_actions -- and the incoming packets 'action' and 'action message' come from
 local hear_items -- and the item packets 'add item' and 'remove item' come from
+local hear_invites -- and the party request packet 'party invite' comes from
 
 local function hear(name)
     if name == 'keyboard' and not heard[name] then
@@ -1351,6 +1352,11 @@ local function hear(name)
     if (name == 'add item' or name == 'remove item') and not heard.items then
         heard.items = true
         hear_items()
+        return
+    end
+    if name == 'party invite' and not heard[name] then
+        heard[name] = true
+        hear_invites()
         return
     end
     if name == 'mouse' and not heard[name] then
@@ -1605,6 +1611,25 @@ hear_actions = function ()
         end
         return false
     end, 'windower actions')
+end
+
+-- 'party invite' (sender, sender_id): each party or alliance invite, from the server's 0x0DC (the inviter's id at 0x04,
+-- the name at 0x0C) as the game gets it, after the addon's 'incoming chunk' handlers, and not when one blocked it.
+-- Listened for once an addon registers it.
+hear_invites = function ()
+    local byte = string.byte
+    vana.events.on('packet_in', function (e)
+        if e.blocked or e.id ~= 0x0DC then
+            return false
+        end
+        local data = e.data_modified or e.data
+        if #data >= 0x0C then
+            local a, b, c, d = byte(data, 0x05, 0x08)
+            local sender = data:sub(0x0D, 0x1C):match('^[^%z]*')
+            raise('party invite', sender, a + b * 0x100 + c * 0x10000 + d * 0x1000000)
+        end
+        return false
+    end, 'windower invites')
 end
 
 -- 'add item' and 'remove item' (bag, index, id, count): an item put in an empty slot of one of the player's bags, and one
