@@ -1,6 +1,11 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.28
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.29
+
+### Changed
+- True Sky: only Ru'Aun Gardens is Sky, so Al'Taieu keeps its clouds overhead
+
+## 0.9.28
 
 ### Changed
 - Graphics: a float's finite test inline, not a call per shadow caster
