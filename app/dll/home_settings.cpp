@@ -235,7 +235,7 @@ void Home::page_settings(const D2D1_RECT_F& r)
     }
     canvas_.unclip();
     if (content > view) // (taller than the page: where in it)
-        canvas_.fill(r.right + 9, r.top + view * settings_scroll_ / content, 2, std::max(12.0f, view * view / content), 1, ui::rgb(ui::pal::white, 0.25f));
+        scroll_bar(&settings_scroll_, static_cast<int>(content - view), view / content, r.right + 8, r.top, view);
 }
 
 // A click on a switch: on writes 1, off 0 (crash dumps' Full memory, 2, shows on, and goes to 0); GitHub: VanaCore's page

@@ -458,10 +458,8 @@ void Home::page_addons(const D2D1_RECT_F& r)
             tip(kAddonRow + i, a.locked ? std::wstring(L"VanaCore's own window: always on")
                                : a.on ? L"Loads when " + s.name + L" starts: click to stop it" : L"Click to load it when " + s.name + L" starts");
         }
-        if (count > rows) { // where in the list
-            const float hh = foot - top;
-            canvas_.fill(r.right + 9, top + hh * addons_scroll_ / count, 2, std::max(12.0f, hh * rows / count), 1, ui::rgb(ui::pal::white, 0.25f));
-        }
+        if (count > rows) // where in the list
+            scroll_bar(&addons_scroll_, count - rows, static_cast<float>(rows) / count, r.right + 8, top, foot - top);
     }
     // the foot: From Ashita, From Windower, and the copy going on (a bar) or what it did
     const float by = r.bottom - ui::kButtonH / 2;

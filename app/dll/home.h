@@ -92,6 +92,7 @@ private:
         kOpenBoot,
         kOpenAddons,
         kBundledCheck = 5920, // the Addons tab's: a bundled addon's status, to check again
+        kScrollBar = 5950,  // a scroll bar under the mouse: + its place in bars_
         kLogRow = 6000,     // the Logs tab's rows: + the log
         kRail = 8000,       // the rail's servers: + the server (0 Retail)
         kAddonRow = 9000,   // the Addons tab's switches: + the addon
@@ -205,6 +206,11 @@ private:
     LRESULT handle(UINT message, WPARAM wparam, LPARAM lparam);
     void mouse(UINT message, LPARAM lparam);
     void wheel(WPARAM wparam, LPARAM lparam);
+    // A scroll bar down from (x, top), `h` tall, for *scroll (0..max: rows or DIPs), `share` of the list showing: drawn, and
+    // its thumb dragged (or the track clicked) with the mouse
+    void scroll_bar(int* scroll, int max, float share, float x, float top, float h);
+    int bar_at(D2D1_POINT_2F p) const; // the scroll bar under `p` (its place in bars_), -1 none
+    void drag_bar(float y);            // the dragged bar's thumb to the mouse at `y`
 
     // home_pages.cpp: what's installed, the settings files, and the Overview, Graphics and Pivot pages
     void detect();
@@ -383,6 +389,17 @@ private:
     ui::Canvas canvas_;
     ui::Hits<int> hits_;
     int hover_ = kNone, pressed_ = kNone;
+    // this frame's scroll bars: what they scroll, its most, their track and thumb (in the card's DIPs); the one being dragged
+    // (what it scrolls, nullptr none) and where on its thumb it was taken
+    struct Bar {
+        int* scroll;
+        int max;
+        D2D1_RECT_F hit, thumb;
+        float top, h;
+    };
+    std::vector<Bar> bars_;
+    int* dragging_ = nullptr;
+    float grab_ = 0;
     std::vector<std::pair<int, std::wstring>> tips_; // this frame's tooltips, by control
     bool tip_up_ = false;                            // the hovered control's tooltip shows (after kTipDelay still)
     bool tracking_ = false;

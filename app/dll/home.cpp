@@ -19,13 +19,14 @@ namespace {
 
 // the rail down the left (kRail wide), the head right of it, the tabs and their page under it, the glass bar (kBar tall)
 // at the bottom right of the rail
-constexpr float kW = 640, kH = 480, kRailW = 68, kHead = 64, kBar = 86, kPlayW = 140, kPlayH = 42;
+constexpr float kW = 720, kH = 540, kRailW = 68, kHead = 64, kBar = 86, kPlayW = 140, kPlayH = 42;
 constexpr float kRailTop = 60, kRailRow = 44, kRailBottom = kH - 54; // the rail's servers, a row each, the gear under them
 constexpr std::uint32_t kVersionColour = 0xF3DE9C; // the head's version: a light yellow
 constexpr std::uint32_t kNewColour = 0xFFD84A;     // a tab's NEW: a bright yellow
 constexpr wchar_t kClass[] = L"VanaCoreApp.Home";
 constexpr UINT_PTR kTipTimer = 1;
 constexpr UINT kTipDelay = 450; // ms the mouse rests on a control before its tooltip shows
+constexpr float kBarW = 6, kBarMin = 20; // a scroll bar's width, its thumb's least height (DIPs)
 
 HMODULE self()
 {
@@ -151,6 +152,7 @@ void Home::render()
         return;
     hits_.clear();
     tips_.clear();
+    bars_.clear();
     canvas_.card(0);
     const D2D1_RECT_F glass = D2D1::RectF(kRailW, kH - kBar, kW, kH);
     canvas_.backdrop(&glass);
@@ -231,10 +233,8 @@ void Home::draw_rail()
         tip(kRail + i, s.name);
     }
     canvas_.unclip();
-    if (count > rows) { // where in the list
-        const float h = kRailBottom - kRailTop;
-        canvas_.fill(kRailW - 4, kRailTop + h * rail_scroll_ / count, 2, std::max(12.0f, h * rows / count), 1, ui::rgb(ui::pal::white, 0.25f));
-    }
+    if (count > rows) // where in the list
+        scroll_bar(&rail_scroll_, count - rows, static_cast<float>(rows) / count, kRailW - kBarW - 3, kRailTop, kRailBottom - kRailTop);
     // VanaCore's own settings and logs
     const float gy = kH - 32;
     const bool on = view_ == kAppView, over = hover_ == kRailApp;
@@ -582,10 +582,72 @@ LRESULT CALLBACK Home::proc(HWND window, UINT message, WPARAM wparam, LPARAM lpa
     return home->handle(message, wparam, lparam);
 }
 
-// The mouse over the card: hover, press, and a click where it was pressed
+// A scroll bar: a faint track, its thumb lighter under the mouse and while it's dragged. Kept in bars_ for the mouse.
+void Home::scroll_bar(int* scroll, int max, float share, float x, float top, float h)
+{
+    if (max <= 0)
+        return;
+    const int i = static_cast<int>(bars_.size());
+    const float th = std::min(h, std::max(kBarMin, h * share)), ty = top + (h - th) * std::min(*scroll, max) / max;
+    const D2D1_RECT_F thumb = D2D1::RectF(x, ty, x + kBarW, ty + th);
+    bars_.push_back({scroll, max, D2D1::RectF(x - 4, top, x + kBarW + 4, top + h), thumb, top, h});
+    const bool held = dragging_ == scroll, over = hover_ == kScrollBar + i;
+    canvas_.fill(x, top, kBarW, h, kBarW / 2, ui::rgb(ui::pal::white, 0.05f));
+    canvas_.fill(x, ty, kBarW, th, kBarW / 2, ui::rgb(ui::pal::white, held ? 0.6f : over ? 0.45f : 0.28f));
+}
+
+// The scroll bar under `p`, the topmost first; with the account list open none, with a drop-down open only its own
+int Home::bar_at(D2D1_POINT_2F p) const
+{
+    if (menu_)
+        return -1;
+    for (int i = static_cast<int>(bars_.size()) - 1; i >= 0; --i) {
+        const Bar& b = bars_[i];
+        if ((drop_ < 0 || b.scroll == &drop_scroll_) && p.x >= b.hit.left && p.x < b.hit.right && p.y >= b.hit.top && p.y < b.hit.bottom)
+            return i;
+    }
+    return -1;
+}
+
+// The dragged bar's thumb taken to the mouse (where on it it was held kept): its list scrolled to match
+void Home::drag_bar(float y)
+{
+    for (const Bar& b : bars_) {
+        if (b.scroll != dragging_)
+            continue;
+        const float room = b.h - (b.thumb.bottom - b.thumb.top);
+        const float t = room > 0 ? (y - grab_ - b.top) / room : 0;
+        *b.scroll = std::max(0, std::min(b.max, static_cast<int>(std::lround(t * b.max))));
+        return;
+    }
+}
+
+// The mouse over the card: hover, press, and a click where it was pressed; a scroll bar's thumb dragged (its track clicked:
+// the thumb's middle taken there)
 void Home::mouse(UINT message, LPARAM lparam)
 {
-    const int at = hits_.at(canvas_.to_card(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)), kNone);
+    const D2D1_POINT_2F p = canvas_.to_card(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+    if (dragging_ != nullptr) {
+        if (message == WM_LBUTTONUP) {
+            ReleaseCapture();
+            dragging_ = nullptr;
+        } else if (message == WM_MOUSEMOVE) {
+            drag_bar(p.y);
+        }
+        render();
+        return;
+    }
+    const int bar = bar_at(p);
+    if (message == WM_LBUTTONDOWN && bar >= 0) {
+        const Bar& b = bars_[bar];
+        dragging_ = b.scroll;
+        grab_ = p.y >= b.thumb.top && p.y < b.thumb.bottom ? p.y - b.thumb.top : (b.thumb.bottom - b.thumb.top) / 2;
+        SetCapture(window_);
+        drag_bar(p.y);
+        render();
+        return;
+    }
+    const int at = bar >= 0 ? kScrollBar + bar : hits_.at(p, kNone);
     if (message == WM_MOUSEMOVE) {
         if (!tracking_) {
             TRACKMOUSEEVENT t{sizeof t, TME_LEAVE, window_, 0};
@@ -653,7 +715,8 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
         POINT p{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
         ScreenToClient(window_, &p);
         // (with a list open, a click anywhere is the card's: it shuts it)
-        return menu_ || drop_ >= 0 || hits_.at(canvas_.to_card(p.x, p.y), kNone) != kNone ? HTCLIENT : HTCAPTION;
+        const D2D1_POINT_2F at = canvas_.to_card(p.x, p.y);
+        return menu_ || drop_ >= 0 || hits_.at(at, kNone) != kNone || bar_at(at) >= 0 ? HTCLIENT : HTCAPTION;
     }
     case WM_CHAR:
         if (form_key(message, wparam))
@@ -667,6 +730,10 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
     case WM_MOUSEWHEEL:
         wheel(wparam, lparam);
         return 0;
+    case WM_CAPTURECHANGED: // (the mouse taken away mid-drag: let go)
+        if (dragging_ != nullptr && reinterpret_cast<HWND>(lparam) != window_)
+            dragging_ = nullptr, render();
+        return 0;
     case WM_MOUSELEAVE:
     case WM_NCMOUSEMOVE:
         tracking_ = message == WM_MOUSELEAVE ? false : tracking_;
@@ -674,7 +741,7 @@ LRESULT Home::handle(UINT message, WPARAM wparam, LPARAM lparam)
             hover_ = kNone, render();
         return 0;
     case WM_SETCURSOR:
-        if (LOWORD(lparam) == HTCLIENT && hover_ != kNone) {
+        if (LOWORD(lparam) == HTCLIENT && hover_ != kNone && (hover_ < kScrollBar || hover_ >= kScrollBar + 50)) { // (a scroll bar: the arrow)
             SetCursor(LoadCursorW(nullptr, hover_ >= kFormField && hover_ < kFormField + kFields ? IDC_IBEAM : IDC_HAND));
             return TRUE;
         }

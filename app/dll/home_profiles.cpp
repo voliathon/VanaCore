@@ -170,10 +170,8 @@ void Home::page_logs(const D2D1_RECT_F& r)
         hits_.add(kLogRow + i, D2D1::RectF(r.left - 6, cy - row / 2, r.right + 6, cy + row / 2));
         tip(kLogRow + i, L"Open in Notepad");
     }
-    if (count > rows) { // where in the list
-        const float h = r.bottom - top;
-        canvas_.fill(r.right + 9, top + h * logs_scroll_ / count, 2, std::max(12.0f, h * rows / count), 1, ui::rgb(ui::pal::white, 0.25f));
-    }
+    if (count > rows) // where in the list
+        scroll_bar(&logs_scroll_, count - rows, static_cast<float>(rows) / count, r.right + 8, top, r.bottom - top);
 }
 
 bool Home::press_logs(int hit)

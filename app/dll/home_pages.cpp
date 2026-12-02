@@ -657,7 +657,7 @@ void Home::draw_drop()
         y += row;
     }
     if (drop_scroll_ > 0 || drop_scroll_ + shown < count) // (more than show: where in the list)
-        canvas_.fill(left + w - 4, top + 6 + (h - 12) * drop_scroll_ / count, 2, std::max(12.0f, (h - 12) * shown / count), 1, ui::rgb(ui::pal::white, 0.25f));
+        scroll_bar(&drop_scroll_, std::max(0, count - most), static_cast<float>(shown) / count, left + w - 10, top + 6, h - 12);
     // (the list's rows first: Hits::at takes the first match, and the list lies over the page)
     std::stable_partition(hits_.list.begin(), hits_.list.end(), [](const auto& hit) { return hit.first >= kDropItem; });
 }

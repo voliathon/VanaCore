@@ -277,7 +277,7 @@ void Home::page_updates(const D2D1_RECT_F& r)
     news_height_ = at + news_scroll_ - area.top;
     canvas_.unclip();
     if (news_height_ > room) // where in it
-        canvas_.fill(r.right + 9, area.top + room * news_scroll_ / news_height_, 2, std::max(12.0f, room * room / news_height_), 1, ui::rgb(ui::pal::white, 0.25f));
+        scroll_bar(&news_scroll_, static_cast<int>(news_height_ - room + 8), room / news_height_, r.right + 8, area.top, room);
 }
 
 bool Home::press_news(int hit)
