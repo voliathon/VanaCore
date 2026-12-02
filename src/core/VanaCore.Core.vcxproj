@@ -353,6 +353,7 @@ exit /b 0</Command>
     <ClInclude Include="stats_report.hpp" />
     <ClInclude Include="vanaui.hpp" />
     <ClInclude Include="mousediag.hpp" />
+    <ClInclude Include="addon_errlog.h" />
     <ClInclude Include="addon_fault.hpp" />
     <ClInclude Include="addon_trace.hpp" />
     <ClInclude Include="addon_trace_report.hpp" />

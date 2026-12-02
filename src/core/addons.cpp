@@ -20,6 +20,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <unordered_set>
 #include <vector>
 
 #include "abtest.hpp"
@@ -63,6 +64,8 @@
 namespace vanacore::addons {
 namespace {
 
+#include "addon_errlog.h" // ErrorLog, note_error, due_errors: how much of an addon's errors is written
+
 struct Addon {
     lua_api::Context context;
     lua_State* L = nullptr;
@@ -70,7 +73,7 @@ struct Addon {
     int errors = 0;         // reported so far
     ULONGLONG streak_start = 0; // when the current run of errors began (ms)
     ULONGLONG last_error_at = 0; // when the last error was (ms)
-    std::string last_error; // the last one shown, so a repeating error is shown once
+    ErrorLog error_log;     // what of its errors was written, and what's only counted (addon_errlog.h)
     std::vector<ErrorEntry> recent; // each kind of error reported, for the stats window's addon pane
     bool unload_requested = false;
     std::string unload_reason; // why it's going, for the chat line (empty: nothing to add)
@@ -100,8 +103,9 @@ using addon_fault::guarded_close;
 using addon_fault::guarded_pcall;
 using addon_fault::kCrashed;
 
-// An addon that keeps erroring (usually on every frame) for this long is broken, and is unloaded.
-// Shorter bursts are left alone: some addons fail for a moment while they start up.
+// An addon that keeps erroring (usually on every frame) for this long is broken, and is unloaded; never a Windower addon,
+// as Windower never unloads one for its errors. Shorter bursts are left alone: some addons fail for a moment while they
+// start up.
 constexpr ULONGLONG kErrorStreakMs = 5000;
 // Errors further apart than this start a new streak.
 constexpr ULONGLONG kErrorGapMs = 1000;
@@ -245,7 +249,16 @@ std::string chat_line(std::string_view message)
     return line;
 }
 
-// An error in an addon: all of it in the log, its first line in the chat log (once, if it repeats).
+// The count of an addon's errors held back (addon_errlog.h), in the log, once their window is over or `closing`.
+void write_held_errors(Addon& addon, ULONGLONG now, bool closing = false)
+{
+    const std::string line = due_errors(addon.error_log, now, closing);
+    if (!line.empty())
+        log::write(L"Addon %hs: %hs", addon.context.name.c_str(), line.c_str());
+}
+
+// An error in an addon: all of it in the log, its first line in the chat log, once for each kind and a few kinds a
+// minute; the rest only counted (/vana stats lists them all), in the log a minute later.
 void report(Addon& addon, std::string_view what, std::string_view message, std::string_view details)
 {
     ++addon.errors;
@@ -267,21 +280,27 @@ void report(Addon& addon, std::string_view what, std::string_view message, std::
         }
     }
     const std::string first_line = chat_line(message);
-    if (first_line != addon.last_error) {
+    const ULONGLONG now = GetTickCount64();
+    write_held_errors(addon, now); // a window that's over, before this error opens the next
+    const ErrorWrite write = note_error(addon.error_log, first_line, now);
+    if (write != ErrorWrite::Held)
         log::write(L"Addon %hs: error in %hs: %hs", addon.context.name.c_str(), std::string(what).c_str(),
                    std::string(details).c_str());
+    if (write == ErrorWrite::Full && !addon.error_log.quiet_said) // once it's said to keep erroring, the log only
         say_error(addon.display + ": " + first_line);
-        addon.last_error = first_line;
-    }
+    else if (write == ErrorWrite::HeldFirst)
+        say_error(addon.display + " keeps erroring: from now on its errors go to the log only, repeats as a count once a "
+                                  "minute (/vana stats lists them). The last: " + first_line);
+    // A hardware exception: its Lua state can't run again, whatever kind of addon it is.
     if (addon.crashed && !addon.unload_requested) {
         addon.unload_requested = true;
         addon.unload_reason = "it crashed; the game carries on";
     }
-    const ULONGLONG now = GetTickCount64();
     if (addon.last_error_at == 0 || now - addon.last_error_at > kErrorGapMs)
         addon.streak_start = now;
     addon.last_error_at = now;
-    if (now - addon.streak_start >= kErrorStreakMs && !addon.unload_requested) {
+    if (now - addon.streak_start >= kErrorStreakMs && !addon.unload_requested &&
+        addon.context.flavour != lua_api::Flavour::Windower) {
         addon.unload_requested = true;
         addon.unload_reason = std::to_string(kErrorStreakMs / 1000) + " seconds of errors, the last: " + first_line;
     }
@@ -831,7 +850,10 @@ bool load(const std::string& name, const Source* only = nullptr)
     bool loaded = start(addon, file, source_text, error);
     if (loaded) {
         raise(addon, "load");
-        loaded = addon.errors == 0; // its load event failed; the error is shown already
+        // Its load event failed; the error is shown already. A Windower addon stays loaded, as in Windower: its other
+        // events still come (GearSwap's login, job change and refresh load its job file later), and unloading it left
+        // the commands it handles going to the game as typed (a /ja with a target id: "A command error occurred").
+        loaded = addon.errors == 0 || addon.context.flavour == Flavour::Windower;
     } else {
         log::write(L"Addons: %hs failed to start: %hs", display.c_str(), error.c_str());
         say_error(label + "Couldn't load " + display + ": " + chat_line(error));
@@ -899,6 +921,7 @@ void unload(Addon& addon, bool quiet = false, std::string reason = {})
     if (!addon.crashed && !addon.unload_raised)
         raise(addon, "unload");
     restore_plugins(addon);
+    write_held_errors(addon, GetTickCount64(), true);
     const std::string traced_name = addon.context.name;
     remove(addon);
     log::write(L"Addons: unloaded %hs%hs%hs", display.c_str(), reason.empty() ? "" : ": ", reason.c_str());
@@ -3226,8 +3249,10 @@ void on_frame()
             [](lua_State*) {}, false);
     }
     raise_game_events(); // 'zone_change', 'job_change', 'main_menu_open', ... (vana.on)
+    const ULONGLONG now = GetTickCount64();
     for (size_t i = 0; i < g_addons.size(); ++i) {
         Addon& addon = *g_addons[i];
+        write_held_errors(addon, now); // an addon that stopped erroring: its count is still written
         if (addon.unload_requested)
             continue;
         const stats::AddonScope timing(addon.context.name); // /vana stats: each addon's frame, when it's open
