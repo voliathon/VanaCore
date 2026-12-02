@@ -112,6 +112,10 @@ FILETIME g_ini_time{};
 ULONGLONG g_next_check = 0;
 bool g_searched = false;
 bool g_holding = false; // FrameFix held off
+// TrueFPS is loaded (plugins::truefps_loaded): it times the game, and VanaCore's patches are out. Looked at again when a
+// plugin loads or unloads (plugins::changes), and at the frame after step_aside.
+bool g_aside = false;
+unsigned g_plugin_changes = ~0u;
 
 TickFn g_tick = nullptr;
 Patch g_motion_frame, g_motion_blend, g_step;
@@ -413,11 +417,11 @@ void hold_framefix(bool on)
         plugins::release("framefix");
 }
 
-void apply()
+void apply(const Settings& settings)
 {
     bool ok = true;
     if (g_motion_frame.at != 0) {
-        if (g_settings.motion)
+        if (settings.motion)
             ok &= put_call(g_motion_frame, reinterpret_cast<const void*>(&motion_tick)) &&
                   put_call(g_motion_blend, reinterpret_cast<const void*>(&motion_tick)) &&
                   put_call(g_step, reinterpret_cast<const void*>(&motion_tick));
@@ -425,7 +429,7 @@ void apply()
             ok &= take_out(g_motion_frame) && take_out(g_motion_blend) && take_out(g_step);
     }
     if (g_ui_update != nullptr) {
-        if (g_settings.ui)
+        if (settings.ui)
             ok &= put_call(g_ui_root, reinterpret_cast<const void*>(&ui_update)) &&
                   put_call(g_chat_root, reinterpret_cast<const void*>(&chat_update));
         else
@@ -434,13 +438,13 @@ void apply()
     if (g_camera_loops[0].at != 0) {
         const auto one = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(&g_one));
         for (Patch& loop : g_camera_loops)
-            ok &= g_settings.camera ? put_call(loop, reinterpret_cast<const void*>(&camera_steps)) : take_out(loop);
+            ok &= settings.camera ? put_call(loop, reinterpret_cast<const void*>(&camera_steps)) : take_out(loop);
         for (Patch& push : g_camera_sideways)
-            ok &= g_settings.camera ? put(push, &one) : take_out(push);
+            ok &= settings.camera ? put(push, &one) : take_out(push);
     }
     if (g_ratio_ticks[0].at != 0) {
         for (Patch& call : g_ratio_ticks)
-            ok &= g_settings.walk ? put_call(call, reinterpret_cast<const void*>(&ratio_tick)) : take_out(call);
+            ok &= settings.walk ? put_call(call, reinterpret_cast<const void*>(&ratio_tick)) : take_out(call);
     }
     if (!ok)
         log::write(L"Frame pacing: couldn't change some of the game's code; part of it may stay as it was");
@@ -485,7 +489,32 @@ void time_frame(double ms)
     g_extra = extra < kMostExtra ? extra : kMostExtra;
 }
 
+// Every patch out: the game's own code, for TrueFPS
+const Settings kNone{false, false, false, false};
+
+// Whether TrueFPS is loaded, said in the log as it changes
+void check_aside()
+{
+    if (plugins::changes() == g_plugin_changes)
+        return;
+    g_plugin_changes = plugins::changes();
+    const bool aside = plugins::truefps_loaded();
+    if (aside == g_aside)
+        return;
+    g_aside = aside;
+    log::write(aside ? L"Frame pacing: TrueFPS is loaded and times the game: VanaCore's frame pacing is out until it's unloaded"
+                     : L"Frame pacing: TrueFPS isn't loaded: VanaCore's frame pacing as the settings say");
+}
+
 } // namespace
+
+void step_aside()
+{
+    g_aside = true;
+    g_plugin_changes = ~0u; // looked at again next frame, whether it loaded or not
+    if (g_searched)
+        apply(kNone);
+}
 
 void install(const wchar_t* ini)
 {
@@ -519,6 +548,13 @@ void on_frame()
             read_settings();
         }
     }
+    // Not searched for while TrueFPS has the game's code: its own patches would hide what VanaCore looks for
+    check_aside();
+    if (g_aside) {
+        if (g_searched)
+            apply(kNone);
+        return;
+    }
     if (!g_searched)
         find();
     if (!g_searched)
@@ -526,7 +562,7 @@ void on_frame()
     // FrameFix out before ours goes in; ours out before it may load again
     if (any())
         hold_framefix(true);
-    apply();
+    apply(g_settings);
     if (!any())
         hold_framefix(false);
 }

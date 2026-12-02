@@ -44,6 +44,13 @@ bool present(const std::string& name);
 void hold(const std::string& name, const std::string& why);
 void release(const std::string& name);
 
+// TrueFPS (SQLCommit's Ashita plugin, MIT: https://github.com/SQLCommit/TrueFPS) keeps the game's timing at any frame rate,
+// above 60 too, through the same code VanaCore's frame pacing and frame rate patch: they step aside for it. load() takes
+// VanaCore's out just before it loads (framepacing::step_aside, framerate::step_aside), and they stay out while
+// truefps_loaded(); once it's unloaded they go back in at the next frame. Game thread.
+constexpr char kTrueFps[] = "truefps";
+bool truefps_loaded();
+
 // The plugins loaded now: each its name as its file spells it, and its kind ("ashita" or "windower").
 std::vector<std::pair<std::string, std::string>> loaded_list();
 

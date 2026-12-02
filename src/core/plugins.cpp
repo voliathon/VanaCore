@@ -12,6 +12,8 @@
 #include "chat.hpp"
 #include "compat/ashita/host.hpp"
 #include "compat/windower/host.hpp"
+#include "framepacing.hpp"
+#include "framerate.hpp"
 #include "log.hpp"
 #include "plugin_memory.hpp"
 
@@ -254,6 +256,11 @@ bool load(const std::string& name_in, const std::string& kind, const std::string
     }
     log::write(L"Plugins: loading %hs (%hs plugin%hs)", path.c_str(), source->label,
                folder == kShippedFolder ? ", shipped with VanaCore" : "");
+    // The game's timing as the game had it before TrueFPS looks at it (it finds its call sites by the game's own code)
+    if (!is_windower && name == kTrueFps) {
+        framepacing::step_aside();
+        framerate::step_aside();
+    }
     std::string error;
     if (is_windower ? !windower::load(display, path, error) : !ashita::load(display, path, args, error)) {
         log::write(L"Plugins: %hs wasn't loaded: %hs", display.c_str(), error.c_str());
@@ -335,6 +342,12 @@ void shutdown(bool as_game_thread)
     }
     windower::shutdown();
     ashita::shutdown();
+}
+
+bool truefps_loaded()
+{
+    Loaded details;
+    return loaded(kTrueFps, details) && details.source == &kSources[0];
 }
 
 unsigned changes()

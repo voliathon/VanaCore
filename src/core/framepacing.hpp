@@ -17,4 +17,8 @@ void install(const wchar_t* ini);
 // (once FFXiMain.dll is there).
 void on_frame();
 
+// TrueFPS is about to load (plugins::load): the game's code put back as it was, and left so while it's loaded; patched in
+// again as the settings say at the first frame after it's unloaded (or didn't load). Game thread.
+void step_aside();
+
 } // namespace vanacore::framepacing

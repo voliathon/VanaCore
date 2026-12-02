@@ -13,6 +13,7 @@
 #include "graphics.hpp"
 #include "imports.hpp"
 #include "log.hpp"
+#include "plugins.hpp"
 #include "scan.hpp"
 #include "window.hpp"
 #include "../gfx/vanacore_gfx.h"
@@ -64,6 +65,12 @@ int g_requested = kGameDivisor;
 bool g_patched = false;
 bool g_failed = false;
 bool g_wait_off = false; // the game's own wait skipped (kWait): VanaCore's limit holds every rate
+std::uintptr_t g_wait_jump = 0; // where (kWait's je), and the game's two bytes there
+BYTE g_wait_game[2] = {};
+// TrueFPS is loaded (plugins::truefps_loaded): the divisor, the wait and the pace are its. Looked at again when a plugin
+// loads or unloads (plugins::changes), and at the frame after step_aside.
+bool g_aside = false;
+unsigned g_plugin_changes = ~0u;
 std::set<int> g_logged;
 
 int wanted()
@@ -84,10 +91,28 @@ void apply(int divisor)
 void __cdecl set_divisor(int requested)
 {
     g_requested = requested;
+    if (g_aside) {
+        apply(requested);
+        return;
+    }
     if (requested != kGameDivisor && g_logged.insert(requested).second)
         log::write(L"FPS: the game set its frame rate divisor to %d (%d FPS) for now; allowed", requested,
                    requested > 0 ? kGameRate / requested : 0);
     apply(wanted());
+}
+
+BYTE g_wait_skip[2] = {}; // VanaCore's jump past the game's wait
+
+// The two bytes at kWait's je: VanaCore's jump past the wait, or the game's own
+bool write_wait(const BYTE (&bytes)[2])
+{
+    DWORD old = 0;
+    if (g_wait_jump == 0 || !VirtualProtect(reinterpret_cast<void*>(g_wait_jump), 2, PAGE_EXECUTE_READWRITE, &old))
+        return false;
+    std::memcpy(reinterpret_cast<void*>(g_wait_jump), bytes, 2);
+    VirtualProtect(reinterpret_cast<void*>(g_wait_jump), 2, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(g_wait_jump), 2);
+    return true;
 }
 
 void patch()
@@ -111,7 +136,7 @@ void patch()
     g_patched = true;
     log::write(L"FPS: took over the game's frame rate setting (FFXiMain.dll+0x%X), divisor %d",
                static_cast<unsigned>(setter - reinterpret_cast<std::uintptr_t>(game)), wanted());
-    apply(wanted());
+    apply(g_aside ? g_requested : wanted());
     // The game's own wait out: VanaCore's limit (before_present) holds the rate the divisor asks for
     const std::uintptr_t wait = scan::find(game, kWait);
     if (wait == 0) {
@@ -121,14 +146,20 @@ void patch()
     const std::uintptr_t end = wait + kWaitSecond + 2 + *reinterpret_cast<const std::int8_t*>(wait + kWaitSecond + 1);
     const std::intptr_t to = static_cast<std::intptr_t>(end) - static_cast<std::intptr_t>(wait + kWaitJump + 2);
     const BYTE jump[2] = {0xEB, static_cast<BYTE>(to)};
-    DWORD old = 0;
-    if (to < -128 || to > 127 || !VirtualProtect(reinterpret_cast<void*>(wait + kWaitJump), 2, PAGE_EXECUTE_READWRITE, &old)) {
+    if (to < -128 || to > 127) {
         log::write(L"FPS: couldn't change the game's frame rate wait; the game holds its own cap");
         return;
     }
-    std::memcpy(reinterpret_cast<void*>(wait + kWaitJump), jump, sizeof jump);
-    VirtualProtect(reinterpret_cast<void*>(wait + kWaitJump), 2, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(wait + kWaitJump), 2);
+    g_wait_jump = wait + kWaitJump;
+    std::memcpy(g_wait_game, reinterpret_cast<const void*>(g_wait_jump), sizeof g_wait_game);
+    std::memcpy(g_wait_skip, jump, sizeof jump);
+    if (g_aside) // TrueFPS is loaded: the game keeps its wait till it's gone (set_aside)
+        return;
+    if (!write_wait(g_wait_skip)) {
+        g_wait_jump = 0;
+        log::write(L"FPS: couldn't change the game's frame rate wait; the game holds its own cap");
+        return;
+    }
     g_wait_off = true;
     log::write(L"FPS: the game's own frame rate wait is off (FFXiMain.dll+0x%X): VanaCore holds the rate",
                static_cast<unsigned>(wait - reinterpret_cast<std::uintptr_t>(game)));
@@ -370,7 +401,38 @@ void poll_world()
     apply_max(wanted_max());
 }
 
+// TrueFPS loaded or not, as plugins say: stepping aside puts the game's wait back and lets the game's divisor through;
+// coming back puts VanaCore's in again and starts its cadence afresh. Said in the log as it changes.
+void set_aside(bool aside)
+{
+    if (aside == g_aside)
+        return;
+    g_aside = aside;
+    if (g_wait_jump != 0)
+        g_wait_off = write_wait(aside ? g_wait_game : g_wait_skip) ? !aside : g_wait_off;
+    g_next = 0;
+    if (g_patched)
+        apply(aside ? g_requested : wanted());
+    log::write(aside ? L"FPS: TrueFPS is loaded and holds the frame rate: VanaCore's divisor, limit and wait are out until "
+                       L"it's unloaded (fps.max, fps.cutscene and fps.background wait till then)"
+                     : L"FPS: TrueFPS isn't loaded: the frame rate is VanaCore's again (fps.max)");
+}
+
+void check_aside()
+{
+    if (plugins::changes() == g_plugin_changes)
+        return;
+    g_plugin_changes = plugins::changes();
+    set_aside(plugins::truefps_loaded());
+}
+
 } // namespace
+
+void step_aside()
+{
+    set_aside(true);
+    g_plugin_changes = ~0u; // looked at again next frame, whether it loaded or not
+}
 
 void install(const wchar_t* ini)
 {
@@ -414,6 +476,9 @@ void before_present()
     g_slot = 0;
     if (!g_patched && !g_failed)
         patch();
+    check_aside();
+    if (g_aside)
+        return;
     poll_world();
     // The game may also have set the field before VanaCore took over, or its config object may
     // only just exist: keep it on what's wanted.

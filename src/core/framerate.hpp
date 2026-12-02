@@ -44,4 +44,9 @@ long long frame_slot();
 // what graphics.cpp gives Direct3D 12 and 11).
 bool vsync(bool on);
 
+// TrueFPS is about to load (plugins::load): the game's frame rate is its while it's loaded. The divisor the game asks for
+// goes through as it asked, the game's own wait is back (TrueFPS times it), and VanaCore's limit, fps.max's hold for the
+// map server and fps.cutscene stand aside; all back at the first frame after it's unloaded (or didn't load). Game thread.
+void step_aside();
+
 } // namespace vanacore::framerate
