@@ -1160,8 +1160,8 @@ void apply_live(When when)
         // sky.clouds.below (1 as made): clouds under the camera too, seen looking down, in the Sky zones (Al'Taieu, Ru'Aun Gardens),
         // where the ground floats above them; 0 none, 2 in every zone (for looking at them)
         sky.below = static_cast<int>(number(L"sky.clouds.below", 1.0f, 0.0f, 2.0f));
-        // sky.clouds.hide_upper=1 (off): in the Sky zones, the clouds overhead left out, the ones below kept
-        sky.hide_upper = flag(L"sky.clouds.hide_upper", false) ? 1 : 0;
+        // sky.clouds.hide_upper=0 (on): in the Sky zones, the clouds overhead kept as well as the ones below
+        sky.hide_upper = flag(L"sky.clouds.hide_upper", true) ? 1 : 0;
         // sky.clouds.below.sun (0 to 1, 0.4): how much of the sun's light the clouds below take with the sun overhead (seen
         // from above, their sunlit tops blow out white); all of it with the sun at the horizon
         sky.below_sun = number(L"sky.clouds.below.sun", 0.4f, 0.0f, 1.0f);

@@ -5100,7 +5100,7 @@ local TABS = {
                 needs_dx12(slider('Cloud height', 'graphics', 'sky.clouds.height', 1, 0.5, 3, 0.05)),
                 needs_dx12(slider('Cloud streaks', 'graphics', 'sky.clouds.streaks', 1, 0, 3, 0.05)),
                 needs_dx12(toggle('Clouds below (Sky)', 'graphics', 'sky.clouds.below', true)),
-                needs_dx12(toggle('Hide upper clouds in Sky', 'graphics', 'sky.clouds.hide_upper', false)),
+                needs_dx12(toggle('Hide upper clouds in Sky', 'graphics', 'sky.clouds.hide_upper', true)),
                 needs_dx12(toggle("Game's clouds", 'graphics', 'sky.gameclouds', false)),
                 advanced_group('Fine-tuning for the clouds below: how much sun they take, and their streaks. Most players never need these.'),
                 advanced_warning(),
