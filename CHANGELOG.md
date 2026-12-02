@@ -1,6 +1,19 @@
 # Changelog
 
-What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.23
+What's new in each VanaCore release. A release's notes on GitHub are its section here (`## 0.9.24
+
+### Changed
+- Installer: an update leaves the desktop shortcut where the player put it
+- VanaCore App: scroll bars can be dragged, thicker, and a 720 x 540 window
+- FPS: above 60 the game keeps its normal speed, with TrueFPS's timing (#22)
+- Frame pacing: steps aside for TrueFPS while it's loaded (#18)
+- Windower: the 'party invite' event (#21)
+- Stone Relief: a paving laid by the world on floor faces only, as an atlas's rectangle is: a .uv line for the whole texture laid a wall of the same texture in streaks straight down (Ru'Lude Gardens' brick walls under the stairs) (#16)
+- Login: the current retail (Steam) client starts on a private server (#19)
+- Windower: last_incoming keeps a packet an addon blocked (#23)
+- Credits: Masikis for in-depth retail and Windower testing (#20)
+
+## 0.9.23
 
 ### Changed
 - Lighting: Indoor Light -0.5 by default, the lamps' light 2, its reach 20 and its shadows sharp
