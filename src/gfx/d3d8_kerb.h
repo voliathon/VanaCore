@@ -160,7 +160,7 @@ typedef struct UvwEntry
     uint32_t w, h, n;
     int zone[8];
     float m[8][4];
-    float rect[8][4]; /* a line's rectangle of the texture (u0 v0 du dv; du 0: the whole of it): the map then in its repeats */
+    float rect[8][4]; /* a line's rectangle of the texture (u0 v0 du dv; du 0: the whole of it, 0 0 1 1): the map then in its repeats */
     int flatfade;     /* "flatfade": the game's see-through passes of it drawn without the relief (normal and height maps) */
     int solid;        /* "solid": the game's see-through passes of it drawn opaque - laid by the world, the same stones as below */
 } UvwEntry;
@@ -296,11 +296,15 @@ static void uvw_begin(void)
     const Obj* o = obj(s->tex[0]);
     if (!o || o->kind != O_TEXTURE || !o->uvw)
         return;
+    /* a line for the whole texture is its whole rectangle: laid by the world on the floor alone, as an atlas's rectangle is
+     * (gfx_hlsl.c's floor test). Laid by it everywhere, a wall of the same texture ran in streaks straight down, the texture's
+     * row at its height smeared over it (Ru'Lude Gardens' brick walls under the stairs, 2026-11-29) */
+    static const float whole[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
     const float* m = NULL;
     const float* rect = NULL;
     for (uint32_t i = 0; i < o->uvw->n && !m; ++i)
         if (o->uvw->zone[i] == g_kerb_zone)
-            m = o->uvw->m[i], rect = o->uvw->rect[i][2] > 0.0f ? o->uvw->rect[i] : NULL;
+            m = o->uvw->m[i], rect = o->uvw->rect[i][2] > 0.0f ? o->uvw->rect[i] : whole;
     if (!m)
         return;
     /* row vectors, as D3D: the mesh's [x y z 1] * world * W = [u v 0 1]. From the vertex's own position through the piece's world
