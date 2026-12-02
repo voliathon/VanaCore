@@ -7,7 +7,7 @@ struct lua_State;
 namespace vanacore::client {
 
 // Reads [client] retail from `ini` (the game's copy of the settings file), or takes `forced` (VanaCore.exe's --retail). Call
-// first, before anything that asks retail().
+// first, before anything that asks retail(). Also keeps polcore's own locks to this game, retail or not (pollocks.hpp).
 void install(const wchar_t* ini, bool forced);
 
 // [client] retail=1 or --retail: the game is PlayOnline as installed (retail or Steam) that VanaCore.exe started, not a private
