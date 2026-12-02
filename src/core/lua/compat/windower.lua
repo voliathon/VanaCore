@@ -1852,17 +1852,20 @@ function windower.add_to_chat(mode, text)
 end
 
 -- A Windower console command: "input /echo hi", "wait 2", "lua load x", or another addon's
--- command. Several can be separated by semicolons.
+-- command. Several can be separated by semicolons. The text after "input" goes to the game as it was given, its trailing
+-- spaces too: Shortcuts sends '/mo "Ixion" ' (a mount has no target) and lets through only that exact line when it comes
+-- back as outgoing text, so a trimmed one was blocked and sent again, and no mount or menu pick ever reached the game.
 function windower.send_command(command)
     local delay = 0
-    for part in (tostring(command) .. ';'):gmatch('(.-);') do
-        part = part:match('^%s*@?%s*(.-)%s*$')
+    for whole in (tostring(command) .. ';'):gmatch('(.-);') do
+        whole = whole:match('^%s*@?%s*(.-)$')
+        local part = whole:match('^(.-)%s*$')
         local wait = part:match('^wait%s+([%d.]+)$')
         if wait ~= nil then
             delay = delay + tonumber(wait)
         elseif part ~= '' then
             local line
-            local input = part:match('^input%s+(.+)$')
+            local input = part:match('^input%s') and whole:match('^input%s+(.+)$')
             if input ~= nil then
                 line = input
             else
