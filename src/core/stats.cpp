@@ -2230,7 +2230,8 @@ void record_timed(const std::string& option)
     }
     g_timed = seconds;
     g_sample = true;
-    chat::echo("stats: recording for " + std::to_string(seconds) + " s; the report goes in logs\\ at the end (/vana stats off ends it now)");
+    chat::echo("stats: recording for " + std::to_string(seconds) + (seconds == 1 ? " second" : " seconds") +
+               ". The final report will be saved to the logs folder.");
 }
 
 bool command(const std::vector<std::string>& parts)
