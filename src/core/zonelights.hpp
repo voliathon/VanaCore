@@ -12,9 +12,9 @@ namespace vanacore::zonelights {
 // the file's 0x80), how far the game has it reach, and its power through the day: pairs of the time (0 to 1 of the day) and the
 // power, a street lamp's 0 by day; none, always 1.
 struct Light {
-    float at[3];
-    float color[3];
-    float range;
+    float at[3] = {};
+    float color[3] = {};
+    float range = 0;
     std::vector<float> power;
 };
 

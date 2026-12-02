@@ -42,8 +42,8 @@ struct Cache {
 // The loaded files and the slots as they are now; `read` false if they aren't there to be read
 Cache read_cache(int slots)
 {
-    Cache cache;
     __try {
+        Cache cache;
         const auto* entries = *reinterpret_cast<const std::uint8_t* const*>(g_files);
         const auto* first = *reinterpret_cast<const std::uint8_t* const*>(g_files_slots);
         if (entries == nullptr || first == nullptr)

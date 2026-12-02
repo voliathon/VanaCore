@@ -642,10 +642,16 @@ bool prepare_polcore(HMODULE polcore, Command* table, std::uint16_t profile_port
     const std::uintptr_t mutex_site = scan::find(polcore, "8B 56 2C 8B 46 28 8B 4E 24 52 50 51");
     // Its connection object: cleared, with a buffer of its own for what it encrypts
     const std::uintptr_t connection_site = scan::find(polcore, "81 C6 38 03 00 00 83 C4 04 81 FE");
-    // The profile server's port (51220) in its two places: this machine's stand-in instead
+    // The profile server's port (51220) in its places: this machine's stand-in instead. Its store to a global (mov word
+    // [x],51220) goes to xxxx4ABA in CatsEyeXI's polcore 1.18.12, as before; the retail (Steam) build of 1.18.12 stores
+    // it to two other globals, 0xE25 bytes apart, and both are patched. Found, with the fix, by Keegan Petreman
+    // (petreman): https://github.com/CatsAndBoats/VanaCore/issues/13
     const bool stand_in = profile_port != 0;
     const std::uintptr_t port_site = stand_in ? scan::find(polcore, "66 C7 46 26 14 C8 88 46 09 8D 46 24") : 1;
-    const std::uintptr_t port_site2 = stand_in ? scan::find(polcore, "66 C7 05 BA 4A ?? ?? 14 C8") : 1;
+    const std::uintptr_t port_site2 =
+        stand_in ? scan::find(polcore, "66 C7 05 BA 4A ?? ?? 14 C8 | 66 C7 05 ?? ?? ?? ?? 14 C8") : 1;
+    const std::uintptr_t port_site3 =
+        stand_in && port_site2 != 0 ? scan::find(port_site2 + 9, 0x4000, "66 C7 05 ?? ?? ?? ?? 14 C8") : 0;
     if (mutex_site == 0 || connection_site == 0 || port_site == 0 || port_site2 == 0) {
         report(L"this PlayOnline (polcore) isn't one VanaCore knows (not found:%ls%ls%ls%ls)",
                mutex_site == 0 ? L" lock" : L"", connection_site == 0 ? L" connection" : L"",
@@ -687,7 +693,8 @@ bool prepare_polcore(HMODULE polcore, Command* table, std::uint16_t profile_port
         pol::english_texts(table);
     table[kInetMutex]();
 
-    if (stand_in && (!patch16(port_site + 4, profile_port) || !patch16(port_site2 + 7, profile_port))) {
+    if (stand_in && (!patch16(port_site + 4, profile_port) || !patch16(port_site2 + 7, profile_port) ||
+                     (port_site3 != 0 && !patch16(port_site3 + 7, profile_port)))) {
         report(L"couldn't point PlayOnline at the profile server (error %lu)", GetLastError());
         return false;
     }

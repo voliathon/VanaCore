@@ -531,6 +531,7 @@ exit /b 0</Command>
     <ClInclude Include="plugins.hpp" />
     <ClInclude Include="pluginapi.hpp" />
     <ClInclude Include="registry.hpp" />
+    <ClInclude Include="registry_stand_in.h" />
     <ClInclude Include="scan.hpp" />
     <ClInclude Include="sigs.hpp" />
     <ClInclude Include="font_folder.hpp" />
