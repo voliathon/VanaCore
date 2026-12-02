@@ -140,37 +140,84 @@ std::string scrub_secrets(std::string text)
 
 struct Known {
     std::wstring section, key, def;
+    bool has_def = false; // the comment over the key names its default; else unknown (the key's value there is an example)
 };
 
-// vanacore.example.ini's keys and defaults: "[section]" lines, and ";key=value" (the default, commented out) or "key=value"
-// lines; a prose comment ("; text") is neither
+// The one default a comment names ("... Default: 1"), when it names one and that's a single value, not prose ("Default: the
+// first the registry has"): the value ends the comment, its sentence or its clause, or a bracket follows it
+bool default_in(const std::string& text, std::string& out)
+{
+    static const std::string kTag = "Default:";
+    const size_t at = text.find(kTag);
+    if (at == std::string::npos || text.find(kTag, at + 1) != std::string::npos)
+        return false;
+    size_t from = at + kTag.size();
+    while (from < text.size() && text[from] == ' ')
+        ++from;
+    const size_t space = text.find(' ', from), end = space == std::string::npos ? text.size() : space;
+    std::string value = text.substr(from, end - from);
+    const char last = value.empty() ? '\0' : value.back();
+    const bool clause = last == '.' || last == ',' || last == ';';
+    if (clause || last == ')')
+        value.pop_back();
+    if (value.empty() || !(end == text.size() || clause || text.compare(end + 1, 1, "(") == 0))
+        return false;
+    out = value;
+    return true;
+}
+
+// The trimmed line, its UTF-8 mark taken off
+std::string example_line(const char* line)
+{
+    std::string l = line;
+    while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' '))
+        l.pop_back();
+    if (l.rfind("\xEF\xBB\xBF", 0) == 0)
+        l.erase(0, 3);
+    return l;
+}
+
+// A ";key=value" or "key=value" line's key, or "" for anything else (a prose comment, "; text", is not one)
+std::string example_key(const std::string& l)
+{
+    const size_t from = !l.empty() && l[0] == ';' ? 1 : 0, eq = l.find('=');
+    if (eq == std::string::npos || eq <= from || l[from] == ' ')
+        return {};
+    const std::string key = l.substr(from, eq - from);
+    return key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") == std::string::npos ? key : "";
+}
+
+// vanacore.example.ini's keys and their defaults. Its ";key=value" lines are examples, often not the default (";sky=1" turns the
+// sky on, which is off by default): the default is what the comment over the key names ("Default: 0"), and only over one key
+// alone, as a comment over several says whose is whose in prose. A key without one has no default here (has_def false)
 std::vector<Known> example_keys(const std::wstring& path)
 {
     std::vector<Known> out;
     FILE* f = nullptr;
     if (_wfopen_s(&f, path.c_str(), L"rb") != 0 || f == nullptr)
         return out;
-    std::string section;
+    std::string section, comment; // the comment over the keys being read, its lines joined with spaces
+    size_t first = 0;             // the first of out under it
+    const auto close = [&] {
+        std::string def;
+        if (out.size() == first + 1 && default_in(comment, def))
+            out.back().def = std::wstring(def.begin(), def.end()), out.back().has_def = true;
+        first = out.size();
+    };
     char line[4096];
     while (std::fgets(line, sizeof line, f) != nullptr) {
-        std::string l = line;
-        while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' '))
-            l.pop_back();
-        if (l.rfind("\xEF\xBB\xBF", 0) == 0)
-            l.erase(0, 3);
-        if (l.size() > 2 && l[0] == '[' && l.back() == ']') {
+        const std::string l = example_line(line), key = example_key(l);
+        const bool heading = l.size() > 2 && l[0] == '[' && l.back() == ']', prose = l == ";" || l.rfind("; ", 0) == 0;
+        if (heading || l.empty() || (prose && out.size() > first))
+            close(), comment.clear();
+        if (heading)
             section = l.substr(1, l.size() - 2);
-            continue;
-        }
-        const size_t from = !l.empty() && l[0] == ';' ? 1 : 0, eq = l.find('=');
-        if (eq == std::string::npos || eq <= from || l[from] == ' ' || section.empty())
-            continue;
-        const std::string key = l.substr(from, eq - from);
-        if (key.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos)
-            continue;
-        const auto wide = [](const std::string& s) { return std::wstring(s.begin(), s.end()); };
-        out.push_back({wide(section), wide(key), wide(l.substr(eq + 1))});
+        else if (prose)
+            comment += (comment.empty() ? "" : " ") + l.substr(l.size() > 2 ? 2 : l.size());
+        else if (!key.empty() && !section.empty())
+            out.push_back({std::wstring(section.begin(), section.end()), std::wstring(key.begin(), key.end())});
     }
+    close();
     std::fclose(f);
     return out;
 }
@@ -181,6 +228,24 @@ std::string settings_line(const std::wstring& section, const std::wstring& key, 
     return narrow(key + L"=" + shown) + (note != nullptr ? "    ; " + narrow(note) : std::string());
 }
 
+// One example key's line: the file's value, else its default, else commented out as unknown (no value claimed)
+std::string known_line(const Known& k, const std::vector<ini::Value>& set, std::vector<bool>& used)
+{
+    for (size_t i = 0; i < set.size(); ++i)
+        if (!used[i] && lower(set[i].section) == lower(k.section) && lower(set[i].key) == lower(k.key)) {
+            used[i] = true;
+            const std::wstring& value = set[i].value;
+            if (!k.has_def)
+                return settings_line(k.section, k.key, value, L"set");
+            if (value == k.def)
+                return settings_line(k.section, k.key, value, L"set, the default");
+            return settings_line(k.section, k.key, value, L"set") + " (default " + narrow(k.def) + ")";
+        }
+    if (k.has_def)
+        return settings_line(k.section, k.key, k.def, L"default");
+    return ";" + narrow(k.key) + "=    ; not set: VanaCore's default";
+}
+
 std::string settings_text()
 {
     std::vector<ini::Value> set;
@@ -189,8 +254,8 @@ std::string settings_text()
     const std::vector<Known> known = example_keys(dir + L"vanacore.example.ini");
     std::string text = "; VanaCore " + narrow(vanacore::kVersion) + ": every setting in force when this report was saved, from " +
                        narrow(settings::file()) + " (the game's copy: " + narrow(settings::copy()) + "). Each key vanacore.example.ini " +
-                       "lists, set (the file's value) or its default, then the keys the file sets that it doesn't list. The account's " +
-                       "name, password and tokens are left out.\n";
+                       "lists, set (the file's value) or its default (commented out where the example doesn't name it), then the " +
+                       "keys the file sets that it doesn't list. The account's name, password and tokens are left out.\n";
     if (known.empty())
         text += "; vanacore.example.ini isn't beside VanaCore.exe: only the keys the file sets are here\n";
     std::vector<bool> used(set.size(), false);
@@ -201,12 +266,7 @@ std::string settings_text()
     };
     for (const Known& k : known) {
         section(k.section);
-        const wchar_t* note = L"default";
-        std::wstring value = k.def;
-        for (size_t i = 0; i < set.size(); ++i)
-            if (!used[i] && lower(set[i].section) == lower(k.section) && lower(set[i].key) == lower(k.key))
-                used[i] = true, value = set[i].value, note = set[i].value == k.def ? L"set, the default" : L"set";
-        text += settings_line(k.section, k.key, value, note) + (note[0] == L's' && value != k.def ? " (default " + narrow(k.def) + ")" : "") + "\n";
+        text += known_line(k, set, used) + "\n";
     }
     for (size_t i = 0; i < set.size(); ++i)
         if (!used[i])
