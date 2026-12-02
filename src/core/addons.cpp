@@ -2149,13 +2149,15 @@ bool vanacore_command(std::string_view line)
         return true;
     }
     // Ashita's /fillmode <solid|wireframe|point> (or 3, 2, 1: a D3DFILLMODE): how the world is drawn (graphics.cpp); alone,
-    // says which is on. The game's interface and VanaCore's own windows stay solid, so the game can still be played in it.
+    // switches between wireframe and solid (point goes back to solid), so one bind does both; an unknown word says which
+    // is on. The game's interface and VanaCore's own windows stay solid, so the game can still be played in it.
     // Typed, it says what it did; from an addon, a plugin, a script or a bind (g_command_injected) it says nothing: an
     // addon switching the fill mode back and forth as it drew filled the chat with the line (2026-10-24)
     if (command == "//fillmode" || command == "/fillmode") {
         static constexpr const char* kNames[] = {"", "point", "wireframe", "solid"};
         const std::string option = parts.size() > 1 ? lower(parts[1]) : "";
-        const int want = option == "solid" || option == "3"                            ? 3
+        const int want = option.empty()                                               ? (graphics::fill_mode() == 3 ? 2 : 3)
+                         : option == "solid" || option == "3"                         ? 3
                          : option == "wireframe" || option == "wire" || option == "2" ? 2
                          : option == "point" || option == "points" || option == "1"   ? 1
                                                                                       : 0;
@@ -2163,7 +2165,8 @@ bool vanacore_command(std::string_view line)
         if (want == 0) {
             if (typed)
                 say(std::string("Fill mode: ") + kNames[graphics::fill_mode()] +
-                    ". /fillmode solid, wireframe or point (or 3, 2, 1) draws the world that way; the interface stays as it is.");
+                    ". /fillmode alone switches between wireframe and solid; /fillmode solid, wireframe or point (or 3, 2, "
+                    "1) draws the world that way. The interface stays as it is.");
             return true;
         }
         if (!graphics::set_fill_mode(want)) {
@@ -2175,9 +2178,9 @@ bool vanacore_command(std::string_view line)
                 log::write(L"Addons: /fillmode from an addon, plugin or script needs VanaCore's renderer ([graphics] renderer=d3d12 or d3d11)");
             }
         } else if (typed) {
-            say(want == 2 ? "Fill mode: wireframe. The world is drawn as its triangles' edges; /fillmode solid puts it back."
+            say(want == 2 ? "Fill mode: wireframe. The world is drawn as its triangles' edges; /fillmode again puts it back."
                 : want == 1
-                    ? "Fill mode: point. The world is drawn as its triangles' corners, a pixel each; /fillmode solid puts it back."
+                    ? "Fill mode: point. The world is drawn as its triangles' corners, a pixel each; /fillmode again puts it back."
                     : "Fill mode: solid, as the game draws the world.");
         }
         return true;

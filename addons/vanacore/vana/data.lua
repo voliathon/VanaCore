@@ -3315,7 +3315,7 @@ local COMMANDS = {
                                    .. '/freecam float makes it glide; /freecam weather rain and /freecam time dusk show a weather '
                                    .. 'or an hour on your screen only.' },
     { 'freelook', 'Turn the camera freely', '/freelook [on|off]: the camera turns without turning your character.' },
-    { 'fillmode', 'Wireframe or point world', '/fillmode solid, wireframe or point: how the world is drawn (DirectX 11 and 12). The interface stays solid.' },
+    { 'fillmode', 'Wireframe or point world', '/fillmode switches between wireframe and solid; /fillmode solid, wireframe or point sets one (DirectX 11 and 12). The interface stays solid.' },
     { 'exit', 'Close the game', "Closes the game as /shutdown does (Ashita's /exit)." },
     { 'terminate', 'End the game at once', "Ends the game on the spot, without /shutdown (Ashita's /terminate)." },
     { 'execstr', 'Run a line as a script', "/execstr <commands> [args]: runs the line as a script, its commands split at ; (Ashita's /execstr)." },

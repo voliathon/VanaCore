@@ -28,7 +28,7 @@ Status: **yes** = works as in Ashita, **partial** = exists but differs, **MISSIN
 | `/exit`, `/terminate` | Close the game | **built**: `/exit` runs the game's `/shutdown`, `/terminate` ends the process at once |
 | `/controller`, `/gamepad`, `/keyboard`, `/mouse` | Input device options | **MISSING** |
 | `/ambient` | The ambient light (`IProperties::SetD3DAmbientEnabled/Color`) | **MISSING** as a command; the effect is `[graphics.effects] ambient_force` (/vana > Graphics > Lighting > Force ambient light, 2026-11-07) |
-| `/fillmode` | The Direct3D fill mode (`IProperties::SetD3DFillMode`: a D3DFILLMODE, 1 point, 2 wireframe, 3 solid) | **built** (2026-10-23): `/fillmode solid`, `wireframe` or `point` (or 3, 2, 1) on the world's draws; the interface and VanaCore's own windows stay solid; alone, says which is on. `GetD3DFillMode` and `SetD3DFillMode` read and set the same. Needs VanaCore's renderer. What Ashita's takes as arguments isn't known: see 3 below |
+| `/fillmode` | The Direct3D fill mode (`IProperties::SetD3DFillMode`: a D3DFILLMODE, 1 point, 2 wireframe, 3 solid) | **built** (2026-10-23): `/fillmode solid`, `wireframe` or `point` (or 3, 2, 1) on the world's draws; the interface and VanaCore's own windows stay solid; alone, switches between wireframe and solid (2026-12-02; point goes back to solid), and an unknown word says which is on. `GetD3DFillMode` and `SetD3DFillMode` read and set the same. Needs VanaCore's renderer. What Ashita's takes as arguments isn't known: see 3 below |
 
 ## Ashita's Addons plugin (Addons.dll)
 
