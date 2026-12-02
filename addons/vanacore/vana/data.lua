@@ -4694,8 +4694,9 @@ local TABS = {
                 -- (4 is an ini edit, as the occlusion's)
                 choice('Quality', FX, 'refl_quality', '2', { { '0', 'Low' }, { '1', 'Medium' }, { '2', 'High' }, { '3', 'Max' } }),
                 trimmed(shown_as(slider('Roughness', FX, 'refl_rough', 5, 0, 10, 1, '%d'), 10)),
-                -- the floor's picture read as a height tilts the reflection's normal (fx_ssr); 0 is a flat mirror
-                trimmed(shown_as(slider('Surface Depth', FX, 'refl_bump', 2, 0, 20, 1, '%d'), 10)),
+                -- the floor's picture read as a height tilts the reflection's normal (fx_ssr); 0 is a flat mirror. Steps of 0.1 on a
+                -- curved track (M.curved): 0 to 3, where it looks best, takes 40% of it, not 15%
+                trimmed(shown_as(M.curved(slider('Surface Depth', FX, 'refl_bump', 2, 0, 20, 0.1, '%.1f'), 2), 10)),
                 -- Surface Depth by distance from the player (refl_bump_near, yalms): none at their feet, all of it that far off; 0 everywhere
                 slider('Surface Depth Fade', FX, 'refl_bump_near', 30, 0, 60, 5, '%d'),
                 -- Off, Low (1) or High (3): a value in vanacore.ini between them shows as the nearer
