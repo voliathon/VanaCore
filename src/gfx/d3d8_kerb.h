@@ -49,6 +49,70 @@ static void kerb_lost(void)
     g_kerb_have = -1;
 }
 
+/* A kerb stone on its own is no kerb. Where a low stone ledge ends on the paving (the one Upper Jeuno's chain posts stand on),
+ * the tool took the ledge's sloped end for a change of paving and laid one stone there, as wide as long, with the slope's normal:
+ * a pale square on the ground by the posts, lit unlike the floor round it and its parallax swinging with the camera (2026-12-03;
+ * 10 of them in kerbs_244.bin). Left out as the file is read: a group of at most two triangles, joined to nothing else (no vertex of
+ * another kerb within 0.6 of the width), none of its vertices more than 1.6 widths from its first. v: n vertices of 9 floats (36
+ * bytes), closed up in place; how many are left */
+static const float* g_kerb_sort;
+
+static int kerb_x_cmp(const void* a, const void* b)
+{
+    const float x = g_kerb_sort[*(const uint32_t*)a * 9], y = g_kerb_sort[*(const uint32_t*)b * 9];
+    return (x > y) - (x < y);
+}
+
+static uint32_t kerb_root(uint32_t* up, uint32_t i)
+{
+    while (up[i] != i)
+        i = up[i] = up[up[i]];
+    return i;
+}
+
+static uint32_t kerb_drop_stones(float* v, uint32_t n, float width)
+{
+    if (!(width > 0.0f) || n < 3)
+        return n;
+    uint32_t* up = (uint32_t*)malloc((size_t)n * 3 * sizeof *up);
+    if (!up)
+        return n;
+    uint32_t *order = up + n, *cnt = order + n;
+    for (uint32_t i = 0; i < n; ++i)
+        up[i] = i - i % 3, order[i] = i, cnt[i] = 0; /* a triangle's three vertices: one group */
+    g_kerb_sort = v;
+    qsort(order, n, sizeof *order, kerb_x_cmp);
+    const float eps = 0.6f * width, far2 = 1.6f * width * (1.6f * width);
+    for (uint32_t a = 0; a < n; ++a) /* vertices near each other join their groups (along x, each against the few beside it) */
+        for (uint32_t b = a + 1; b < n && v[order[b] * 9] - v[order[a] * 9] < eps; ++b)
+        {
+            const float *p = v + order[a] * 9, *q = v + order[b] * 9;
+            if (fabsf(p[1] - q[1]) < eps && fabsf(p[2] - q[2]) < eps)
+                up[kerb_root(up, order[a])] = kerb_root(up, order[b]);
+        }
+    for (uint32_t i = 0; i < n; ++i)
+        cnt[kerb_root(up, i)]++, order[i] = UINT32_MAX; /* (order: now each group's first vertex) */
+    for (uint32_t i = 0; i < n; ++i)
+    {
+        const uint32_t r = kerb_root(up, i);
+        if (order[r] == UINT32_MAX)
+            order[r] = i;
+        const float *p = v + i * 9, *q = v + order[r] * 9;
+        const float dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
+        if (dx * dx + dy * dy + dz * dz > far2)
+            cnt[r] = 7; /* longer than a stone: a kerb */
+    }
+    uint32_t kept = 0;
+    for (uint32_t t = 0; t + 3 <= n; t += 3)
+        if (cnt[kerb_root(up, t)] > 6)
+        {
+            memmove(v + kept * 9, v + t * 9, 3 * 36);
+            kept += 3;
+        }
+    free(up);
+    return kept;
+}
+
 /* The zone's kerbs from the first pack that has them, or none */
 static void kerb_load(void)
 {
@@ -93,7 +157,15 @@ static void kerb_load(void)
             }
         }
         memcpy(GUEST_PTR(g_kerb_mem), f + 16, (size_t)n * 36);
+        float width = 0.0f;
+        memcpy(&width, f + 12, sizeof width);
         free(f);
+        const uint32_t all = n;
+        n = kerb_drop_stones((float*)GUEST_PTR(g_kerb_mem), n, width);
+        if (n != all)
+            rt_log("[recomp] kerbs: zone %d, %u triangles of lone stones left out of %s\n", g_kerb_zone, (all - n) / 3, p);
+        if (!n)
+            return;
         snprintf(p, sizeof p, "%s%ckerbs_%d.dds", g_kerb_dir[i], plat_path_sep, g_kerb_zone);
         GfxTex* col = load_dds(p);
         if (!col)
