@@ -46,8 +46,8 @@ decltype(&FindWindowExW) g_find_window_ex = nullptr;
 
 bool is_pol_single_copy(LPCWSTR name)
 {
-    return name != nullptr && (_wcsicmp(name, L"PlayOnline") == 0 || _wcsicmp(name, L"PlayOnlineUS") == 0 ||
-                               _wcsicmp(name, L"PlayOnlineEU") == 0);
+    return name != nullptr && !IS_INTRESOURCE(name) &&
+           (_wcsicmp(name, L"PlayOnline") == 0 || _wcsicmp(name, L"PlayOnlineUS") == 0 || _wcsicmp(name, L"PlayOnlineEU") == 0);
 }
 
 HANDLE WINAPI create_mutex_w(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCWSTR name)
@@ -70,7 +70,8 @@ HANDLE WINAPI create_mutex_w(LPSECURITY_ATTRIBUTES attributes, BOOL owner, LPCWS
 // are given, another copy's never are. Each PlayOnline then finds nothing at the start and its own after that.
 HWND WINAPI find_window(LPCWSTR class_name, LPCWSTR title)
 {
-    if (class_name == nullptr || g_find_window_ex == nullptr || _wcsnicmp(class_name, L"PlayOnline", 10) != 0)
+    if (class_name == nullptr || IS_INTRESOURCE(class_name) || g_find_window_ex == nullptr ||
+        _wcsnicmp(class_name, L"PlayOnline", 10) != 0)
         return g_find_window(class_name, title);
     const DWORD self = GetCurrentProcessId();
     for (HWND window = nullptr; (window = g_find_window_ex(nullptr, window, class_name, title)) != nullptr;) {
@@ -85,6 +86,54 @@ HWND WINAPI find_window(LPCWSTR class_name, LPCWSTR title)
                    L"another PlayOnline can run beside this one",
                    class_name);
     return nullptr;
+}
+
+// FFXiMain.dll looks for windows by class through FindWindowA (its own "FFXiClass", PlayOnline's) and posts to the
+// thread that owns the one found. As the game ends, PlayOnline closes behind it only if it finds a WM_QUIT the game left
+// (app.dll: "Viewer is quit. Because this game posting 'WM_QUIT' message."); with several clients up only the first
+// PlayOnline closed (Windower's too), most likely because the first window of the class was another client's and the
+// quit went there (FFXiMain is packed, so not read; inferred). As with pol.exe's look above, only this process's
+// windows are given.
+decltype(&FindWindowA) g_find_window_a = nullptr;
+decltype(&FindWindowExA) g_find_window_ex_a = nullptr;
+
+bool is_game_class(LPCSTR name)
+{
+    return name != nullptr && !IS_INTRESOURCE(name) &&
+           (_stricmp(name, "FFXiClass") == 0 || _strnicmp(name, "PlayOnline", 10) == 0);
+}
+
+HWND WINAPI find_window_a(LPCSTR class_name, LPCSTR title)
+{
+    if (g_find_window_ex_a == nullptr || !is_game_class(class_name))
+        return g_find_window_a(class_name, title);
+    const DWORD self = GetCurrentProcessId();
+    bool other = false;
+    for (HWND window = nullptr; (window = g_find_window_ex_a(nullptr, window, class_name, title)) != nullptr;) {
+        DWORD owner = 0;
+        GetWindowThreadProcessId(window, &owner);
+        if (owner == self)
+            return window;
+        other = true;
+    }
+    static std::atomic<int> logged{0};
+    if (other && logged.fetch_add(1) < 4)
+        log::write(L"Game: a look for a window of class \"%hs\" found only another client's; answered with none, as "
+                   L"that one isn't this client's",
+                   class_name);
+    return nullptr;
+}
+
+void on_ffximain(HMODULE module)
+{
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    g_find_window_ex_a = user32 != nullptr
+                             ? reinterpret_cast<decltype(&FindWindowExA)>(GetProcAddress(user32, "FindWindowExA"))
+                             : nullptr;
+    if (g_find_window_ex_a == nullptr ||
+        !imports::hook(module, "USER32.dll", "FindWindowA", &find_window_a, g_find_window_a))
+        log::write(L"Game: FFXiMain's FindWindowA couldn't be hooked; with several clients up, another client's "
+                   L"window can be taken for this one's");
 }
 
 template <typename Function> bool detour_export(const wchar_t* dll, const char* name, Function hook, Function& original)
@@ -124,6 +173,7 @@ void install(bool attached, bool retail)
 {
     g_attached = attached;
     imports::for_each_module(&on_module);
+    imports::when_loaded(L"FFXiMain.dll", &on_ffximain);
     if (retail)
         install_pol_single_copy(); // PlayOnline's own check, in pol.exe; the CatsEyeXI client has no viewer to make one
 }
