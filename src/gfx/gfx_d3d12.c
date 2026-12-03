@@ -8692,6 +8692,8 @@ static void fx_build(void)
         g_fx.pso[FX_ELS] = fx_make_pso(g_fx.ps[FX_ELS], DXGI_FORMAT_R16G16B16A16_FLOAT);
         g_fx.pso[FX_LAMP] = fx_make_pso(g_fx.ps[FX_LAMP], DXGI_FORMAT_R16G16B16A16_FLOAT);
         g_fx.pso[FX_LAMPB] = fx_make_pso(g_fx.ps[FX_LAMPB], DXGI_FORMAT_R16G16B16A16_FLOAT);
+        /* fx_zlate into a target of its own, alpha written: the effects' trace for the reflections (mfx_late_in); left NULL, none */
+        g_fx.pso[FX_ZLATE] = fx_make_pso(g_fx.ps[FX_ZLATE], DXGI_FORMAT_R16G16B16A16_FLOAT);
     }
 #endif
     if (ok) /* left NULL, the glow isn't laid again over the grass */
@@ -11096,10 +11098,10 @@ static void zl_run(void)
     gpu_part(GP_REFL);
     tex_state(depth, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     tex_state(color, D3D12_RESOURCE_STATE_RENDER_TARGET);
-    int32_t in[7] = { scene, halo, depth->srv, -1, -1, -1, -1 };
+    int32_t in[8] = { scene, halo, depth->srv, -1, -1, -1, -1, -1 };
     mfx_late_in(in, u); /* the game's effects, traced from the reflecting floors now they're all drawn (gfx_d3d12_rtfx.h) */
     const float vp[4] = { u->vp[0], u->vp[1], u->vp[2], u->vp[3] };
-    fx_draw(target_view(color, 0, 0), color->w, color->h, g_fx.by_fmt[g_zl.fmt].zlate, vp, u, in, in[5] >= 0 ? 7 : 5, 0, 0);
+    fx_draw(target_view(color, 0, 0), color->w, color->h, g_fx.by_fmt[g_zl.fmt].zlate, vp, u, in, in[7] >= 0 ? 8 : 5, 0, 0);
     color->scene = 0; /* its chain is behind (scene_mips) */
     gpu_scope(scope_was);
     gpu_part(part_was);
@@ -17463,7 +17465,7 @@ int gfx_shutdown(void)
         &g_fx.rl, &g_fx.cmask, &g_fx.amask[0], &g_fx.amask[1], &g_fx.gi, &g_fx.gic, &g_fx.lz[0], &g_fx.lz[1], &g_fx.lz[2], &g_fx.lz[3], &g_fx.glow[0], &g_fx.glow[1],
         &g_fx.glow_kept, &g_fx.cl[0], &g_fx.cl[1], &g_fx.nrl[0], &g_fx.nrl[1], &g_fx.nrl[2], &g_fx.nrm[0], &g_fx.nrm[1], &g_fx.pp,
         &g_fx.up1[0], &g_fx.up1[1], &g_fx.sky[0], &g_fx.sky[1], &g_skymap[0], &g_skymap[1], &g_fx.meas, &g_fx.d0, &g_fx.d1,
-        &g_fx.foc[0], &g_fx.foc[1], &g_fx.hist[0], &g_fx.hist[1], &g_fx.gih[0], &g_fx.gih[1], &g_nd, &g_nh, &g_mo.t, &g_mo.m, &g_mfx.w, &g_mfx.c, &g_bd.t[0], &g_bd.t[1], &g_bd.t[2], &g_bd.t[3], &g_bd.t[4] };
+        &g_fx.foc[0], &g_fx.foc[1], &g_fx.hist[0], &g_fx.hist[1], &g_fx.gih[0], &g_fx.gih[1], &g_nd, &g_nh, &g_mo.t, &g_mo.m, &g_mfx.w, &g_mfx.c, &g_mfx.r, &g_bd.t[0], &g_bd.t[1], &g_bd.t[2], &g_bd.t[3], &g_bd.t[4] };
     for (size_t i = 0; i < sizeof fx / sizeof fx[0]; ++i)
         fx_tex_drop(fx[i]);
     for (int s = 0; s < 2; ++s)

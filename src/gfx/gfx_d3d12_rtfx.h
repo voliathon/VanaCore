@@ -38,6 +38,7 @@ static struct
 {
     GfxTex *t, *d;   /* the effects' colour, drawn this frame and read by fx_zlate, and a depth to bind with it (no draw tests it) */
     FxTex w, c;      /* where their light is (weight x view z, weight: GFX_MO_WEIGH), and its coarse map for the trace (mfx_late_in) */
+    FxTex r;         /* what the floors' rays met in it, at its size (mfx_half): fx_zlate lays it over the scene (mfx_lay) */
     GfxTex* scene;   /* the scene they're taken from (g_rt then) */
     uint64_t serial; /* the frame they're being drawn in (0 none) */
     uint64_t drawn;  /* the frame they were last begun in */
@@ -89,9 +90,9 @@ static int mfx_wanted(void)
 static void mfx_release(void)
 {
     gfx_tex_destroy(g_mfx.t), gfx_tex_destroy(g_mfx.d);
-    const FxTex w = g_mfx.w, c = g_mfx.c; /* (kept: the effects' targets are let go with the device, gfx_d3d12.c) */
+    const FxTex w = g_mfx.w, c = g_mfx.c, r = g_mfx.r; /* (kept: the effects' targets are let go with the device, gfx_d3d12.c) */
     memset(&g_mfx, 0, sizeof g_mfx);
-    g_mfx.w = w, g_mfx.c = c;
+    g_mfx.w = w, g_mfx.c = c, g_mfx.r = r;
     g_mfr.n = 0, g_mfr.serial = 0; /* (its arrays kept for the next) */
 }
 
@@ -243,19 +244,23 @@ static uint32_t mfx_replay(ID3D12GraphicsCommandList* l, D3D12_CPU_DESCRIPTOR_HA
     return drawn;
 }
 
-/* fx_zlate's inputs (gfx_d3d12.c zl_run, once the game has drawn its last effect): 3 the effects' colour, 4 the reflections' layer
- * (its alpha each pixel's weight), 5 where the effects' light is, 6 its coarse map; u->rtx (this pass's own) this frame's up
- * times the effects' strength, 0 with none. The coarse map is made here, now every effect is in: a texel for 8 x 8 of the
- * layer's, 1 where any effect is (RT_FX_FUNCS_HLSL mfx_coarse), by fx_zlate's own pipeline with u.rtx.w 1 (a copy of the
- * uniforms; the scene's format, so no pipeline of its own), so the trace reads the layer only where there is something */
+/* fx_zlate's inputs (gfx_d3d12.c zl_run, once the game has drawn its last effect): 4 the reflections' layer (its alpha each
+ * pixel's weight) and 7 what the floors' rays met in the effects' layer; u->rtx (this pass's own) this frame's up times the
+ * effects' strength, 0 with none. Two passes of fx_zlate's own shader make input 7 here, now every effect is in (each with a
+ * copy of the uniforms): the coarse map, a texel for 8 x 8 of the layer's, 1 where any effect is (RT_FX_FUNCS_HLSL
+ * mfx_coarse, u.rtx.w 1, by fx_zlate's pipeline: the scene's format, so no pipeline of its own), so the trace reads the layer
+ * only where there is something; then the trace (mfx_half, u.rtx.w 2; its inputs 2 the scene's depth, as zl_run has it, 3 the
+ * effects' colour, 4, 5 where the effects' light is, 6 its coarse map), at the layer's size and by a pipeline that writes
+ * its alpha (g_fx.pso[FX_ZLATE]), which fx_zlate's doesn't */
 static void mfx_late_in(int32_t* in, FxU* u)
 {
     memset(u->rtx, 0, sizeof u->rtx);
     if (!mfx_wanted() || !g_mfx.t || g_mfx.t->srv < 0 || !g_mfx.w.res || g_mfx.w.srv < 0 || g_mfx.serial != g_serial || !g_mfx.n ||
-        !g_fx.rl.res || g_fx.rl.srv < 0 || !g_zl.color || !g_fx.by_fmt[g_zl.fmt].zlate)
+        !g_fx.rl.res || g_fx.rl.srv < 0 || !g_zl.color || !g_fx.by_fmt[g_zl.fmt].zlate || !g_fx.pso[FX_ZLATE] || in[2] < 0)
         return;
     const uint32_t cw = (g_mfx.w.w + 7) / 8, ch = (g_mfx.w.h + 7) / 8;
-    if (!fx_tex(&g_mfx.c, (DXGI_FORMAT)g_zl.color->dxfmt, cw, ch))
+    if (!fx_tex(&g_mfx.c, (DXGI_FORMAT)g_zl.color->dxfmt, cw, ch) ||
+        !fx_tex(&g_mfx.r, DXGI_FORMAT_R16G16B16A16_FLOAT, g_mfx.w.w, g_mfx.w.h))
         return;
     fx_state(&g_mfx.w, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     fx_state(&g_mfx.c, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -269,7 +274,14 @@ static void mfx_late_in(int32_t* in, FxU* u)
     fx_state(&g_mfx.c, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     tex_state(g_mfx.t, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     fx_state(&g_fx.rl, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    in[3] = g_mfx.t->srv, in[4] = g_fx.rl.srv, in[5] = g_mfx.w.srv, in[6] = g_mfx.c.srv;
+    {
+        FxU hu = *u;
+        memcpy(hu.rtx, g_mfx.up, sizeof hu.rtx);
+        hu.rtx[3] = 2.0f;
+        const int32_t hin[7] = { -1, -1, in[2], g_mfx.t->srv, g_fx.rl.srv, g_mfx.w.srv, g_mfx.c.srv };
+        fx_pass(&g_mfx.r, FX_ZLATE, &hu, hin, 7, 0, 0);
+    }
+    in[4] = g_fx.rl.srv, in[7] = g_mfx.r.srv;
     memcpy(u->rtx, g_mfx.up, sizeof u->rtx);
 }
 

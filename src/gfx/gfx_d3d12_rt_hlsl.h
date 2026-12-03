@@ -412,7 +412,9 @@
     "  }\n" \
     ""
 
-/* fx_zlate (after the game's last effect, before its interface): the game's effects in the reflections (gfx_d3d12_rtfx.h). Each
+/* fx_zlate (after the game's last effect, before its interface): the game's effects in the reflections (gfx_d3d12_rtfx.h). The
+ * rays are sent at the effects' layer's size, one for each 2 x 2 of the scene's pixels, in a pass of their own (mfx_half), and
+ * fx_zlate lays what they met over the scene (mfx_lay). Each
  * reflecting floor pixel (the reflections' layer, input 4: its alpha the pixel's weight) sends its ray, mirrored about the level
  * floor (u.rtx: this frame's up in view space, its length the effects' strength; the reflections keep to floors that face up),
  * across the picture, 80 yalms of it or to the picture's edge: a straight line there, its depth by 1/z along it, in steps of 14
@@ -537,14 +539,51 @@
     "  }\n" \
     "  return float4(0.0, 0.0, 0.0, 0.0);\n" \
     "}\n" \
+    /* The trace at the effects' layer's size (u.rtx.w 2, into g_mfx.r: mfx_late_in), a ray for each 2 x 2 of the scene's pixels \
+     * - from the one of the four the reflections weigh most, so a texel across a character's outline is still the floor's; \
+     * alpha -1 where none of the four reflects. A ray from every pixel of the scene was 15 ms a frame at 3440x1440 by a home \
+     * point's crystal (Upper Jeuno, 2026-12-03), for a picture of a layer half that size from a floor taken as level */ \
+    "float4 mfx_half(float2 pos) {\n" \
+    "  float2 ss = size_of(2);\n" \
+    "  int2 b = int2(floor(pos * ss / size_of(5) - 0.5)), sm = int2(ss) - 1, bq = int2(0, 0);\n" \
+    "  float best = 0.001;\n" \
+    "  bool any_ = false;\n" \
+    "  [unroll] for (int k = 0; k < 4; ++k) {\n" \
+    "    int2 q = clamp(b + int2(k & 1, k >> 1), int2(0, 0), sm);\n" \
+    "    float m = tap(4, (float2(q) + 0.5 - u.vp.xy) / u.vp.zw).a;\n" \
+    "    if (m > best) { best = m; bq = q; any_ = true; }\n" \
+    "  }\n" \
+    "  float bz = any_ ? view_z(texel(2, bq).r) : 0.0;\n" \
+    "  if (bz == 0.0) return float4(0.0, 0.0, 0.0, -1.0);\n" \
+    "  float4 mf = mfx_trace(float2(bq) + 0.5, bz);\n" \
+    "  return float4(mf.rgb, saturate(mf.a));\n" \
+    "}\n" \
+    /* ... and a pixel of the scene's from it (input 7): the four texels round it as a linear sampler weighs them, less those \
+     * with no ray (a character's, the sky's: their nothing would dim the floor's reflection along an outline) */ \
+    "float4 mfx_lay(float2 pos) {\n" \
+    "  float2 hs = size_of(7);\n" \
+    "  float2 t = pos * hs / size_of(2) - 0.5, fl = floor(t), fr = t - fl;\n" \
+    "  int2 p = int2(fl), hm = int2(hs) - 1;\n" \
+    "  float4 s = float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "  float ws = 0.0;\n" \
+    "  [unroll] for (int k = 0; k < 4; ++k) {\n" \
+    "    int2 o = int2(k & 1, k >> 1);\n" \
+    "    float4 c = texel(7, clamp(p + o, int2(0, 0), hm));\n" \
+    "    float b = (o.x == 1 ? fr.x : 1.0 - fr.x) * (o.y == 1 ? fr.y : 1.0 - fr.y);\n" \
+    "    if (c.a >= 0.0) { s += c * b; ws += b; }\n" \
+    "  }\n" \
+    "  return ws > 1e-4 ? s / ws : float4(0.0, 0.0, 0.0, 0.0);\n" \
+    "}\n" \
     "#endif\n"
-/* ... fx_zlate's first lines: the coarse map's pass (u.rtx.w 1), by the same pipeline */
-#define RT_FX_COARSE_HLSL "#ifdef ZL_LATE\n  if (u.rtx.w > 0.5) return mfx_coarse(i.pos.xy);\n#endif\n"
+/* ... fx_zlate's first lines: the coarse map's pass (u.rtx.w 1) by the same pipeline, and the trace's (u.rtx.w 2) by one of
+ * its own that writes alpha (g_fx.pso[FX_ZLATE]) */
+#define RT_FX_COARSE_HLSL \
+    "#ifdef ZL_LATE\n  if (u.rtx.w > 1.5) return mfx_half(i.pos.xy);\n  if (u.rtx.w > 0.5) return mfx_coarse(i.pos.xy);\n#endif\n"
 #define RT_FX_HLSL \
     "#ifdef ZL_LATE\n" \
     "  float mk = saturate(tap(4, i.uv).a) * min(length(u.rtx.xyz), 1.0);\n" \
     "  if (mk > 0.001) {\n" \
-    "    float4 mf = mfx_trace(i.pos.xy, z);\n" \
+    "    float4 mf = mfx_lay(i.pos.xy);\n" \
     "    r += mf.rgb * mk;\n" \
     "    w = 1.0 - (1.0 - w) * (1.0 - saturate(mf.a) * mk);\n" \
     "  }\n" \
