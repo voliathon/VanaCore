@@ -2215,7 +2215,7 @@ bool vanacore_command(std::string_view line)
             return true;
         }
         if (sub == "stats") {
-            stats::command(std::vector<std::string>(parts.begin() + 1, parts.end()));
+            stats::command(std::vector<std::string>(parts.begin() + 1, parts.end()), !g_command_injected);
             return true;
         }
         if (sub == "graph") {

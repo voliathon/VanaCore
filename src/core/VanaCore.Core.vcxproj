@@ -257,6 +257,7 @@ exit /b 0</Command>
     <ClCompile Include="screenshot.cpp" />
     <ClCompile Include="abtest.cpp" />
     <ClCompile Include="zoneload.cpp" />
+    <ClCompile Include="logclean.cpp" />
     <ClCompile Include="debugrec.cpp" />
     <ClCompile Include="perf.cpp" />
     <ClCompile Include="phraselist.cpp" />
@@ -343,6 +344,7 @@ exit /b 0</Command>
     <ClInclude Include="asm_text.hpp" />
     <ClInclude Include="abtest.hpp" />
     <ClInclude Include="zoneload.hpp" />
+    <ClInclude Include="logclean.hpp" />
     <ClInclude Include="debugrec.hpp" />
     <ClInclude Include="perf.hpp" />
     <ClInclude Include="phraselist.hpp" />

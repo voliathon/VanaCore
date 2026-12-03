@@ -58,6 +58,7 @@
 #include "mousediag.hpp"
 #include "loader.hpp"
 #include "log.hpp"
+#include "logclean.hpp"
 #include "mcp.hpp"
 #include "helpbar.hpp"
 #include "targetwin.hpp"
@@ -111,6 +112,7 @@ void install_diagnostics()
     vanacore::stats::install(g_boot.install_dir);
     vanacore::hwmon::install(g_boot.install_dir);
     vanacore::zoneload::install(g_boot.settings_ini, g_boot.install_dir); // after pivot's: its CreateFile hooks call pivot's
+    vanacore::logclean::install(g_boot.settings_ini, g_boot.install_dir); // [logging] keep.days: the old logs deleted
 }
 
 } // namespace

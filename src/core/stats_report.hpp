@@ -444,19 +444,36 @@ void drop_recording_files(const std::wstring& name)
     r.folded_into = name;
 }
 
-// The logs folder in Windows' Explorer, the report picked, for the player to send it: started, not waited for
+// The logs folder in Windows' Explorer, the report picked, for the player to send it. The shell is asked
+// (SHOpenFolderAndSelectItems): a window already showing the folder is brought to the front and the report picked in it,
+// where explorer.exe /select opened another window at every report. On a thread of its own, not waited for (the shell
+// takes its time); explorer.exe as before where the shell won't
 void show_in_explorer(const std::wstring& path)
 {
-    std::wstring command = L"explorer.exe /select,\"" + path + L"\"";
-    STARTUPINFOW si{sizeof si};
-    PROCESS_INFORMATION pi{};
-    if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
-        CloseHandle(pi.hThread);
-        CloseHandle(pi.hProcess);
-    }
+    std::thread([path] {
+        bool shown = false;
+        if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) {
+            if (const PIDLIST_ABSOLUTE item = ILCreateFromPathW(path.c_str())) {
+                AllowSetForegroundWindow(ASFW_ANY); // the game is in front: Explorer's window may come before it
+                shown = SUCCEEDED(SHOpenFolderAndSelectItems(item, 0, nullptr, 0));
+                ILFree(item);
+            }
+            CoUninitialize();
+        }
+        if (shown)
+            return;
+        std::wstring command = L"explorer.exe /select,\"" + path + L"\"";
+        STARTUPINFOW si{sizeof si};
+        PROCESS_INFORMATION pi{};
+        if (CreateProcessW(nullptr, command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) {
+            CloseHandle(pi.hThread);
+            CloseHandle(pi.hProcess);
+        }
+    }).detach();
 }
 
-bool save_report()
+// reveal: shown in Explorer once written (the player's own recording or save; never one a tool, an addon or a script ran)
+bool save_report(bool reveal)
 {
     const bool recorded = g_recording.have && g_recording.total.acc.frames > 0;
     if ((!g_have && !recorded) || g_logs.empty()) {
@@ -539,7 +556,8 @@ bool save_report()
     std::fclose(f);
     g_saved = "logs\\" + narrow(name);
     chat::echo("stats: saved " + g_saved + " (send this one file)");
-    show_in_explorer(g_logs + name);
+    if (reveal)
+        show_in_explorer(g_logs + name);
     if (recorded)
         drop_recording_files(name);
     return true;

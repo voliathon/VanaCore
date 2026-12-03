@@ -14,10 +14,12 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <share.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 #include <vanacore/version.hpp>
 
@@ -253,7 +255,8 @@ bool g_hidden = false; // /vana stats <seconds> with the window closed: it colle
 int g_timed = 0; // /vana stats <seconds>: how long the recording runs (0: until it's stopped)
 constexpr int kMostSeconds = 600;
 bool g_saved_now = false; // the stop has just written the recording's report: the button reads Saved for a moment
-bool save_report();
+bool g_reveal = true; // the recording's report is shown in Explorer: the player started it (the button, or typed), not a tool
+bool save_report(bool reveal);
 void shadows_start(); // (stats_shadows.hpp)
 void shadows_stop();
 std::string settings_text();
@@ -302,7 +305,7 @@ void stop_recording()
         chat::echo("stats: the recording ended before a look was taken; nothing saved");
         return;
     }
-    if (save_report())
+    if (save_report(g_reveal))
         g_saved_now = true;
 }
 
@@ -1897,8 +1900,10 @@ void controls()
                               "in logs, one file with everything. /vana stats save writes what this window shows at any time.%s%s",
                               g_saved.empty() ? "" : "\nLast saved: ", g_saved.c_str());
     }
-    if (clicked)
+    if (clicked) {
         g_sample = !g_sample;
+        g_reveal = true; // the player's own press, to start it or to stop it
+    }
     if (sampler::running()) {
         ImGui::Spacing();
         recording_pill(S(30), w);
@@ -2212,8 +2217,9 @@ void draw()
         set_open(false);
 }
 
-// /vana stats <seconds>: a recording that stops by itself, as Record Stats Report's otherwise; without the window if it's closed
-void record_timed(const std::string& option)
+// /vana stats <seconds>: a recording that stops by itself, as Record Stats Report's otherwise; without the window if it's closed.
+// typed: the player's own, so its report is shown in Explorer at the end (g_reveal); a tool's is only written
+void record_timed(const std::string& option, bool typed)
 {
     const int seconds = std::min(std::atoi(option.substr(0, 6).c_str()), kMostSeconds);
     if (seconds <= 0) {
@@ -2230,20 +2236,21 @@ void record_timed(const std::string& option)
     }
     g_timed = seconds;
     g_sample = true;
+    g_reveal = typed;
     chat::echo("stats: recording for " + std::to_string(seconds) + (seconds == 1 ? " second" : " seconds") +
                ". The final report will be saved to the logs folder.");
 }
 
-bool command(const std::vector<std::string>& parts)
+bool command(const std::vector<std::string>& parts, bool typed)
 {
     const std::string option = parts.size() > 1 ? parts[1] : "";
     if (option == "save") {
-        save_report();
+        save_report(typed);
         return true;
     }
     const std::string digits = option.substr(0, option.find_last_not_of('s') + 1); // "30" or "30s"
     if (!digits.empty() && digits.find_first_not_of("0123456789") == std::string::npos) {
-        record_timed(digits);
+        record_timed(digits, typed);
         return true;
     }
     if (option != "" && option != "on" && option != "off") {

@@ -128,7 +128,8 @@ void on_frame();
 // Each frame, between gui::begin_frame and gui::end_frame: the window, while it's open.
 void draw();
 
-// "stats ..." (its words after /vana): true, it's handled.
-bool command(const std::vector<std::string>& parts);
+// "stats ..." (its words after /vana): true, it's handled. typed: into the chat box by the player, whose report is then
+// shown in Explorer; one run by an addon, a script, a bind or the MCP server writes its report and opens nothing.
+bool command(const std::vector<std::string>& parts, bool typed);
 
 } // namespace vanacore::stats
